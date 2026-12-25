@@ -4,6 +4,9 @@ struct Suchtreffer: Equatable, Sendable, Codable {
   let titel: String
   let adresse: URL
   let auszug: String
+
+  /// Zum Beispiel "zeit.de".
+  var seite: String { Quelle(titel: titel, adresse: adresse).seite }
 }
 
 /// Bereitet Suchtreffer und Webseiten für die KI auf.

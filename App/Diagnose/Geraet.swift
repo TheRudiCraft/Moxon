@@ -63,7 +63,8 @@ enum Geraet {
 
 enum AppInfo {
   static let name = eintrag("CFBundleDisplayName")
-  static let fassung = "\(eintrag("CFBundleShortVersionString")) (\(eintrag("CFBundleVersion")))"
+  static let version = eintrag("CFBundleShortVersionString")
+  static let fassung = "\(version) (\(eintrag("CFBundleVersion")))"
 
   private static func eintrag(_ name: String) -> String {
     Bundle.main.object(forInfoDictionaryKey: name) as? String ?? ""

@@ -1,9 +1,7 @@
 import Foundation
-import Network
 import Observation
-import UIKit
 
-/// Besorgt die Dateien der KI (Download oder Import) und weiß, ob sie da sind.
+/// Besorgt die Dateien eines Modells (Download oder Import) und weiß, ob sie da sind.
 @MainActor
 @Observable
 final class Modelllager {
@@ -16,14 +14,11 @@ final class Modelllager {
     case bereit
   }
 
-  enum Netz { case keins, wlan, mobil }
-
-  let modell = Modell.klein
+  let modell: Modell
   private(set) var stand: Stand = .fehlt
   private(set) var geladen: Int64 = 0
   /// Bytes pro Sekunde über die letzten Sekunden.
   private(set) var tempo: Double = 0
-  private(set) var netz: Netz = .wlan
   private(set) var fehler: String?
   /// Darf der laufende Download Mobilfunk oder einen Hotspot benutzen?
   private(set) var mobilErlaubt = false
@@ -33,17 +28,28 @@ final class Modelllager {
 
   @ObservationIgnored private let teilordner: Teilordner
   @ObservationIgnored private var lader: Stuecklader!
-  @ObservationIgnored private let netzbeobachter = NWPathMonitor()
   @ObservationIgnored private var messpunkte: [(zeit: Date, bytes: Int64)] = []
 
   /// Merkt sich über Neustarts hinweg, dass ein Download laufen soll. Der Wert sagt, womit.
-  private static let merkerDownload = "download"
+  @ObservationIgnored private let merkerDownload: String
 
-  init() {
+  /// Klein hieß schon in der ersten Fassung der App so. Bliebe der Name nicht gleich, würde ein
+  /// Download, der gerade läuft, beim Update vergessen.
+  private static func zusatz(_ modell: Modell) -> String {
+    modell.stufe == .klein ? "" : "." + modell.stufe.rawValue
+  }
+
+  /// Unter diesem Namen meldet iOS der App, dass ein Download fertig ist.
+  static func sitzungsname(_ modell: Modell) -> String {
+    (Bundle.main.bundleIdentifier ?? "app") + ".download" + zusatz(modell)
+  }
+
+  init(_ modell: Modell) {
+    self.modell = modell
+    merkerDownload = "download" + Self.zusatz(modell)
     teilordner = Teilordner(
       ordner: Ordner.modelle.appending(path: modell.kennung + ".teil"), dateien: modell.dateien)
-    let einstellungen = URLSessionConfiguration.background(
-      withIdentifier: (Bundle.main.bundleIdentifier ?? "app") + ".download")
+    let einstellungen = URLSessionConfiguration.background(withIdentifier: Self.sitzungsname(modell))
     einstellungen.isDiscretionary = false
     einstellungen.sessionSendsLaunchEvents = true
     einstellungen.httpMaximumConnectionsPerHost = 4
@@ -54,16 +60,10 @@ final class Modelllager {
       DispatchQueue.main.async { MainActor.assumeIsolated { self?.verarbeiten(ereignis) } }
     }
 
-    netzbeobachter.pathUpdateHandler = { [weak self] pfad in
-      let netz: Netz = pfad.status != .satisfied ? .keins : pfad.isExpensive ? .mobil : .wlan
-      DispatchQueue.main.async { MainActor.assumeIsolated { self?.netz = netz } }
-    }
-    netzbeobachter.start(queue: DispatchQueue(label: "Netz"))
-
     geladen = lader.vorhandeneBytes
     if FileManager.default.fileExists(atPath: ordner.path) {
       stand = .bereit
-    } else if let merker = UserDefaults.standard.string(forKey: Self.merkerDownload) {
+    } else if let merker = UserDefaults.standard.string(forKey: merkerDownload) {
       // Kurz warten: iOS meldet zuerst, was fertig wurde, während die App zu war.
       stand = .laedt
       mobilErlaubt = merker == "mobil"
@@ -83,17 +83,17 @@ final class Modelllager {
       return
     }
     self.mobilErlaubt = mobilErlaubt
-    UserDefaults.standard.set(mobilErlaubt ? "mobil" : "wlan", forKey: Self.merkerDownload)
+    UserDefaults.standard.set(mobilErlaubt ? "mobil" : "wlan", forKey: merkerDownload)
     messpunkte = []
     tempo = 0
     stand = .laedt
-    Protokoll.gemeinsam.schreiben("Download startet bei \(geladen.alsGroesse), Netz \(netz)")
+    Protokoll.gemeinsam.schreiben("Download \(modell.stufe.name) startet bei \(geladen.alsGroesse), Netz \(Netz.gemeinsam.stand)")
     lader.starten(mobilfunk: mobilErlaubt)
   }
 
   func pausieren() {
     guard stand == .laedt else { return }
-    UserDefaults.standard.removeObject(forKey: Self.merkerDownload)
+    UserDefaults.standard.removeObject(forKey: merkerDownload)
     stand = .pausiert
     lader.pausieren()
     Protokoll.gemeinsam.schreiben("Download pausiert bei \(geladen.alsGroesse)")
@@ -122,7 +122,10 @@ final class Modelllager {
     }
   }
 
-  /// Nur für die Testseite. Die KI muss vorher entladen sein.
+  /// Zwischen 0 und 1.
+  var anteil: Double { Double(geladen) / Double(max(1, modell.bytes)) }
+
+  /// Die KI muss vorher entladen sein.
   func loeschen() {
     try? FileManager.default.removeItem(at: ordner)
     lader.verwerfen()
@@ -155,7 +158,7 @@ final class Modelllager {
       uebernehmen()
     case .fehler(let grund):
       guard stand == .laedt else { return }
-      UserDefaults.standard.removeObject(forKey: Self.merkerDownload)
+      UserDefaults.standard.removeObject(forKey: merkerDownload)
       stand = .pausiert
       switch grund {
       case .keinPlatz: fehler = Dateipruefung.Fehler.keinPlatz.errorDescription
@@ -188,7 +191,7 @@ final class Modelllager {
         stand = .pausiert
         melden(error)
       }
-      UserDefaults.standard.removeObject(forKey: Self.merkerDownload)
+      UserDefaults.standard.removeObject(forKey: merkerDownload)
     }
   }
 

@@ -1,0 +1,275 @@
+import Foundation
+import Observation
+import UIKit
+
+/// Lädt die KI, gibt sie wieder frei und sorgt dafür, dass immer nur eine Sache rechnet.
+@MainActor
+@Observable
+final class KIBetrieb {
+  enum Stand: Equatable {
+    case aus
+    case laedt
+    case bereit
+    case fehler(Fehler)
+  }
+
+  enum Fehler: LocalizedError, Equatable {
+    /// Beim letzten Mal wurde die App beim Laden beendet.
+    case unterbrochen
+    case zuWenigRam
+    case nichtGeladen
+    case kaputt
+
+    var errorDescription: String? {
+      switch self {
+      case .unterbrochen: "Beim letzten Start ist die KI abgestürzt."
+      case .zuWenigRam: "Dafür gibt iOS der App gerade zu wenig Speicher."
+      case .nichtGeladen: "Die KI ist noch nicht geladen."
+      case .kaputt: "Die KI konnte nicht starten."
+      }
+    }
+  }
+
+  struct Messung: Identifiable {
+    let id = UUID()
+    let zeit = Date()
+    let art: String
+    let werte: Antwortmessung
+  }
+
+  let lager: [Modell.Stufe: Modelllager]
+  private(set) var stand = Stand.aus
+  /// Welche Stufe im RAM liegt oder gerade geladen wird.
+  private(set) var geladen: Modell.Stufe?
+  /// Rechnet gerade etwas?
+  private(set) var belegt = false
+  private(set) var messungen: [Messung] = []
+  private(set) var ladezeit: Double?
+
+  @ObservationIgnored private var ki: any Antrieb
+  @ObservationIgnored private var technik = Modell.klein.technik
+  @ObservationIgnored private let protokoll = Protokoll.gemeinsam
+  @ObservationIgnored private var ladeaufgabe: Task<Void, Never>?
+  /// Bricht ab, was gerade rechnet.
+  @ObservationIgnored private var abbrechen: (() -> Void)?
+  @ObservationIgnored private(set) var imVordergrund = false
+  /// Nach dem Verlassen der App wird gerade der RAM freigegeben.
+  @ObservationIgnored private var raeumtAuf = false
+  /// Die Stufe des offenen Chats, wird im Voraus geladen.
+  @ObservationIgnored private var gewuenscht = Modell.Stufe.klein
+
+  private static let ladeMerker = "KI laden"
+
+  init() {
+    lager = Dictionary(
+      uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
+        stufe.modell.map { (stufe, Modelllager($0)) }
+      })
+    ki = KI.antrieb(fuer: .klein)
+    if let abbruch = protokoll.letzterAbbruch {
+      protokoll.schreiben("Beim letzten Mal wurde die App mittendrin beendet: \(abbruch)")
+      // Nicht von selbst neu versuchen, sonst stürzt die App womöglich in Endlosschleife ab.
+      if abbruch.hasPrefix(Self.ladeMerker) { stand = .fehler(.unterbrochen) }
+    }
+    // Ohne Warteschlange, damit es noch vor dem Einfrieren der App auf dem Hauptfaden läuft.
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.wirdVerlassen() }
+    }
+  }
+
+  // MARK: Laden
+
+  /// Lädt im Hintergrund, was der offene Chat gleich braucht.
+  func vorladen(_ stufe: Modell.Stufe? = nil) {
+    if let stufe { gewuenscht = stufe }
+    guard imVordergrund, !raeumtAuf, !belegt, lager[gewuenscht]?.stand == .bereit else { return }
+    if case .fehler = stand, geladen == nil || geladen == gewuenscht { return }
+    guard stand != .laedt, stand != .bereit || geladen != gewuenscht else { return }
+    belegt = true
+    Task {
+      await laden(gewuenscht)
+      belegt = false
+      vorladen()
+    }
+  }
+
+  /// Nach einem Fehler, auf Wunsch.
+  func nochmal() {
+    guard case .fehler = stand else { return }
+    stand = .aus
+    vorladen()
+  }
+
+  private func laden(_ stufe: Modell.Stufe) async {
+    await ladeaufgabe?.value
+    if stand == .bereit, geladen == stufe { return }
+    let aufgabe = Task { await wirklichLaden(stufe) }
+    ladeaufgabe = aufgabe
+    await aufgabe.value
+    ladeaufgabe = nil
+  }
+
+  private func wirklichLaden(_ stufe: Modell.Stufe) async {
+    guard let modell = stufe.modell, let lager = lager[stufe], lager.stand == .bereit else {
+      stand = .fehler(.nichtGeladen)
+      return
+    }
+    // Immer nur ein Modell im RAM.
+    if geladen != nil, geladen != stufe { await ki.entladen() }
+    if modell.technik != technik {
+      await ki.entladen()
+      ki = KI.antrieb(fuer: modell)
+      technik = modell.technik
+    }
+    geladen = stufe
+    let grenze = Geraet.ramGrenze
+    if Geraet.ramFrei > 0, grenze < modell.ramBedarf {
+      protokoll.schreiben(
+        "\(stufe.name) nicht geladen: iOS erlaubt \(grenze.alsGroesse), nötig sind etwa \(modell.ramBedarf.alsGroesse)")
+      stand = .fehler(.zuWenigRam)
+      return
+    }
+    stand = .laedt
+    UIApplication.shared.isIdleTimerDisabled = true
+    protokoll.beginnt("\(Self.ladeMerker) \(stufe.name)")
+    let beginn = ContinuousClock.now
+    do {
+      try await ki.laden(modell, ordner: lager.ordner)
+      let dauer = beginn.duration(to: .now) / .seconds(1)
+      protokoll.schreiben(
+        "\(stufe.name) geladen in \(dauer.formatted(.number.precision(.fractionLength(1)))) s, "
+          + "RAM \(Geraet.ram().jetzt.alsGroesse) von \(Geraet.ramGrenze.alsGroesse)")
+      ladezeit = dauer
+      stand = .bereit
+    } catch where Task.isCancelled {
+      protokoll.schreiben("Laden der KI abgebrochen, App im Hintergrund")
+      stand = .aus
+    } catch {
+      protokoll.schreiben("Fehler beim Laden der KI: \(error)")
+      stand = .fehler(.kaputt)
+    }
+    protokoll.beendet()
+    UIApplication.shared.isIdleTimerDisabled = false
+  }
+
+  /// Gibt den RAM frei, etwa vor dem Löschen der Dateien oder für den Kontext-Test.
+  func entladen() async {
+    while belegt { try? await Task.sleep(for: .milliseconds(50)) }
+    await ki.entladen()
+    stand = .aus
+    geladen = nil
+  }
+
+  // MARK: Rechnen
+
+  /// Wartet, bis die KI frei und geladen ist, und lässt dann `arbeit` rechnen.
+  /// `beginnt` wird gerufen, sobald es wirklich losgeht.
+  func dran<Ergebnis: Sendable>(
+    _ was: String, _ stufe: Modell.Stufe, beginnt: () -> Void = {},
+    _ arbeit: @escaping @Sendable (any Antrieb) async throws -> Ergebnis
+  ) async throws -> Ergebnis {
+    while belegt { try await Task.sleep(for: .milliseconds(40)) }
+    try Task.checkCancellation()
+    belegt = true
+    defer {
+      belegt = false
+      vorladen()
+    }
+    if case .fehler = stand { stand = .aus }
+    while true {
+      while !imVordergrund || raeumtAuf { try await Task.sleep(for: .milliseconds(100)) }
+      await laden(stufe)
+      try Task.checkCancellation()
+      if stand == .bereit, geladen == stufe { break }
+      if case .fehler(let fehler) = stand { throw fehler }
+    }
+
+    beginnt()
+    UIApplication.shared.isIdleTimerDisabled = true
+    protokoll.beginnt(was)
+    let ki = ki
+    let lauf = Task.detached(priority: .userInitiated) { try await arbeit(ki) }
+    abbrechen = { lauf.cancel() }
+    defer {
+      abbrechen = nil
+      protokoll.beendet()
+      UIApplication.shared.isIdleTimerDisabled = false
+    }
+    return try await withTaskCancellationHandler {
+      try await lauf.value
+    } onCancel: {
+      lauf.cancel()
+    }
+  }
+
+  /// Hält eine Antwort am nächsten vollständigen Wort an. `false`, wenn noch kein Text da ist.
+  func sanftAnhalten() async -> Bool { await ki.stoppen() }
+
+  func merken(_ messung: Antwortmessung, art: String, ende: Antwortende) {
+    messungen.append(Messung(art: art, werte: messung))
+    protokoll.schreiben("\(art): \(messung.zeile), \(ende)")
+  }
+
+  // MARK: Vordergrund und Hintergrund
+
+  func appIstDa() {
+    imVordergrund = true
+    lager.values.forEach { $0.appIstZurueck() }
+    vorladen()
+  }
+
+  func appWirdInaktiv() { lager.values.forEach { $0.appWirdVerlassen() } }
+
+  /// Im Hintergrund darf die App nicht auf der Grafikeinheit rechnen, sonst beendet iOS sie.
+  /// Deshalb hält sie hier alles an und wartet kurz darauf. Danach gibt sie den RAM der KI frei.
+  func wirdVerlassen() {
+    imVordergrund = false
+    guard stand == .bereit || stand == .laedt, !raeumtAuf else { return }
+    raeumtAuf = true
+    var kennung = UIBackgroundTaskIdentifier.invalid
+    let beenden = {
+      UIApplication.shared.endBackgroundTask(kennung)
+      kennung = .invalid
+    }
+    kennung = UIApplication.shared.beginBackgroundTask(expirationHandler: beenden)
+    ladeaufgabe?.cancel()
+    // Erst sanft anhalten, dann bleibt der berechnete Verlauf erhalten. Dauert das zu lange, hart.
+    let (ki, angehalten, gesagt) = (ki, Merkzettel(), DispatchSemaphore(value: 0))
+    Task.detached {
+      angehalten.ja = await ki.stoppen()
+      gesagt.signal()
+    }
+    _ = gesagt.wait(timeout: .now() + 1)
+    if !angehalten.ja { abbrechen?() }
+    if ki.rechnet.wait(timeout: .now() + 2) == .timedOut {
+      abbrechen?()
+      if ki.rechnet.wait(timeout: .now() + 2) == .timedOut {
+        protokoll.schreiben("Die KI hat beim Verlassen der App nicht rechtzeitig angehalten")
+      }
+    }
+    Task {
+      await ladeaufgabe?.value
+      // Die laufende Antwort sichert noch ihren Text.
+      while belegt, abbrechen != nil { try? await Task.sleep(for: .milliseconds(20)) }
+      if !imVordergrund, stand == .bereit {
+        stand = .aus
+        await ki.entladen()
+        protokoll.schreiben("App im Hintergrund, RAM freigegeben, noch \(Geraet.ram().jetzt.alsGroesse) belegt")
+      }
+      raeumtAuf = false
+      vorladen()
+      if kennung != .invalid { beenden() }
+    }
+  }
+}
+
+private final class Merkzettel: @unchecked Sendable {
+  private let sperre = NSLock()
+  private var wert = false
+  var ja: Bool {
+    get { sperre.withLock { wert } }
+    set { sperre.withLock { wert = newValue } }
+  }
+}

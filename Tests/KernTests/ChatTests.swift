@@ -248,3 +248,35 @@ final class TestreihenTests: XCTestCase {
     XCTAssertNil(Kontexttest.vorschlag([e(4096, 1, [true, false, true])]))
   }
 }
+
+final class WetterTests: XCTestCase {
+  func testBericht() throws {
+    let stunden = (0..<48).map { String(format: "2026-12-%02dT%02d:00", 25 + $0 / 24, $0 % 24) }
+    let zahlen = [Int](repeating: 3, count: 48)
+    let json: [String: Any] = [
+      "current": [
+        "time": "2026-12-25T13:15", "temperature_2m": -0.3, "apparent_temperature": -3.6, "weather_code": 71,
+        "wind_speed_10m": 12.4,
+      ],
+      "hourly": [
+        "time": stunden, "temperature_2m": zahlen, "weather_code": zahlen,
+        "precipitation_probability": [NSNull()] + zahlen.dropFirst().map { $0 as Any }, "wind_speed_10m": zahlen,
+      ],
+      "daily": [
+        "time": ["2026-12-25", "2026-12-26"], "weather_code": [71, 0], "temperature_2m_min": [-4.2, -6],
+        "temperature_2m_max": [1.6, 3.4], "precipitation_probability_max": [80, 0],
+        "precipitation_sum": [2.55, 0], "wind_speed_10m_max": [20, 10],
+        "sunrise": ["2026-12-25T08:34", "2026-12-26T08:34"], "sunset": ["2026-12-25T16:29", "2026-12-26T16:30"],
+      ],
+    ]
+    let daten = try JSONDecoder().decode(
+      Wetterbericht.Daten.self, from: JSONSerialization.data(withJSONObject: json))
+    let text = Wetterbericht.text(daten, .init(name: "Köln", latitude: 50.9, longitude: 6.9, admin1: "NRW"))
+    XCTAssertTrue(text.contains("Jetzt (13:15 Uhr dort): leichter Schneefall, 0 Grad, gefühlt -4 Grad"), text)
+    XCTAssertTrue(text.contains("Morgen, Samstag, 26. Dezember: klar, -6 bis 3 Grad"), text)
+    XCTAssertTrue(text.contains("14:00 Uhr: 3 Grad"), text)
+    // Was schon vorbei ist, interessiert keinen mehr.
+    XCTAssertFalse(text.contains("Dezember: leichter Schneefall, -4 bis 2 Grad, Regenrisiko 80 Prozent, 2,5 mm Niederschlag, Wind bis 20 km/h, Sonne 08:34 bis 16:29\n  08:00"), text)
+    XCTAssertEqual(Wetterbericht.suchname("Köln, Deutschland"), "Köln")
+  }
+}

@@ -11,6 +11,9 @@ enum Ordner {
     return ordner
   }()
 
+  /// Chats mit Bildern und Dateien. Kommen ins Backup.
+  static let chats = anlegen(URL.applicationSupportDirectory.appending(path: "Chats"))
+
   static let protokoll = anlegen(URL.applicationSupportDirectory.appending(path: "Protokoll"))
 
   private static func anlegen(_ ordner: URL) -> URL {

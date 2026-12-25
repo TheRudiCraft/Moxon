@@ -1,0 +1,319 @@
+import Foundation
+import Observation
+import SwiftUI
+import UIKit
+
+/// Der offene Chat: nimmt Fragen an, lässt die KI antworten und zeigt dabei, was sie tut.
+@MainActor
+@Observable
+final class Gespraech: Identifiable {
+  private(set) var chat: Unterhaltung
+  /// Die Antwort, die gerade entsteht.
+  private(set) var laufend: Laufend?
+  /// Fragen aus dieser Sitzung. Nur bei ihnen rückt die neue Frage nach oben.
+  private(set) var ebenGestellt: UUID?
+  var eingabe = ""
+  /// Bilder und Dateien für die nächste Frage.
+  var anhaenge: [Anhang] = []
+  /// Werden gerade vorbereitet, zum Beispiel ein großes PDF.
+  private(set) var laedtAnhang = 0
+  var hinweis: String?
+  /// Diese eigene Nachricht wird gerade bearbeitet.
+  private(set) var bearbeitet: UUID?
+
+  @ObservationIgnored private unowned let zentrale: Zentrale
+  @ObservationIgnored private var aufgabe: Task<Void, Never>?
+  @ObservationIgnored private var verworfen = false
+
+  nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
+
+  init(_ chat: Unterhaltung, zentrale: Zentrale) {
+    self.chat = chat
+    self.zentrale = zentrale
+  }
+
+  var antwortet: Bool { laufend != nil }
+  var istUnbenutzt: Bool { chat.nachrichten.isEmpty && anhaenge.isEmpty && eingabe.isEmpty }
+  var kannSenden: Bool {
+    !antwortet && laedtAnhang == 0
+      && (!eingabe.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !anhaenge.isEmpty)
+  }
+
+  /// Die Dateien der KI für diese Stufe.
+  var lager: Modelllager? { zentrale.betrieb.lager[chat.stufe] }
+
+  // MARK: Einstellungen des Chats
+
+  func aendern(_ aenderung: (inout Unterhaltung) -> Void) {
+    aenderung(&chat)
+    sichern()
+  }
+
+  func stufeWaehlen(_ stufe: Modell.Stufe) {
+    guard stufe.modell != nil else { return }
+    aendern { $0.stufe = stufe }
+    zentrale.einstellungen.stufe = stufe
+    zentrale.betrieb.vorladen(stufe)
+  }
+
+  func denkenUmschalten() {
+    aendern { $0.denken.toggle() }
+    zentrale.einstellungen.denken = chat.denken
+  }
+
+  private func sichern() {
+    if !verworfen { zentrale.sichern(chat) }
+  }
+
+  // MARK: Fragen
+
+  func senden() {
+    guard kannSenden else { return }
+    let frage = Nachricht(
+      rolle: .ich, text: eingabe.trimmingCharacters(in: .whitespacesAndNewlines), anhaenge: anhaenge)
+    var davor = chat.nachrichten
+    if let bearbeitet, let stelle = davor.firstIndex(where: { $0.id == bearbeitet }) {
+      davor.removeSubrange(stelle...)
+    }
+    guard passt(frage, nach: davor) else {
+      hinweis = "Das ist zu lang für mich. Teil es am besten auf."
+      return
+    }
+    bearbeitet = nil
+    chat.nachrichten = davor
+    eingabe = ""
+    anhaenge = []
+    if chat.titel.isEmpty, !chat.privat {
+      let titel = Titel.vorlaeufig(frage.text)
+      chat.titel = titel.isEmpty ? (frage.anhaenge.first?.name ?? "") : titel
+    }
+    beantworten(frage)
+  }
+
+  /// Schickt die Frage vor dieser Antwort noch einmal ab.
+  func neuErzeugen(_ antwort: UUID) {
+    guard !antwortet, let stelle = chat.nachrichten.firstIndex(where: { $0.id == antwort }),
+      let frage = chat.nachrichten[..<stelle].last(where: { $0.rolle == .ich })
+    else { return }
+    bearbeitenAbbrechen()
+    chat.kuerzen(ab: frage.id)
+    beantworten(frage)
+  }
+
+  func bearbeiten(_ nachricht: Nachricht) {
+    guard !antwortet, nachricht.rolle == .ich else { return }
+    bearbeitet = nachricht.id
+    eingabe = nachricht.text
+    anhaenge = nachricht.anhaenge
+  }
+
+  func bearbeitenAbbrechen() {
+    guard bearbeitet != nil else { return }
+    bearbeitet = nil
+    eingabe = ""
+    anhaenge = []
+  }
+
+  func stoppen() {
+    guard let laufend, let aufgabe else { return }
+    laufend.vonHandGestoppt = true
+    laufend.vorschlag?.antworten(false)
+    let betrieb = zentrale.betrieb
+    Task {
+      // Die Antwort endet am nächsten vollständigen Wort. Klappt das nicht gleich, wird sie
+      // hart abgebrochen.
+      if laufend.rechnet, await betrieb.sanftAnhalten() { try? await Task.sleep(for: .seconds(2)) }
+      aufgabe.cancel()
+    }
+  }
+
+  /// Der Chat wird gelöscht oder war privat.
+  func verwerfen() {
+    verworfen = true
+    laufend?.vonHandGestoppt = true
+    laufend?.vorschlag?.antworten(false)
+    aufgabe?.cancel()
+  }
+
+  // MARK: Anhänge
+
+  func anhaengen(_ was: @escaping @Sendable (Archiv) async throws -> Anhang) {
+    laedtAnhang += 1
+    let archiv = zentrale.archiv
+    Task {
+      do {
+        let anhang = try await Task.detached(priority: .userInitiated) { try await was(archiv) }.value
+        anhaenge.append(anhang)
+      } catch {
+        hinweis = (error as? LocalizedError)?.errorDescription ?? "Das konnte ich nicht öffnen."
+        Protokoll.gemeinsam.schreiben("Anhang nicht gelesen: \(error)")
+      }
+      laedtAnhang -= 1
+    }
+  }
+
+  func anhangEntfernen(_ anhang: Anhang) {
+    anhaenge.removeAll { $0.id == anhang.id }
+    // Beim Bearbeiten hängt er noch an der alten Nachricht.
+    if bearbeitet == nil { zentrale.archiv.loeschen(anhang) }
+  }
+
+  // MARK: Antworten
+
+  private func passt(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Bool {
+    guard let kontext = chat.stufe.modell?.kontext else { return false }
+    return Gedaechtnis.fragePasst(auftrag(frage, nach: verlauf), kontext: kontext)
+  }
+
+  private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
+    let werkzeuge = zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
+    return Auftrag(
+      chat: chat.id, verlauf: verlauf, frage: frage,
+      anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
+      denken: chat.denken, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge)
+  }
+
+  private static func dateien(_ nachrichten: [Nachricht]) -> [Anhang] {
+    nachrichten.flatMap(\.anhaenge).filter { $0.art == .datei }
+  }
+
+  private func beantworten(_ frage: Nachricht) {
+    let antwort = Nachricht(rolle: .ki, text: "", stand: .laeuft)
+    let verlauf = chat.nachrichten
+    chat.nachrichten += [frage, antwort]
+    chat.geaendert = Date()
+    ebenGestellt = frage.id
+    hinweis = nil
+    let laufend = Laufend(antwort.id)
+    self.laufend = laufend
+    sichern()
+
+    aufgabe = Task {
+      var ergebnis = antwort
+      do {
+        try await schreiben(frage, nach: verlauf, laufend)
+        ergebnis.stand = laufend.ende == .abgeschnitten ? .abgeschnitten : laufend.ende == .fertig ? .fertig : .gestoppt
+      } catch is CancellationError {
+        ergebnis.stand = .gestoppt
+      } catch let fehler as KIBetrieb.Fehler {
+        ergebnis.stand = .fehler(fehler.errorDescription ?? "")
+      } catch {
+        Protokoll.gemeinsam.schreiben("Fehler bei der Antwort: \(error)")
+        ergebnis.stand = .fehler("Da ist etwas schiefgegangen.")
+      }
+      ergebnis.text = laufend.puffer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+      ergebnis.gedanken = laufend.puffer.gedanken.trimmingCharacters(in: .whitespacesAndNewlines)
+      ergebnis.denkdauer = laufend.denkdauer
+      ergebnis.schritte = laufend.schritte
+      ergebnis.quellen = laufend.quellen
+      if ergebnis.stand == .fertig, ergebnis.text.isEmpty { ergebnis.stand = .fehler("Da kam keine Antwort.") }
+      abschliessen(ergebnis, frage: frage)
+    }
+  }
+
+  private func abschliessen(_ antwort: Nachricht, frage: Nachricht) {
+    if let stelle = chat.nachrichten.lastIndex(where: { $0.id == antwort.id }) {
+      chat.nachrichten[stelle] = antwort
+    }
+    chat.geaendert = Date()
+    laufend = nil
+    aufgabe = nil
+    sichern()
+    zentrale.antwortFertig(self)
+    if zentrale.gespraech === self, UIApplication.shared.applicationState == .active,
+      zentrale.einstellungen.haptik, antwort.stand == .fertig
+    {
+      UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.6)
+    }
+    if UIAccessibility.isVoiceOverRunning, zentrale.gespraech === self {
+      UIAccessibility.post(notification: .announcement, argument: "Antwort fertig")
+    }
+    if antwort.stand == .fertig, !chat.titelVonHand, !chat.privat, chat.nachrichten.count == 2 {
+      benennen(frage: frage.text, antwort: antwort.text)
+    }
+  }
+
+  private func schreiben(_ frage: Nachricht, nach verlauf: [Nachricht], _ laufend: Laufend) async throws {
+    // Passt ein Bild nicht in den Speicher, beschreibt es Apples Modell.
+    let frage = try await bilderVorbereiten(frage, laufend)
+    let auftrag = auftrag(frage, nach: verlauf)
+    let kontext = chat.stufe.modell?.kontext ?? 8192
+    let lage = Pluginlage(
+      frage: frage.text,
+      zeichen: Gedaechtnis.platzFuerWerkzeug(
+        belegt: Gedaechtnis.schaetzung(vorspann: auftrag)
+          + (verlauf + [frage]).reduce(0) { $0 + Gedaechtnis.schaetzung($1) },
+        kontext: kontext),
+      dateien: Self.dateien(verlauf + [frage]).map { ($0, zentrale.archiv.volltext($0)) },
+      melden: { laufend.melden($0) },
+      bestaetigen: { await laufend.fragen($0) })
+    let plugins = zentrale.plugins
+
+    let anzeige = Task { await laufend.anzeigen() }
+    defer { anzeige.cancel() }
+    while true {
+      laufend.phase = zentrale.betrieb.stand == .bereit ? .wartet : .startet
+      let puffer = laufend.puffer
+      let ergebnis = try await zentrale.betrieb.dran("Antwort schreiben", chat.stufe) {
+        laufend.phase = .liest
+        laufend.rechnet = true
+      } _: { ki in
+        try await ki.antworten(auftrag) { aufruf in
+          await laufend.ausfuehren(aufruf, plugins, lage)
+        } ereignis: { puffer.annehmen($0) }
+      }
+      laufend.rechnet = false
+      if let messung = ergebnis.messung { zentrale.betrieb.merken(messung, art: "Chat", ende: ergebnis.ende) }
+      laufend.ende = ergebnis.ende
+      // Ging die App in den Hintergrund, bevor ein Wort dastand, fängt sie danach von vorn an.
+      if ergebnis.ende == .gestoppt, !laufend.vonHandGestoppt, puffer.text.isEmpty {
+        laufend.vonVorn()
+        continue
+      }
+      break
+    }
+    await laufend.ausschreiben()
+  }
+
+  private func bilderVorbereiten(_ frage: Nachricht, _ laufend: Laufend) async throws -> Nachricht {
+    var frage = frage
+    guard !frage.bilder.isEmpty, let modell = chat.stufe.modell, Geraet.ramFrei > 0 else { return frage }
+    // Der Platz zählt erst, wenn die KI geladen ist.
+    laufend.phase = .startet
+    try await zentrale.betrieb.dran("Bild vorbereiten", chat.stufe) { _ in }
+    guard Geraet.ramFrei < modell.bildBedarf else { return frage }
+    Protokoll.gemeinsam.schreiben("Zu wenig RAM für den Bildteil, frei \(Geraet.ramFrei.alsGroesse)")
+    laufend.phase = .bild
+    for stelle in frage.anhaenge.indices where frage.anhaenge[stelle].art == .bild {
+      frage.anhaenge[stelle].auszug = await Bildbeschreiber.beschreiben(
+        zentrale.archiv.adresse(frage.anhaenge[stelle]), frage: frage.text)
+    }
+    if let stelle = chat.nachrichten.lastIndex(where: { $0.id == frage.id }) { chat.nachrichten[stelle] = frage }
+    return frage
+  }
+
+  /// Sucht im Hintergrund einen besseren Namen als den Anfang der Frage.
+  private func benennen(frage: String, antwort: String) {
+    let betrieb = zentrale.betrieb
+    Task {
+      let roh = try? await betrieb.dran("Titel finden", chat.stufe) {
+        try await $0.nebenbei(Titel.auftrag(frage: frage, antwort: antwort), hoechstens: 16)
+      }
+      guard let roh, let titel = Titel.saeubern(roh), !chat.titelVonHand, !verworfen else { return }
+      chat.titel = titel
+      sichern()
+    }
+  }
+}
+
+/// Setzt die feste Anweisung zusammen, die vor jedem Chat steht.
+enum Anweisungstext {
+  private static let vorlage: String = {
+    let datei = Bundle.main.url(forResource: "Anweisung", withExtension: "txt")
+    return datei.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+  }()
+
+  static func fertig(_ werkzeuge: [Werkzeug], eigene: String) -> String {
+    Anweisung.ausfuellen(vorlage, appName: AppInfo.name, heute: Date(), werkzeuge: werkzeuge, eigene: eigene)
+  }
+}
