@@ -55,6 +55,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 - `App/Kern/Antrieb.swift`: Schnittstelle zur KI. `App/KI/MLXAntrieb.swift` ist die Umsetzung mit MLX, `App/KI/Attrappe.swift` der Ersatz für den Simulator, `App/KI/KI.swift` wählt aus.
 - `App/Lager`: Dateien der KI laden, prüfen, importieren, angehängte Dateien lesen.
 - `App/Diagnose`: Protokoll, Messwerte, Kontext-Test und 20 Fragen (`Pruefstand`), Selbsttest.
+- Kontext-Test und 20 Fragen sind nur vorübergehend (Leon, 25.12.2026) und kommen wieder raus, wenn Leon es sagt. Sie stehen in `Pruefstand`, `App/Kern/Testreihen.swift` und `Testseite.swift`, nichts anderes darauf aufbauen.
 - `App/Fremdes`: highlight.js und Readability als fertige Dateien.
 - `Pruefung/`: lässt den echten KI-Teil auf Linux mit dem echten Modell chatten. `Bedienung/`: tippt und wischt im Simulator.
 - `project.yml`: XcodeGen baut daraus das Xcode-Projekt, das nicht im Repo liegt. Paketfassungen dort, in `simulator.yml`, `Package.swift` und `Pruefung/Package.swift` gleich halten, danach `scripts/lizenzen.py` laufen lassen.
