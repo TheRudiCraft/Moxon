@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 TheRudiCraft
+# SPDX-License-Identifier: GPL-3.0-only
+# Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 """Sammelt die Lizenztexte der eingebauten Bibliotheken für die Lizenzseite.
 
 Aufruf: lizenzen.py ORDNER_MIT_PAKETEN ORDNER_VON_MLX_SWIFT, zum Beispiel nach Pruefung/bauen.sh:
@@ -34,6 +38,9 @@ quellen["swift-cmark"] = [pakete / "swift-cmark/COPYING"]
 # Liegen als Datei in App/Fremdes, nicht als Paket.
 quellen["highlight.js"] = [pathlib.Path(__file__).parent / "lizenzen/highlight.js.txt"]
 quellen["llama.cpp, ggml"] = [pathlib.Path(__file__).parent / "lizenzen/llama.cpp.txt"]
+# Fremde Teile, die in MLX und llama.cpp stecken und eigene Hinweise verlangen.
+quellen["Teile von MLX"] = [pathlib.Path(__file__).parent / "lizenzen/mlx-teile.txt"]
+quellen["Teile von llama.cpp"] = [pathlib.Path(__file__).parent / "lizenzen/llama-teile.txt"]
 quellen["Readability"] = [ziel.parent / "Lizenz-Apache.txt"]
 quellen["MLXVLM (Hinweise)"] = [pakete / "mlx-swift-lm/Libraries/MLXVLM/NOTICE_MLXVLM.md"]
 

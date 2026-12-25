@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import XCTest
 
 /// Tippt, wischt und hält gedrückt wie ein Mensch. Läuft im Simulator mit der Attrappe statt der

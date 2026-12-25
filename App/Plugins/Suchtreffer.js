@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 // Läuft auf der normalen Ergebnisseite von DuckDuckGo und liest nur Titel, Adresse und Auszug.
 // Wartet kurz, bis die Treffer da sind. Fragt DuckDuckGo nach einem Menschen, meldet es das nur.
 const pause = ms => new Promise(fertig => setTimeout(fertig, ms));

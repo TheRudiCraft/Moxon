@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 /// Liest, was highlight.js liefert: Text mit `<span class="hljs-…">` und den fünf Ersatzzeichen
 /// von HTML. Mehr kommt darin nicht vor.
 enum Codemarken {

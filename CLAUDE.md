@@ -45,6 +45,13 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 **Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Es gibt nur das normale Modell. **Pro gibt es noch nicht**, also als "noch nicht verfügbar" zeigen.
 
+## Lizenz
+- App: GPL-3.0 mit Zusätzen (`LICENSE`, `LICENSE-ADDITIONAL-TERMS.md`, `NOTICE`). Urheber ist überall „TheRudiCraft“, nie Leons Klarname.
+- Jede neue eigene Code-Datei bekommt oben die drei SPDX-Zeilen wie die anderen.
+- Neue oder geänderte Pakete: `scripts/lizenzen.py` laufen lassen und nach fremden Teilen im Paket suchen, die eigene Hinweise verlangen (`scripts/lizenzen/*-teile.txt`). Nichts aufnehmen, was nicht zur GPL-3.0 passt.
+- Leons eigene Modelle gehören nie in dieses Repo und nicht unter die GPL.
+- Beiträge von anderen nur nach Absprache und mit schriftlicher Erlaubnis, sie auch anders zu vertreiben (App Store).
+
 ## Aufbau
 - `App/Kern`: Logik ohne Apple-Abhängigkeiten, auf Linux testbar mit `swift test` (Package.swift, Tests/).
 - `App/Kern/Text`: macht aus Markdown Bausteine. `Vorbereitung` legt Formeln und Code beiseite, `cmark-gfm` liest, `Formel` prüft und spricht Formeln, `Reintext` ist für Kopieren und Vorlesen.

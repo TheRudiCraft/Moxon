@@ -1,4 +1,8 @@
 // swift-tools-version: 6.2
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import PackageDescription
 
 // Lässt den echten KI-Teil der App (App/Kern, App/KI) ohne Oberfläche gegen das echte Modell

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
 // Aufruf: llamapruefung ORDNER_MIT_GGUF
 import Foundation

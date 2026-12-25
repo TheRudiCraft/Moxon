@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import SwiftUI
 
 /// Feste Seite, auf der jede Art von Darstellung einmal vorkommt. Der Text steht in

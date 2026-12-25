@@ -1,4 +1,8 @@
 // swift-tools-version: 6.1
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import PackageDescription
 
 // Nur zum Testen der Logik in App/Kern ohne Xcode (`swift test` auf Linux oder Mac).

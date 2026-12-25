@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import Foundation
 
 /// Feste Fragen für die Testseite: Merkt die KI selbst, wann sie im Web suchen muss?

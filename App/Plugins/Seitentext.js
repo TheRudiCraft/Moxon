@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 // Läuft in einer geladenen Internetseite, zusammen mit Readability.js von Mozilla.
 // Gibt nur den Haupttext zurück, ohne Menüs, Werbung und Cookie-Hinweise.
 const absatz = new Set(

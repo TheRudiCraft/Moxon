@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import SwiftUI
 
 /// Der Verlauf. Eine neue Frage rückt nach oben, die Antwort wächst darunter, und die Ansicht

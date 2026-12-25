@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 /// Alle Werkzeuge, die es gibt, so wie die KI sie beschrieben bekommt. Was sie tun, steht bei den
 /// Plugins in App/Plugins. Jedes Wort hier liest die KI bei jeder Frage mit, deshalb knapp halten.
 enum Werkzeugliste {

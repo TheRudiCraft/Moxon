@@ -1,4 +1,8 @@
 // swift-tools-version:5.9
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 // llama.cpp als fertig gebaute Bibliothek aus den Veröffentlichungen des Projekts.
 import PackageDescription
 

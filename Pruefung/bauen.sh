@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 TheRudiCraft
+# SPDX-License-Identifier: GPL-3.0-only
+# Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 # Baut die Prüfung auf Linux. MLX und mlx-swift-lm sind für Apple gemacht, deshalb bekommen hier
 # Kopien davon kleine Ergänzungen aus linux/. Die App nimmt die unveränderten Pakete.
 # Braucht libopenblas-dev, liblapacke-dev und gfortran.

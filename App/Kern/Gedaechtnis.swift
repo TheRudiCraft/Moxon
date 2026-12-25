@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 /// Rechnet aus, wie viel vom bisherigen Chat noch in den Gesprächsspeicher passt.
 enum Gedaechtnis {
   /// Obergrenze für eine Antwort ohne Nachdenken in Token, falls die KI kein Ende findet. Das sind mehrere

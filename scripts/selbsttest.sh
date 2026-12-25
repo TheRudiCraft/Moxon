@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 TheRudiCraft
+# SPDX-License-Identifier: GPL-3.0-only
+# Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 # Startet einen Teil des Selbsttests im Simulator $SIM, siehe App/Diagnose/Selbsttest.swift.
 # Aufruf: selbsttest.sh bilder, selbsttest.sh ruhe oder selbsttest.sh download. Bricht nach $ZEITLIMIT Sekunden ab und
 # zeigt dann, wo die App hängt.

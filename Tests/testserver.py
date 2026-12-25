@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 TheRudiCraft
+# SPDX-License-Identifier: GPL-3.0-only
+# Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 """Server für LaderTests: Umleitung wie bei Hugging Face, Teilstücke, auf Wunsch Störungen.
 
 Aufruf: testserver.py ORDNER ART. ART ist "gut", "langsam", "wacklig" (jede dritte Anfrage scheitert),

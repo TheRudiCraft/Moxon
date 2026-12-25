@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import SwiftUI
 
 /// Links neben dem Chat: suchen, neue Chats, Angeheftetes, Ordner und der Verlauf.

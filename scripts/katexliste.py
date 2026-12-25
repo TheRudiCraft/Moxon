@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TheRudiCraft
+# SPDX-License-Identifier: GPL-3.0-only
+# Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 """Macht aus der offiziellen KaTeX-Liste (katex.org/docs/support_table) die Datei für die Testseite.
 
 Aufruf: scripts/katexliste.py support_table.md > App/Texte/KaTeX-Liste.json

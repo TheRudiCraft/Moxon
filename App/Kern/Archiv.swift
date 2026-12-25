@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import Foundation
 
 /// Speichert Chats auf dem iPhone, je Chat eine Datei. So kann ein Fehler in einem Chat nie die

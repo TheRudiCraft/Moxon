@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
 import SwiftUI
 
 /// Zeigt eine Antwort mit Absätzen, Listen, Tabellen, Code und Formeln über die volle Breite.
