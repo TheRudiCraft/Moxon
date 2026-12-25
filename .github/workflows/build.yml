@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ipa-${{ github.ref }}
@@ -72,6 +72,14 @@ jobs:
           du -sh "$APP"
           # Das Modell gehört nicht in die IPA.
           test -z "$(find Payload -name '*.safetensors' -o -size +300M)"
+
+      # Wie bei eigene-Kamera: jeder Build auch als Release, bleibt länger liegen als Artefakte.
+      - name: Als Release ablegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" "$APP_NAME.ipa" --target "$GITHUB_SHA" \
+            --title "Build $GITHUB_RUN_NUMBER" --notes "$(git log -1 --format=%s)"
 
       - uses: actions/upload-artifact@v4
         with:
