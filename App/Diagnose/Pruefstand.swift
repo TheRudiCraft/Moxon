@@ -9,8 +9,9 @@ import UIKit
 final class Pruefstand {
   /// Was gerade läuft, zum Beispiel "16K, liest". `nil`, wenn nichts läuft.
   private(set) var laeuft: String?
-  private(set) var kontext: [Modell.Stufe: [Kontexttest.Ergebnis]] = [:]
-  private(set) var fragen: [Testfrage.Ergebnis] = []
+  /// Ergebnisse je Stufe und Technik, damit MLX und llama.cpp nebeneinander stehen bleiben.
+  private var kontexte: [String: [Kontexttest.Ergebnis]] = [:]
+  private var antworten: [Modell.Technik: [Testfrage.Ergebnis]] = [:]
   private(set) var vergleiche: [Modell.Stufe: [Vergleich]] = [:]
   /// Bei welcher Größe die App beim letzten Mal abgestürzt ist.
   private(set) var abgestuerztBei: String?
@@ -25,9 +26,28 @@ final class Pruefstand {
   init(betrieb: KIBetrieb, plugins: Pluginverwaltung) {
     self.betrieb = betrieb
     self.plugins = plugins
-    for stufe in Modell.Stufe.allCases { kontext[stufe] = lesen("kontexttest.\(stufe.rawValue)") ?? [] }
-    fragen = lesen("testfragen") ?? []
+    for technik in Modell.Technik.allCases {
+      for stufe in Modell.Stufe.allCases {
+        kontexte[Self.schluessel(stufe, technik)] = lesen("kontexttest." + Self.schluessel(stufe, technik)) ?? []
+      }
+      antworten[technik] = lesen(Self.fragenname(technik)) ?? []
+    }
     nachAbsturz()
+  }
+
+  func kontext(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> [Kontexttest.Ergebnis] {
+    kontexte[Self.schluessel(stufe, technik)] ?? []
+  }
+
+  func fragen(_ technik: Modell.Technik) -> [Testfrage.Ergebnis] { antworten[technik] ?? [] }
+
+  /// MLX behält die alten Namen, so bleiben frühere Ergebnisse erhalten.
+  private static func schluessel(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> String {
+    technik == .mlx ? stufe.rawValue : "\(stufe.rawValue).\(technik.rawValue)"
+  }
+
+  private static func fragenname(_ technik: Modell.Technik) -> String {
+    technik == .mlx ? "testfragen" : "testfragen.\(technik.rawValue)"
   }
 
   /// Steht der Merker noch da, hat iOS die App mitten im Test beendet.
@@ -35,11 +55,12 @@ final class Pruefstand {
     guard let merker = ablage.string(forKey: Self.merker) else { return }
     ablage.removeObject(forKey: Self.merker)
     let teile = merker.split(separator: "|")
-    guard teile.count == 2, let stufe = Modell.Stufe(rawValue: String(teile[0])), let groesse = Int(teile[1])
+    guard teile.count >= 2, let stufe = Modell.Stufe(rawValue: String(teile[0])), let groesse = Int(teile[1])
     else { return }
+    let technik = teile.count > 2 ? Modell.Technik(rawValue: String(teile[2])) ?? .mlx : .mlx
     var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
     ergebnis.fehler = "Die App ist dabei abgestürzt, vermutlich zu wenig RAM"
-    eintragen(ergebnis, stufe)
+    eintragen(ergebnis, stufe, technik)
     abgestuerztBei = "\(stufe.name), \(ergebnis.name)"
   }
 
@@ -51,7 +72,8 @@ final class Pruefstand {
     guard laeuft == nil else { return }
     laeuft = "Bereitet vor"
     abgestuerztBei = nil
-    for groesse in groessen { kontext[stufe]?.removeAll { $0.groesse == groesse } }
+    let technik = betrieb.technik(stufe)
+    for groesse in groessen { kontexte[Self.schluessel(stufe, technik)]?.removeAll { $0.groesse == groesse } }
     aufgabe = Task {
       do {
         let laenge = try await absaetze(stufe)
@@ -59,12 +81,12 @@ final class Pruefstand {
           if nummer > 0 { try await abkuehlen() }
           var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
           laeuft = "\(ergebnis.name), lädt"
-          ablage.set("\(stufe.rawValue)|\(groesse)", forKey: Self.merker)
+          ablage.set("\(stufe.rawValue)|\(groesse)|\(technik.rawValue)", forKey: Self.merker)
           // Gleich auf den Speicher schreiben, sonst weiß die App nach einem Absturz nichts davon.
           CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
           await messen(&ergebnis, stufe, absaetze: laenge(groesse - Kontexttest.frei))
           ablage.removeObject(forKey: Self.merker)
-          eintragen(ergebnis, stufe)
+          eintragen(ergebnis, stufe, technik)
           try Task.checkCancellation()
         }
       } catch is CancellationError {
@@ -155,11 +177,11 @@ final class Pruefstand {
     }
   }
 
-  private func eintragen(_ ergebnis: Kontexttest.Ergebnis, _ stufe: Modell.Stufe) {
-    var liste = (kontext[stufe] ?? []).filter { $0.groesse != ergebnis.groesse } + [ergebnis]
+  private func eintragen(_ ergebnis: Kontexttest.Ergebnis, _ stufe: Modell.Stufe, _ technik: Modell.Technik) {
+    var liste = kontext(stufe, technik).filter { $0.groesse != ergebnis.groesse } + [ergebnis]
     liste.sort { $0.groesse < $1.groesse }
-    kontext[stufe] = liste
-    sichern(liste, "kontexttest.\(stufe.rawValue)")
+    kontexte[Self.schluessel(stufe, technik)] = liste
+    sichern(liste, "kontexttest." + Self.schluessel(stufe, technik))
     CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
   }
 
@@ -257,13 +279,14 @@ final class Pruefstand {
   /// Stellt jede Frage in einem frischen Chat, mit denselben Plugins und Regeln wie sonst auch.
   func fragenStellen(_ stufe: Modell.Stufe, _ auswahl: [Testfrage] = Testfrage.alle) {
     guard laeuft == nil else { return }
-    fragen = []
+    let technik = betrieb.technik(stufe)
+    antworten[technik] = []
     laeuft = "Bereitet vor"
     aufgabe = Task {
       for (nummer, frage) in auswahl.enumerated() where !Task.isCancelled {
         laeuft = "Frage \(nummer + 1) von \(auswahl.count)"
-        fragen.append(await stellen(frage, stufe))
-        sichern(fragen, "testfragen")
+        antworten[technik]?.append(await stellen(frage, stufe))
+        sichern(fragen(technik), Self.fragenname(technik))
       }
       laeuft = nil
     }
@@ -271,7 +294,8 @@ final class Pruefstand {
 
   private func stellen(_ frage: Testfrage, _ stufe: Modell.Stufe) async -> Testfrage.Ergebnis {
     let (laufend, plugins) = (Laufend(UUID()), plugins)
-    let werkzeuge = plugins.werkzeuge(dateien: [])
+    // llama.cpp kann noch keine Plugins, wie im Chat.
+    let werkzeuge = betrieb.technik(stufe) == .llama ? [] : plugins.werkzeuge(dateien: [])
     let nachricht = Nachricht(rolle: .ich, text: frage.text)
     let auftrag = Auftrag(
       chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge)

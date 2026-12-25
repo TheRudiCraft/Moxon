@@ -14,12 +14,12 @@ struct Testseite: View {
       Abschnittsseite(titel: "Testseite") {
         Technikabschnitt()
         Abschnitt(titel: "Tests", fuss: "Getestet wird die Stufe aus dem offenen Chat, gerade \(stufe.name).") {
-          Weiter(titel: "Kontext-Test", wert: Kontexttest.vorschlag(stand.kontext[stufe] ?? [])?.name ?? "") {
+          Weiter(titel: "Kontext-Test", wert: Kontexttest.vorschlag(stand.kontext(stufe, zentrale.betrieb.technik(stufe)))?.name ?? "") {
             Kontexttestseite(stufe: stufe)
           }
           Weiter(
             titel: "20 Fragen",
-            wert: stand.fragen.isEmpty ? "" : "\(stand.fragen.filter(\.richtig).count) von \(stand.fragen.count)"
+            wert: Self.stand(stand.fragen(zentrale.betrieb.technik(stufe)))
           ) { Fragenseite(stufe: stufe) }
           Weiter(titel: "Darstellung") { Darstellungsseite() }
           Weiter(titel: "Alle Formelbefehle") { Formelliste() }
@@ -65,6 +65,10 @@ struct Testseite: View {
     .toolbar { ToolbarItem(placement: .topBarTrailing) { Kopierknopf(name: "Alles kopieren", text: bericht) } }
   }
 
+  private static func stand(_ fragen: [Testfrage.Ergebnis]) -> String {
+    fragen.isEmpty ? "" : "\(fragen.filter(\.richtig).count) von \(fragen.count)"
+  }
+
   private static func kiStand(_ betrieb: KIBetrieb) -> String {
     let name = betrieb.geladen?.name ?? ""
     return switch betrieb.stand {
@@ -94,8 +98,11 @@ struct Testseite: View {
     ]
     zeilen += betrieb.messungen.suffix(20).map { "\($0.art): \($0.werte.zeile)" }
     for stufe in Modell.Stufe.allCases {
-      if let ergebnisse = zentrale.pruefstand.kontext[stufe], !ergebnisse.isEmpty {
-        zeilen += ["", stufe.name, Kontexttest.bericht(ergebnisse)]
+      for technik in Modell.Technik.allCases {
+        let ergebnisse = zentrale.pruefstand.kontext(stufe, technik)
+        if !ergebnisse.isEmpty {
+          zeilen += ["", "\(stufe.name), \(technik.name)", Kontexttest.bericht(ergebnisse)]
+        }
       }
     }
     zeilen += ["", "Protokoll:", protokoll]
@@ -137,12 +144,18 @@ struct Kontexttestseite: View {
   let stufe: Modell.Stufe
   @Environment(Zentrale.self) private var zentrale
 
+  /// Erst MLX, darunter llama.cpp, nur was schon gemessen wurde.
+  private var alle: [(technik: Modell.Technik, ergebnisse: [Kontexttest.Ergebnis])] {
+    Modell.Technik.allCases.map { ($0, zentrale.pruefstand.kontext(stufe, $0)) }.filter { !$0.1.isEmpty }
+  }
+
   var body: some View {
-    let ergebnisse = zentrale.pruefstand.kontext[stufe] ?? []
+    let technik = zentrale.betrieb.technik(stufe)
+    let ergebnisse = zentrale.pruefstand.kontext(stufe, technik)
     let offen = Kontexttest.groessen.filter { groesse in !ergebnisse.contains { $0.groesse == groesse } }
     Abschnittsseite(titel: "Kontext-Test \(stufe.name)") {
       Text(
-        "Füllt den Chat wirklich mit 4K, 8K, 16K und 32K Text, versteckt am Anfang, in der Mitte und am Ende je eine Information und fragt danach. Dauert mehrere Minuten. Lass die App dabei offen."
+        "Füllt den Chat wirklich mit 4K, 8K, 16K und 32K Text, versteckt am Anfang, in der Mitte und am Ende je eine Information und fragt danach. Dauert mehrere Minuten. Lass die App dabei offen. Getestet wird gerade \(technik.name)."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
@@ -156,19 +169,23 @@ struct Kontexttestseite: View {
         .foregroundStyle(Gestalt.Farbe.text)
         .padding(.bottom, 28)
       }
-      if !ergebnisse.isEmpty {
-        Tabellenansicht(tabelle: Self.tabelle(ergebnisse)).messeBreite().padding(.bottom, 20)
-        Text(Self.fazit(ergebnisse)).font(Gestalt.Schrift.betont).padding(.bottom, 8)
-        ForEach(ergebnisse.filter { $0.fehler != nil }) { ergebnis in
+      ForEach(alle, id: \.technik) { eintrag in
+        Text(eintrag.technik.name).font(Gestalt.Schrift.betont).padding(.bottom, 8)
+        Tabellenansicht(tabelle: Self.tabelle(eintrag.ergebnisse)).messeBreite().padding(.bottom, 20)
+        Text(Self.fazit(eintrag.ergebnisse)).padding(.bottom, 8)
+        ForEach(eintrag.ergebnisse.filter { $0.fehler != nil }) { ergebnis in
           Text("\(ergebnis.name): \(ergebnis.fehler ?? "")").foregroundStyle(Gestalt.Farbe.warnung)
         }
+        Color.clear.frame(height: 20)
       }
     }
     .toolbar {
-      if !ergebnisse.isEmpty {
+      if !alle.isEmpty {
         ToolbarItem(placement: .topBarTrailing) {
           Kopierknopf(name: "Ergebnis kopieren") {
-            "\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), Stufe \(stufe.name)\n" + Kontexttest.bericht(ergebnisse)
+            (["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), Stufe \(stufe.name)"]
+              + alle.map { "\($0.technik.name)\n" + Kontexttest.bericht($0.ergebnisse) })
+              .joined(separator: "\n\n")
           }
         }
       }
@@ -207,23 +224,35 @@ struct Fragenseite: View {
   let stufe: Modell.Stufe
   @Environment(Zentrale.self) private var zentrale
 
+  private var alle: [(technik: Modell.Technik, ergebnisse: [Testfrage.Ergebnis])] {
+    Modell.Technik.allCases.map { ($0, zentrale.pruefstand.fragen($0)) }.filter { !$0.1.isEmpty }
+  }
+
   var body: some View {
-    let ergebnisse = zentrale.pruefstand.fragen
+    let technik = zentrale.betrieb.technik(stufe)
     Abschnittsseite(titel: "20 Fragen") {
-      Text("Zehn Fragen brauchen das Web, zehn nicht. Richtig ist, wenn \(AppInfo.name) das selbst merkt.")
-        .foregroundStyle(Gestalt.Farbe.nebentext)
-        .padding(.bottom, 18)
-      Teststart(name: ergebnisse.isEmpty ? "Test starten" : "Neu testen") { zentrale.pruefstand.fragenStellen(stufe) }
-      if !ergebnisse.isEmpty {
-        Abschnitt(titel: "\(ergebnisse.filter(\.richtig).count) von \(ergebnisse.count) richtig entschieden") {
-          ForEach(Array(ergebnisse.enumerated()), id: \.offset) { _, ergebnis in zeile(ergebnis) }
+      Text(
+        "Zehn Fragen brauchen das Web, zehn nicht. Richtig ist, wenn \(AppInfo.name) das selbst merkt. Getestet wird gerade \(technik.name). llama.cpp kann noch nicht suchen."
+      )
+      .foregroundStyle(Gestalt.Farbe.nebentext)
+      .padding(.bottom, 18)
+      Teststart(name: zentrale.pruefstand.fragen(technik).isEmpty ? "Test starten" : "Neu testen") {
+        zentrale.pruefstand.fragenStellen(stufe)
+      }
+      ForEach(alle, id: \.technik) { eintrag in
+        Abschnitt(
+          titel: "\(eintrag.technik.name): \(eintrag.ergebnisse.filter(\.richtig).count) von \(eintrag.ergebnisse.count) richtig entschieden"
+        ) {
+          ForEach(Array(eintrag.ergebnisse.enumerated()), id: \.offset) { _, ergebnis in zeile(ergebnis) }
         }
       }
     }
     .toolbar {
-      if !ergebnisse.isEmpty {
+      if !alle.isEmpty {
         ToolbarItem(placement: .topBarTrailing) {
-          Kopierknopf(name: "Ergebnis kopieren") { Testfrage.bericht(ergebnisse) }
+          Kopierknopf(name: "Ergebnis kopieren") {
+            alle.map { "\($0.technik.name)\n" + Testfrage.bericht($0.ergebnisse) }.joined(separator: "\n\n")
+          }
         }
       }
     }
