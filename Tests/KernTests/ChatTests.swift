@@ -73,6 +73,11 @@ final class ArchivTests: XCTestCase {
     archiv.verwaisteAnhaengeLoeschen([chat])
     XCTAssertTrue(FileManager.default.fileExists(atPath: archiv.adresse(bild).path))
     XCTAssertFalse(FileManager.default.fileExists(atPath: archiv.adresse(fremd).path))
+    // Kann ein Chat nicht gelesen werden, bleiben seine Bilder da.
+    try Data("kaputt".utf8).write(to: ordner.appending(path: "\(UUID().uuidString).chat.json"))
+    XCTAssertTrue(archiv.laden().isEmpty)
+    archiv.verwaisteAnhaengeLoeschen([])
+    XCTAssertTrue(FileManager.default.fileExists(atPath: archiv.adresse(bild).path))
     archiv.loeschen(chat)
     XCTAssertFalse(FileManager.default.fileExists(atPath: archiv.adresse(bild).path))
   }

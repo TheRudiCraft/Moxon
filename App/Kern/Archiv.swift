@@ -70,6 +70,11 @@ struct Archiv: Sendable {
 
   /// Räumt Anhänge weg, zu denen es keinen Chat mehr gibt, etwa aus privaten Chats.
   func verwaisteAnhaengeLoeschen(_ chats: [Unterhaltung]) {
+    // Ließ sich ein Chat nicht lesen, bleiben seine Bilder lieber liegen.
+    let namen = (try? FileManager.default.contentsOfDirectory(atPath: ordner.path)) ?? []
+    guard !namen.contains(where: { $0.hasSuffix(".kaputt") }),
+      namen.count(where: { $0.hasSuffix(".chat.json") }) <= chats.count
+    else { return }
     let bekannt = Set(chats.flatMap { $0.nachrichten.flatMap(\.anhaenge) }.map(\.id.uuidString))
     let dateien = (try? FileManager.default.contentsOfDirectory(atPath: anhaenge.path)) ?? []
     for name in dateien where !bekannt.contains(String(name.prefix(36))) {
