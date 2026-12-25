@@ -43,7 +43,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   }
 
   /// Womit das Modell gerechnet wird, siehe Antrieb.swift.
-  enum Technik: String, Sendable, CaseIterable, Identifiable {
+  enum Technik: String, Sendable, Codable, CaseIterable, Identifiable {
     case mlx, llama
 
     var id: String { rawValue }
