@@ -61,6 +61,15 @@ jobs:
               done
           grep -q "SELBSTTEST BESTANDEN" test.log
 
+      - name: Bilder ins Protokoll
+        if: always()
+        run: |
+          # Die Cloud-Umgebung von Claude kommt an Artefakte nicht heran, ans Protokoll schon.
+          for bild in bilder/*.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$bild" --out bild.jpg >/dev/null
+            echo "JPEG $(basename "$bild" .png) $(base64 < bild.jpg | tr -d '\n')"
+          done
+
       - name: Absturzbericht
         if: failure()
         run: |
