@@ -22,17 +22,17 @@ permissions:
   contents: read
 
 jobs:
-  chatten:
+  bauen:
     runs-on: ubuntu-latest
     container: swift:6.4-noble
-    timeout-minutes: 70
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - name: Kerntests
         run: |
           apt-get update -qq
-          apt-get install -y -qq libopenblas-dev liblapacke-dev gfortran curl python3 >/dev/null
+          apt-get install -y -qq libopenblas-dev liblapacke-dev gfortran >/dev/null
           swift test
 
       - uses: actions/cache@v4
@@ -45,24 +45,43 @@ jobs:
       - name: Bauen
         run: Pruefung/bauen.sh
 
-      - uses: actions/cache@v4
+      - uses: actions/upload-artifact@v4
         with:
-          path: modell
-          key: modell-${{ hashFiles('App/Kern/Modelle.swift') }}
+          name: Pruefung
+          path: Pruefung/.build/release/Pruefung
+          retention-days: 1
+
+  modell:
+    needs: bauen
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        befehl: ["chat", "ram", "fragen"]
+        zufall: [""]
+        include:
+          - befehl: fragen
+            zufall: "0.7"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pruefung
+          path: werkzeug
 
       - name: Modell laden
         run: |
-          mkdir -p modell
-          Pruefung/.build/release/Pruefung liste | while read -r summe name adresse; do
-            [ -f "modell/$name" ] || curl -sSfL --retry 3 -o "modell/$name" "$adresse"
+          apt-get update -qq
+          apt-get install -y -qq libopenblas-dev liblapacke-dev gfortran curl >/dev/null
+          chmod +x werkzeug/Pruefung
+          mkdir modell
+          werkzeug/Pruefung liste | while read -r summe name adresse; do
+            curl -sSfL --retry 3 -o "modell/$name" "$adresse"
             echo "$summe  modell/$name"
           done > summen.txt
           sha256sum -c summen.txt
 
-      - name: Chatten
-        run: Pruefung/.build/release/Pruefung chat modell
-
-      - name: Antworten zum Durchlesen
-        timeout-minutes: 25
-        continue-on-error: true
-        run: Pruefung/.build/release/Pruefung fragen modell
+      - name: ${{ matrix.befehl }} ${{ matrix.zufall }}
+        run: werkzeug/Pruefung ${{ matrix.befehl }} modell ${{ matrix.zufall }}

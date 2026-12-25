@@ -251,10 +251,19 @@ final class Chat {
     }
     kennung = UIApplication.shared.beginBackgroundTask(expirationHandler: beenden)
     if beschaeftigt { protokoll.schreiben("App im Hintergrund, Antwort gestoppt") }
-    aufgabe?.cancel()
     ladeaufgabe?.cancel()
-    if ki.rechnet.wait(timeout: .now() + 4) == .timedOut {
-      protokoll.schreiben("Die KI hat beim Verlassen der App nicht rechtzeitig angehalten")
+    // Erst sanft anhalten, dann bleibt der berechnete Verlauf erhalten. Dauert das zu lange, hart.
+    let (ki, laufende, gesagt) = (ki, aufgabe, DispatchSemaphore(value: 0))
+    Task.detached {
+      if await !ki.stoppen() { laufende?.cancel() }
+      gesagt.signal()
+    }
+    _ = gesagt.wait(timeout: .now() + 1)
+    if ki.rechnet.wait(timeout: .now() + 2) == .timedOut {
+      laufende?.cancel()
+      if ki.rechnet.wait(timeout: .now() + 2) == .timedOut {
+        protokoll.schreiben("Die KI hat beim Verlassen der App nicht rechtzeitig angehalten")
+      }
     }
     Task {
       await aufgabe?.value

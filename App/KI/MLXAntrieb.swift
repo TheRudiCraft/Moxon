@@ -90,9 +90,9 @@ actor MLXAntrieb: Antrieb {
       guard Task.isCancelled else { throw error }
     }
 
+    // Erst zurückkehren, wenn die Grafikeinheit wirklich nichts mehr zu tun hat.
+    await sitzung.synchronize()
     if Task.isCancelled {
-      // Erst zurückkehren, wenn die Grafikeinheit wirklich nichts mehr zu tun hat.
-      await sitzung.synchronize()
       veraltet = true
       return Antwortergebnis(ende: .gestoppt, messung: nil)
     }

@@ -34,7 +34,8 @@ struct Modell: Identifiable, Equatable, Sendable {
 
   /// Längstes Gespräch in Token. Danach fällt der älteste Teil weg.
   let kontext: Int
-  let temperatur: Float
+  /// Wie viel Zufall beim Schreiben erlaubt ist.
+  var temperatur: Float
   let topP: Float
   let topK: Int
 
