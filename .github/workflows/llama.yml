@@ -1,0 +1,62 @@
+name: llama.cpp prüfen
+
+# Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten, mit demselben
+# llama.cpp wie in der App. Rechnet auf dem Prozessor, sagt nichts über Metal auf dem iPhone.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - ".github/workflows/llama.yml"
+      - "Pruefung/llama/**"
+      - "App/KI/LlamaAntrieb.swift"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  llama:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Modelle Nachricht Werkzeug Denken; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -L /tmp/llama/bau/bin -lllama -lggml-base \
+            $kern App/KI/LlamaAntrieb.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Modell laden
+        shell: bash
+        run: |
+          mkdir /tmp/modell
+          block=$(sed -n '/static let kleinLlama/,/kontext:/p' App/Kern/Modelle.swift)
+          ablage=$(echo "$block" | sed -n 's/.*ablage: "\(.*\)",/\1/p')
+          fassung=$(echo "$block" | sed -n 's/.*fassung: "\(.*\)",/\1/p')
+          datei=$(echo "$block" | sed -n 's/.*name: "\(.*\.gguf\)".*/\1/p')
+          summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
+          curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
+          echo "$summe  /tmp/modell/$datei" | sha256sum -c
+
+      - name: Antworten lassen
+        timeout-minutes: 25
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell
