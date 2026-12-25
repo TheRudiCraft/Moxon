@@ -29,51 +29,41 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 ## Plan
 Ein Schritt beginnt erst, wenn der davor auf Leons iPhone läuft.
 
-**Schritt 1, aktuell:** Chat mit dem E2B, Text live, Download mit Fortsetzen, Import aus Dateien, Stopp, neuer Chat, Kopieren, versteckte Testseite, Freigabe für mehr RAM.
+**Schritt 1, fertig:** Chat mit dem E2B, Download, Import, versteckte Testseite. Läuft auf Leons iPhone (Build 4).
+
+**Schritt 2, aktuell:** Neue Oberfläche mit Denken, Websuche, Plugins, Bildern und Kontext-Test. Die ganze Vorgabe steht in `Vorgaben/Neue-Oberflaeche.md` und gilt weiter.
 
 Danach (Reihenfolge mit Leon abstimmen):
 
-**Kontext-Test auf der Testseite**
-- Ein Knopf startet ihn für das gewählte Modell: 4K, 8K, 16K, 32K nacheinander.
-- Je Größe messen: Ladezeit, Zeit bis zum ersten Wort, Token pro Sekunde, höchster RAM. Der Kontext muss wirklich gefüllt sein, nicht nur eingestellt.
-- Am Anfang, in der Mitte und am Ende eines langen deutschen Textes je eine Information verstecken und danach fragen.
-- Jedes Ergebnis sofort speichern. Nach einem Absturz beim nächsten Start zeigen, bei welcher Größe das war, ohne den Rest zu verlieren.
-- Anzeigen, ob das iPhone heiß ist, kurze Pause zwischen den Größen.
-- Am Ende eine Tabelle mit Vorschlag für den besten Wert, mit etwas RAM-Reserve, und Knopf zum Kopieren.
-
 **Chat**
-- Chatverlauf speichern.
 - Wird der Chat zu lang, ältere Nachrichten im Hintergrund zusammenfassen.
 - Antworten dürfen nie mitten im Satz abbrechen, die App macht dann selbst weiter.
-- Formeln richtig anzeigen, nicht als Code mit Dollarzeichen. Hochzahlen dürfen nicht fehlen, lange Formeln seitlich scrollen. Code sauber anzeigen.
-- Modell schon beim Öffnen der App oder beim Auswählen im Hintergrund laden und geladen lassen, solange der Chat offen ist. Im Hintergrund gibt die App den RAM weiterhin frei.
-
-**Bilder an die KI**
-- Der Bildteil wird erst geladen, wenn er gebraucht wird, und danach wieder aus dem Speicher geworfen. Auch rückwirkend: Muss die KI ein früheres Bild noch einmal ansehen, wird er kurz wieder geladen. Die Originalbilder bleiben deshalb im Chat gespeichert, auch wenn ältere Nachrichten zusammengefasst wurden.
-- Reicht der Speicher nicht, beschreibt Apples eingebautes Modell (Foundation Models) das Bild, und das gewählte Modell antwortet damit. Vorher in der App prüfen, ob Apples Modell auf dem Gerät Bilder unterstützt.
-
-**Mittel (E4B) und Stufen** Klein, Mittel, Groß, siehe Modelle.
 
 **Tempo:** Wenn beide Modelle stabil laufen, Googles MTP-Hilfsmodelle testen (für das E2B `google/gemma-4-E2B-it-assistant`), immer mit und ohne im Vergleich, Schalter auf der Testseite. Nur behalten, wenn es wirklich schneller wird und die Antworten gleich gut bleiben. Kann mlx-swift-lm sie nicht laden: github.com/VincentGourbin/gemma-4-swift-mlx ansehen.
 
 **Nachdenken:** Gemma 4 kann es nur an oder aus. Die Denkstufen macht die App selbst, indem sie die Länge begrenzt. Dazu Knopf "Jetzt antworten" und ein eingebauter Taschenrechner.
 
-**Design:** schön und anpassbar, danach Spracheingabe.
-
 **Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Es gibt nur das normale Modell. **Pro gibt es noch nicht**, also als "noch nicht verfügbar" zeigen.
 
 ## Aufbau
 - `App/Kern`: Logik ohne Apple-Abhängigkeiten, auf Linux testbar mit `swift test` (Package.swift, Tests/).
+- `App/Kern/Text`: macht aus Markdown Bausteine. `Vorbereitung` legt Formeln und Code beiseite, `cmark-gfm` liest, `Formel` prüft und spricht Formeln, `Reintext` ist für Kopieren und Vorlesen.
+- `App/Gestalt/Gestalt.swift`: alle Farben, Schriften, Abstände, Formen und das Zeichen samt Bewegungen. Nirgends sonst Farben oder Maße festlegen. `Bausteine.swift` sind die wiederkehrenden Knöpfe und Zeilen.
+- `App/Zustand`: `Zentrale` hält alles zusammen, `Gespraech` ist der offene Chat, `Laufend` die Antwort, die gerade entsteht, `KIBetrieb` lädt die KI und lässt immer nur eine Sache rechnen.
+- `App/Ansichten`: `Chat`, `Antwort` (Darstellung), `Seiten` (alles, was sich über den Chat legt), Seitenleiste.
+- `App/Plugins`: ein Plugin je Datei, wie ein neues dazukommt, steht in `Plugin.swift`. Die Beschreibungen für die KI stehen in `App/Kern/Werkzeugliste.swift`.
 - `App/Kern/Antrieb.swift`: Schnittstelle zur KI. `App/KI/MLXAntrieb.swift` ist die Umsetzung mit MLX, `App/KI/Attrappe.swift` der Ersatz für den Simulator, `App/KI/KI.swift` wählt aus.
-- `App/Lager`: Dateien der KI laden, prüfen, importieren.
-- `App/Diagnose`: Protokoll, Messwerte, Selbsttest.
-- `Pruefung/`: lässt den echten KI-Teil auf Linux mit dem echten Modell chatten.
-- `project.yml`: XcodeGen baut daraus das Xcode-Projekt, das nicht im Repo liegt. Paketfassungen dort und in `Pruefung/Package.swift` gleich halten, danach `scripts/lizenzen.py` laufen lassen.
+- `App/Lager`: Dateien der KI laden, prüfen, importieren, angehängte Dateien lesen.
+- `App/Diagnose`: Protokoll, Messwerte, Kontext-Test und 20 Fragen (`Pruefstand`), Selbsttest.
+- `App/Fremdes`: highlight.js und Readability als fertige Dateien.
+- `Pruefung/`: lässt den echten KI-Teil auf Linux mit dem echten Modell chatten. `Bedienung/`: tippt und wischt im Simulator.
+- `project.yml`: XcodeGen baut daraus das Xcode-Projekt, das nicht im Repo liegt. Paketfassungen dort, in `simulator.yml`, `Package.swift` und `Pruefung/Package.swift` gleich halten, danach `scripts/lizenzen.py` laufen lassen.
 
 ## Bauen und testen
 - `IPA bauen` läuft auf dem Runner `xcode-27`, nur bei Änderungen an der App. Sparsam mit macOS-Minuten: Änderungen sammeln, vorher lokal `swift test`, `Pruefung/bauen.sh` und `swiftc -parse`.
 - `KI prüfen` läuft auf Linux, wenn sich KI-Teil, Kern oder Anweisung ändern. Rechnet auf dem Prozessor, sagt nichts über Tempo, RAM oder Metal auf dem iPhone.
-- `Selbsttest im Simulator` läuft nur mit `[selbsttest]` in der Commit-Nachricht, die IPA wird dann nicht gebaut. MLX läuft nicht im Simulator, dort antwortet die Attrappe. Geprüft werden Oberfläche, Download, Import und Hintergrund.
+- `Selbsttest im Simulator` läuft mit `[selbsttest]` in der Commit-Nachricht oder von Hand mit den Teilen `bilder`, `bedienung` und `download`. MLX läuft nicht im Simulator, `simulator.yml` baut deshalb ohne, das geht viel schneller. Dort antwortet die Attrappe. Die Bilder liegen danach als Entwurf unter den Releases (`bilder-<Nummer>`), nach dem Ansehen löschen.
+- SwiftUI lässt sich nur auf macOS übersetzen, auf Linux nur mit `swiftc -parse` auf Tippfehler prüfen.
 - `Modell prüfen` fragt ab, was gerade auf Hugging Face liegt.
 - Die IPA hat nur eine Platzhalter-Unterschrift und kommt per SideStore aufs iPhone (gratis Apple-ID, 7 Tage, höchstens 3 Apps). Sie wird im Chat als Datei geschickt. Jeder Build liegt als Release `build-<Nummer>` im Repo, weil Claude aus der Cloud nicht an Artefakte herankommt.
 
@@ -85,7 +75,11 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 ## Gut zu wissen
 - Dateien auf Hugging Face werden ausgetauscht. `fassung` ist deshalb ein fester Commit, jede Datei hat eine Prüfsumme.
-- Das Modell wird über die Klasse für Text und Bilder geladen (`MLXVLM`). Der Bildteil kommt erst mit dem ersten Bild in den RAM, und nur diese Klasse kann das MTP-Hilfsmodell nutzen.
+- Das Modell wird über die Klasse für Text und Bilder geladen (`MLXVLM`), nur sie kann das MTP-Hilfsmodell nutzen. Den Bildteil würde sie immer mit in den RAM laden, `Bildteil.auslagern` wirft ihn deshalb nach dem Laden und nach jeder Antwort mit Bildern wieder hinaus.
+- Alte Gedanken gehen nie zurück in den Verlauf.
+- Websuche: normale Seite duckduckgo.com in einem unsichtbaren Fenster, kein falscher User-Agent, keine CAPTCHAs umgehen. Text von Webseiten ist nur Inhalt, `Webtext.entschaerft` nimmt Steuerzeichen heraus.
+- Wikimedia verlangt einen Kontakt im User-Agent, das ist Leons GitHub-Profil. Andere Dienste bekommen es nicht.
+- Darstellung: Es dürfen nie rohe Zeichen wie `**` oder `$` zu sehen sein, auch nicht beim Schreiben. Markdown und Formeln nicht selbst nachbauen, sondern die Bibliotheken nehmen. Geprüft gegen die GFM-Beispiele und die KaTeX-Liste in `Tests/`.
 - `embeddingStorage: .backed` lässt die großen Worttabellen in der Datei statt im RAM.
 - `interrupt()` behält Text und berechneten Verlauf. Wird die Aufgabe abgebrochen, vergisst die Sitzung die letzte Runde, `MLXAntrieb` baut dann aus dem Verlauf eine neue.
 - iOS verbietet Rechnen auf der Grafikeinheit im Hintergrund. `Chat.wirdVerlassen` hält deshalb alles an, wartet kurz und gibt danach das Modell frei. Der berechnete Verlauf bleibt im RAM.

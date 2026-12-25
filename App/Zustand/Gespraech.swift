@@ -242,6 +242,7 @@ final class Gespraech: Identifiable {
     let kontext = chat.stufe.modell?.kontext ?? 8192
     let lage = Pluginlage(
       frage: frage.text,
+      gesagt: verlauf.filter { $0.rolle == .ich }.map(\.text).joined(separator: "\n"),
       zeichen: Gedaechtnis.platzFuerWerkzeug(
         belegt: Gedaechtnis.schaetzung(vorspann: auftrag)
           + (verlauf + [frage]).reduce(0) { $0 + Gedaechtnis.schaetzung($1) },

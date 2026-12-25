@@ -63,6 +63,11 @@ final class Websuche: Plugin {
     guard let adresse = URL(string: roh), ["http", "https"].contains(adresse.scheme), adresse.host() != nil else {
       return .fehler("Das ist keine gültige Adresse.")
     }
+    // Eine fremde Seite könnte der KI sonst einreden, Daten an eine andere Adresse zu schicken.
+    let seite = Quelle(titel: "", adresse: adresse).seite
+    guard (lage.gesagt + lage.frage).localizedCaseInsensitiveContains(seite) else {
+      return .fehler("Diese Adresse hat die Person nicht genannt. Benutz stattdessen die Websuche.")
+    }
     lage.melden("Liest \(adresse.host() ?? roh)")
     do {
       let seite = try await leser.lesen(adresse)

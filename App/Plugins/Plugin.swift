@@ -34,6 +34,8 @@ extension Plugin {
 struct Pluginlage: @unchecked Sendable {
   /// Was gerade gefragt wurde.
   let frage: String
+  /// Alles, was die Person in diesem Chat geschrieben hat.
+  var gesagt = ""
   /// So viele Zeichen darf das Ergebnis höchstens haben.
   let zeichen: Int
   /// Angehängte Dateien und wo ihr ganzer Text liegt.

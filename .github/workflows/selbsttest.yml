@@ -50,10 +50,11 @@ jobs:
           xcrun simctl boot "$SIM"
 
       # Die Pakete ändern sich selten, die App baut damit deutlich schneller.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: build
-          key: simulator-${{ hashFiles('project.yml', 'simulator.yml') }}
+          key: simulator-${{ hashFiles('project.yml', 'simulator.yml') }}-${{ github.run_id }}
+          restore-keys: simulator-${{ hashFiles('project.yml', 'simulator.yml') }}
 
       - name: App für den Simulator bauen
         run: |
@@ -61,9 +62,16 @@ jobs:
           xcodegen generate --spec simulator.yml
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -destination "id=$SIM" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
-            build-for-testing > build.log 2>&1 \
+            -IDEBuildingContinueBuildingAfterErrors=YES build-for-testing > build.log 2>&1 \
             || { grep -E "error:" build.log | sort -u | head -80 | sed 's/^/::error::/'; exit 1; }
           grep -E "warning:.*(App|Bedienung)/" build.log | sort -u | head -30 || true
+
+      # Auch wenn etwas nicht übersetzt: Die Pakete sind dann schon fertig.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: build
+          key: simulator-${{ hashFiles('project.yml', 'simulator.yml') }}-${{ github.run_id }}
 
       - name: Selbsttest
         if: contains(env.TEILE, 'bilder')

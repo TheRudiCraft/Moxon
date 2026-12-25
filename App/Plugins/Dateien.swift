@@ -3,8 +3,8 @@ import Foundation
 /// Liest in angehängten Dateien nach, wenn sie zu lang sind, um ganz im Chat zu stehen.
 @MainActor
 final class Dateien: Plugin {
-  static let kennung = "dateien"
-  let kennung = Dateien.kennung
+  static let kennung: String = "dateien"
+  let kennung: String = "dateien"
   let name = "Dateien und PDFs"
   let symbol = "doc.text"
   let zweck = "Liest Dateien, die du anhängst, und sucht in langen PDFs die passenden Stellen."
