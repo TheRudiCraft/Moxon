@@ -169,6 +169,7 @@ final class Antwortpuffer: @unchecked Sendable {
       switch ereignis {
       case .text(let stueck): gesammelt += stueck
       case .gedanke(let stueck): gedacht += stueck
+      case .gedankenNeu(let alles): gedacht = alles
       case .vonVorn:
         gesammelt = ""
         gedacht = ""

@@ -94,6 +94,7 @@ struct Antwortansicht: View {
 /// gerade passiert.
 struct LaufendeAntwort: View {
   let laufend: Laufend
+  @Environment(Zentrale.self) private var zentrale
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -117,6 +118,15 @@ struct LaufendeAntwort: View {
       .padding(.top, laufend.bloecke.isEmpty ? 0 : 6)
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.updatesFrequently)
+      if laufend.phase == .denkt {
+        Button("Jetzt antworten") { zentrale.betrieb.jetztAntworten() }
+          .font(Gestalt.Schrift.betont)
+          .foregroundStyle(Gestalt.Farbe.text)
+          .padding(.horizontal, Gestalt.Mass.innen)
+          .frame(minHeight: Gestalt.Mass.tippflaeche)
+          .flaeche()
+          .buttonStyle(Drueckbar())
+      }
     }
   }
 }

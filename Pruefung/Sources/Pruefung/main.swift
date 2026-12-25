@@ -82,6 +82,7 @@ final class Gespraech {
           text.anhaengen(stueck)
           print(stueck, terminator: "")
         case .gedanke(let stueck): gedacht.anhaengen(stueck)
+        case .gedankenNeu: print("\n  [Gedanken zurückgesetzt]")
         case .vonVorn: print("\n  [noch einmal von vorn]")
         }
       }

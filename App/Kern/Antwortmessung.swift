@@ -14,6 +14,7 @@ struct Antwortmessung: Equatable, Sendable {
   var wiederverwendet: Int
   /// Token, die das Modell still für sich geschrieben hat. Sollte 0 sein.
   var gedacht = 0
+  var denkende: Denkende?
   /// Höchster RAM-Verbrauch der App während der Antwort in Bytes.
   var ramSpitze: Int64 = 0
 
@@ -30,6 +31,7 @@ struct Antwortmessung: Equatable, Sendable {
     let text = String(
       format: "%@, erstes Wort nach %.2f s, %d Token geschrieben, %d gelesen, %d aus dem Speicher, RAM-Spitze %d MB",
       tempo, bisErstesWort, token, gelesen, wiederverwendet, Int(ramSpitze / 1_000_000))
-    return gedacht > 0 ? text + ", \(gedacht) Token gedacht" : text
+    let ende = denkende.map { ", Denken beendet: \($0.text)" } ?? ""
+    return gedacht > 0 ? text + ", \(gedacht) Token gedacht" + ende : text
   }
 }

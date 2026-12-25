@@ -236,6 +236,9 @@ final class KIBetrieb {
   /// Hält eine Antwort am nächsten vollständigen Wort an. `false`, wenn noch kein Text da ist.
   func sanftAnhalten() async -> Bool { await ki.stoppen() }
 
+  /// Nur das Nachdenken beenden, die Antwort kommt danach.
+  func jetztAntworten() { ki.jetztAntworten() }
+
   func merken(_ messung: Antwortmessung, art: String, ende: Antwortende) {
     messungen.append(Messung(art: art, werte: messung))
     protokoll.schreiben("\(art): \(messung.zeile), \(ende)")

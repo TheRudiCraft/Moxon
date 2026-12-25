@@ -29,6 +29,8 @@ struct Testseite: View {
             Wertzeile("Tempo", tempo(letzte.werte))
             Wertzeile("Bis zum ersten Wort", sekunden(letzte.werte.bisErstesWort))
             Wertzeile("Länge", "\(letzte.werte.token) Token")
+            Wertzeile("Davon gedacht", "\(letzte.werte.gedacht) Token")
+            Wertzeile("Denken beendet", letzte.werte.denkende?.text ?? "ohne Denken")
             Wertzeile("Neu gelesen", "\(letzte.werte.gelesen) Token")
             Wertzeile("Aus dem Speicher", "\(letzte.werte.wiederverwendet) Token")
             Wertzeile("Gespräch", "\(letzte.werte.gespraech) von \(stufe.modell?.kontext ?? 0) Token")

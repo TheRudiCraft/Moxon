@@ -41,7 +41,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 **Tempo:** Wenn beide Modelle stabil laufen, Googles MTP-Hilfsmodelle testen (für das E2B `google/gemma-4-E2B-it-assistant`), immer mit und ohne im Vergleich, Schalter auf der Testseite. Nur behalten, wenn es wirklich schneller wird und die Antworten gleich gut bleiben. Kann mlx-swift-lm sie nicht laden: github.com/VincentGourbin/gemma-4-swift-mlx ansehen.
 
-**Nachdenken:** Gemma 4 kann es nur an oder aus. Die Denkstufen macht die App selbst, indem sie die Länge begrenzt. Dazu Knopf "Jetzt antworten" und ein eingebauter Taschenrechner.
+**Nachdenken:** Gemma 4 kann es nur an oder aus. Denken hat keine Grenze (Leon, 25.12.2026): nur `Denkwaechter` in `App/Kern/Denken.swift` greift bei echten Schleifen oder vollem Speicher ein, dazu der Knopf "Jetzt antworten". Später noch ein eingebauter Taschenrechner.
 
 **Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Es gibt nur das normale Modell. **Pro gibt es noch nicht**, also als "noch nicht verfügbar" zeigen.
 

@@ -130,7 +130,9 @@
       return frage.contains("Radtour") ? "Wetter und Radtour in Köln" : "Unterhaltung mit der Attrappe"
     }
 
-    func stoppen() async -> Bool {
+    nonisolated func jetztAntworten() {}
+
+  func stoppen() async -> Bool {
       stopp = true
       return true
     }

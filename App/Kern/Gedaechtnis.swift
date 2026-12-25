@@ -1,12 +1,10 @@
 /// Rechnet aus, wie viel vom bisherigen Chat noch in den Gesprächsspeicher passt.
 enum Gedaechtnis {
-  /// Obergrenze für eine Antwort in Token, falls die KI kein Ende findet. Das sind mehrere
+  /// Obergrenze für eine Antwort ohne Nachdenken in Token, falls die KI kein Ende findet. Das sind mehrere
   /// Seiten Text.
   static let laengsteAntwort = 4096
   /// So viel Platz bleibt vor jeder Frage frei, für Gedanken und Antwort.
   static let reserve = 2560
-  /// Länger denkt die KI nicht nach, in Token.
-  static let laengsteGedanken = 1536
   /// So viel Platz braucht ein Bild, in Token.
   static let jeBild = 300
   /// So viele Zeichen einer angehängten Datei liest die KI sofort mit, den Rest holt sie sich.

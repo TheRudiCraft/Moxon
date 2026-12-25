@@ -34,6 +34,9 @@ protocol Antrieb: Sendable {
   /// Beendet die laufende Antwort sauber, der berechnete Verlauf bleibt erhalten. `false`, wenn
   /// noch kein Text da ist, dann muss die Aufgabe abgebrochen werden.
   func stoppen() async -> Bool
+
+  /// Beendet nur das Nachdenken, die Antwort kommt danach.
+  func jetztAntworten()
 }
 
 struct Auftrag: Sendable {
@@ -54,6 +57,8 @@ struct Auftrag: Sendable {
 enum Ereignis: Sendable, Equatable {
   case text(String)
   case gedanke(String)
+  /// Die Gedanken sind jetzt nur noch diese, nach einer Schleife.
+  case gedankenNeu(String)
   /// Alles Bisherige verwerfen, die Antwort beginnt noch einmal.
   case vonVorn
 }
@@ -64,6 +69,8 @@ struct Antwortergebnis: Sendable {
   let ende: Antwortende
   /// Fehlt, wenn die Antwort mittendrin abgebrochen wurde.
   let messung: Antwortmessung?
+  /// Nur, wenn nachgedacht wurde.
+  var denkende: Denkende? = nil
 }
 
 enum Antriebsfehler: LocalizedError {

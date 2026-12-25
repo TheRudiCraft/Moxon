@@ -170,3 +170,43 @@ final class SonstigeTests: XCTestCase {
     XCTAssertEqual(Modell.klein.kennung, "klein-238767527555")
   }
 }
+
+final class DenkenTests: XCTestCase {
+  private let runde = [
+    "Ich muss zuerst schauen, wie alt Ben ist, wenn Anna drei Jahre älter ist.",
+    "Dann rechne ich beide Alter zusammen und vergleiche das mit der Summe.",
+    "Moment, ich sollte das noch einmal ganz in Ruhe von vorne prüfen.",
+  ].joined(separator: " ") + "\n"
+
+  func testWiederholungWirdErkanntUndDieErsteRundeBleibt() {
+    let anfang = "Die Frage ist klar.\n"
+    XCTAssertNil(Schleife.davor(anfang + runde + runde))
+    let stand = Schleife.davor(anfang + runde + runde + runde)
+    XCTAssertEqual(stand?.trimmingCharacters(in: .whitespacesAndNewlines), (anfang + runde).trimmingCharacters(in: .whitespacesAndNewlines))
+  }
+
+  func testStotternWirdErkannt() {
+    XCTAssertNotNil(Schleife.davor("Also " + String(repeating: "und so weiter ", count: 40)))
+  }
+
+  func testLangesDenkenIstKeineSchleife() {
+    // Nachrechnen mit anderen Zahlen und immer gleichem Satzbau.
+    let rechnen = (1...80).map { "Ich prüfe, ob \($0) mal \($0) kleiner als 7000 ist, und gehe dann weiter." }
+    XCTAssertNil(Schleife.davor(rechnen.joined(separator: " ") + " "))
+    XCTAssertNil(Schleife.davor("Hm, warte. Hm, warte. Hm, warte. "))
+    XCTAssertNil(Schleife.davor(runde + "Jetzt ein neuer Ansatz mit einer Gleichung. " + runde + "Das passt. "))
+  }
+
+  func testWaechterErstZurueckDannAntworten() {
+    var waechter = Denkwaechter()
+    let gedanken = runde + runde + runde
+    XCTAssertNil(waechter.pruefen(runde, jetzt: false, knapp: false))
+    guard case .zurueck(let stand) = waechter.pruefen(gedanken, jetzt: false, knapp: false) else { return XCTFail() }
+    XCTAssertTrue(waechter.anders)
+    guard case .antworten(let schluss, .schleife) = waechter.pruefen(stand + "\n" + runde + runde, jetzt: false, knapp: false)
+    else { return XCTFail() }
+    XCTAssertTrue(schluss.hasSuffix(Denkwaechter.schlussSchleife))
+    XCTAssertEqual(waechter.pruefen("x", jetzt: true, knapp: false), .antworten("x", .vonDir))
+    XCTAssertEqual(waechter.pruefen("x", jetzt: false, knapp: true), .antworten("x" + Denkwaechter.schlussVoll, .kontextVoll))
+  }
+}

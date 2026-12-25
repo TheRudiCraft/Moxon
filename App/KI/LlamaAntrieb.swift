@@ -10,6 +10,7 @@
   actor LlamaAntrieb: Antrieb {
     nonisolated let rechnet = DispatchGroup()
     private nonisolated let halt = Haltesignal()
+    private nonisolated let sofort = Schalter()
 
     private var daten: OpaquePointer?
     private var lauf: OpaquePointer?
@@ -44,11 +45,7 @@
         try Task.checkCancellation()
         throw Llamafehler.laden
       }
-      var rahmen = llama_context_default_params()
-      rahmen.n_ctx = UInt32(modell.kontext)
-      rahmen.n_batch = 512
-      rahmen.n_ubatch = 512
-      guard let lauf = llama_init_from_model(daten, rahmen) else {
+      guard let lauf = Self.rahmen(daten, groesse: modell.kontext) else {
         llama_model_free(daten)
         throw Llamafehler.laden
       }
@@ -67,6 +64,34 @@
       imSpeicher = []
     }
 
+    private static func rahmen(_ daten: OpaquePointer, groesse: Int) -> OpaquePointer? {
+      var rahmen = llama_context_default_params()
+      rahmen.n_ctx = UInt32(groesse)
+      rahmen.n_batch = 512
+      rahmen.n_ubatch = 512
+      return llama_init_from_model(daten, rahmen)
+    }
+
+    private var platz: Int { lauf.map { Int(llama_n_ctx($0)) } ?? 0 }
+
+    /// Verdoppelt den Gesprächsspeicher, solange genug RAM frei ist, und liest alles neu hinein.
+    private func vergroessern() throws -> Bool {
+      let frei = Geraet.ramFrei
+      let neu = min(platz * 2, Denkwaechter.modellgrenze)
+      guard let daten, neu > platz, frei == 0 || frei > 2 * Denkwaechter.ramReserve else { return false }
+      let bisher = imSpeicher
+      let alt = platz
+      llama_free(lauf)
+      lauf = Self.rahmen(daten, groesse: neu) ?? Self.rahmen(daten, groesse: alt)
+      imSpeicher = []
+      guard lauf != nil else { throw Llamafehler.rechnen }
+      _ = try einlesen(bisher + [0], nur: bisher.count)
+      Protokoll.gemeinsam.schreiben("llama: Gesprächsspeicher jetzt \(platz) Token")
+      return platz > alt
+    }
+
+    nonisolated func jetztAntworten() { sofort.setzen(true) }
+
     // MARK: Antworten
 
     func antworten(
@@ -80,31 +105,99 @@
         rechnet.leave()
       }
       halt.beginnen()
+      sofort.setzen(false)
       if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
       guard let modell, lauf != nil else { throw Antriebsfehler.nichtGeladen }
 
       let beginn = ContinuousClock.now
-      var frage = gespraech(auftrag, verlauf: Gedaechtnis.behalten(auftrag, kontext: modell.kontext))
-      if frage.count > modell.kontext - 512 { frage = gespraech(auftrag, verlauf: []) }
-      guard frage.count <= modell.kontext - 64 else { throw Llamafehler.zuLang }
+      var verlauf = Gedaechtnis.behalten(auftrag, kontext: modell.kontext)
+      var frage = gespraech(auftrag, verlauf: verlauf)
+      if frage.count > platz - 512, !verlauf.isEmpty {
+        verlauf = []
+        frage = gespraech(auftrag, verlauf: verlauf)
+      }
+      while frage.count > platz - 512, try vergroessern() {}
+      guard frage.count <= platz - 64 else { throw Llamafehler.zuLang }
 
-      let wiederverwendet = try einlesen(frage)
-      if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
+      var waechter = Denkwaechter()
+      var gesamt = Ausbeute()
+      var wiederverwendet = 0
+      var gelesen = 0
+      var gedanken = ""
+      var denkt = false
+      var vorsatz: [llama_token] = []
+      var denkende: Denkende?
+      var zusammengefasst = false
+      var erste = true
 
-      let ergebnis = try schreiben(
-        hoechstens: min(Gedaechtnis.laengsteAntwort, modell.kontext - frage.count - 8),
-        temperatur: modell.temperatur, ereignis: ereignis)
+      while true {
+        let schon = try einlesen(frage + vorsatz)
+        if erste { (wiederverwendet, gelesen, erste) = (schon, frage.count - schon, false) }
+        if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
+
+        let runde = try schreiben(
+          hoechstens: Gedaechtnis.laengsteAntwort, temperatur: modell.temperatur,
+          gedanken: gedanken, denkt: denkt, waechter: &waechter, ereignis: ereignis)
+        gesamt.dazu(runde)
+        if !runde.gedanken.isEmpty { denkende = denkende ?? (runde.fertigGedacht ? .fertig : nil) }
+        guard var eingriff = runde.eingriff else { break }
+
+        // Ist es nur eng, hilft es vielleicht, den alten Chat zusammenzufassen.
+        if case .antworten(let stand, .kontextVoll) = eingriff, !zusammengefasst, !verlauf.isEmpty {
+          zusammengefasst = true
+          verlauf = try zusammenfassen(verlauf)
+          frage = gespraech(auftrag, verlauf: verlauf)
+          eingriff = .zurueck(String(stand.dropLast(Denkwaechter.schlussVoll.count)))
+        }
+        switch eingriff {
+        case .zurueck(let stand):
+          (gedanken, denkt) = (stand, true)
+          ereignis(.gedankenNeu(stand))
+        case .antworten(let stand, let grund):
+          (gedanken, denkt, denkende) = (stand, false, grund)
+          if grund != .vonDir { ereignis(.gedankenNeu(stand)) }
+        }
+        sofort.setzen(false)
+        vorsatz =
+          zerlegen("<|channel>thought\n", besonders: true) + zerlegen(gedanken, besonders: false)
+          + (denkt ? [] : zerlegen("\n<channel|>", besonders: true))
+      }
       llama_synchronize(lauf)
       if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
 
       var messung: Antwortmessung?
-      if ergebnis.token > 0 {
-        let erstesWort = beginn.duration(to: ergebnis.erstesWortUm ?? .now) / .seconds(1)
+      if gesamt.token > 0 {
         messung = Antwortmessung(
-          bisErstesWort: erstesWort, schreibdauer: ergebnis.dauer, token: ergebnis.token,
-          gelesen: frage.count - wiederverwendet, wiederverwendet: wiederverwendet, ramSpitze: ergebnis.ramSpitze)
+          bisErstesWort: beginn.duration(to: gesamt.erstesWortUm ?? .now) / .seconds(1), schreibdauer: gesamt.dauer,
+          token: gesamt.token, gelesen: gelesen, wiederverwendet: wiederverwendet, gedacht: gesamt.gedacht,
+          denkende: denkende, ramSpitze: gesamt.ramSpitze)
       }
-      return Antwortergebnis(ende: ergebnis.ende, messung: messung)
+      return Antwortergebnis(ende: gesamt.ende, messung: messung, denkende: denkende)
+    }
+
+    private func zusammenfassen(_ verlauf: [Nachricht]) throws -> [Nachricht] {
+      let chat = verlauf.map { ($0.rolle == .ich ? "Frage: " : "Antwort: ") + $0.fuerKI }.joined(separator: "\n")
+      let kurz = try kurzfragen(
+        "Fasse diesen Chat knapp zusammen. Behalte alle Fakten, Zahlen und Namen:\n\n\(chat)", hoechstens: 400)
+      return [Nachricht(rolle: .ich, text: "Worum ging es bisher?"), Nachricht(rolle: .ki, text: kurz)]
+    }
+
+    /// Eine kleine Frage neben dem Gespräch. Danach muss der Speicher neu gefüllt werden.
+    private func kurzfragen(_ frage: String, hoechstens token: Int) throws -> String {
+      let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: "")
+      let gelesen = gespraech(auftrag, verlauf: [])
+      guard gelesen.count < platz - token else { return "" }
+      _ = try einlesen(gelesen)
+      let antwort = Sammler()
+      var waechter = Denkwaechter()
+      _ = try schreiben(
+        hoechstens: token, temperatur: 0, gedanken: "", denkt: false, waechter: &waechter
+      ) {
+        if case .text(let text) = $0 { antwort.text += text }
+      }
+      llama_synchronize(lauf)
+      vergessen()
+      return antwort.text
     }
 
     func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String {
@@ -114,19 +207,11 @@
         rechnet.leave()
       }
       halt.beginnen()
+      sofort.setzen(false)
       guard lauf != nil else { throw Antriebsfehler.nichtGeladen }
-      var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: "")
-      auftrag.denken = false
-      _ = try einlesen(gespraech(auftrag, verlauf: []))
-      let antwort = Sammler()
-      _ = try schreiben(hoechstens: token, temperatur: 0) {
-        if case .text(let text) = $0 { antwort.text += text }
-      }
-      llama_synchronize(lauf)
-      // Danach liest die KI den Chat neu, sonst bliebe die Zwischenfrage darin stehen.
-      vergessen()
+      let antwort = try kurzfragen(frage, hoechstens: token)
       try Task.checkCancellation()
-      return antwort.text
+      return antwort
     }
 
     nonisolated func stoppen() async -> Bool { halt.anhalten() }
@@ -170,7 +255,8 @@
     }
 
     /// Liest, was noch nicht im Speicher steht. Gibt zurück, wie viele Token schon da waren.
-    private func einlesen(_ frage: [llama_token]) throws -> Int {
+    private func einlesen(_ frage: [llama_token], nur: Int? = nil) throws -> Int {
+      let bis = nur ?? frage.count
       var gleich = 0
       // Mindestens ein Token muss neu gelesen werden, sonst gibt es nichts zum Weiterschreiben.
       while gleich < min(imSpeicher.count, frage.count - 1), imSpeicher[gleich] == frage[gleich] { gleich += 1 }
@@ -181,9 +267,9 @@
         imSpeicher = Array(imSpeicher.prefix(gleich))
       }
       var stelle = gleich
-      while stelle < frage.count {
+      while stelle < bis {
         if Task.isCancelled { break }
-        let ende = min(stelle + 512, frage.count)
+        let ende = min(stelle + 512, bis)
         try rechnen(Array(frage[stelle..<ende]))
         stelle = ende
       }
@@ -209,19 +295,35 @@
       var dauer = 0.0
       var erstesWortUm: ContinuousClock.Instant?
       var ramSpitze: Int64 = 0
+      var gedanken = ""
+      var gedacht = 0
+      var fertigGedacht = false
+      var eingriff: Denkwaechter.Eingriff?
+
+      mutating func dazu(_ runde: Ausbeute) {
+        ende = runde.ende
+        token += runde.token
+        gedacht += runde.gedacht
+        dauer += runde.dauer
+        erstesWortUm = erstesWortUm ?? runde.erstesWortUm
+        ramSpitze = max(ramSpitze, runde.ramSpitze)
+      }
     }
 
     private func schreiben(
-      hoechstens: Int, temperatur: Float, ereignis: (Ereignis) -> Void
+      hoechstens: Int, temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
+      ereignis: (Ereignis) -> Void
     ) throws -> Ausbeute {
       guard let modell, let wahl = llama_sampler_chain_init(llama_sampler_chain_default_params()) else {
         throw Antriebsfehler.nichtGeladen
       }
       defer { llama_sampler_free(wahl) }
       if temperatur > 0 {
+        // Nach einer Schleife mit etwas anderen Einstellungen.
+        if waechter.anders { llama_sampler_chain_add(wahl, llama_sampler_init_penalties(llama_vocab_n_tokens(woerter), 256, 1.1, 0, 0)) }
         llama_sampler_chain_add(wahl, llama_sampler_init_top_k(Int32(modell.topK)))
         llama_sampler_chain_add(wahl, llama_sampler_init_top_p(modell.topP, 1))
-        llama_sampler_chain_add(wahl, llama_sampler_init_temp(temperatur))
+        llama_sampler_chain_add(wahl, llama_sampler_init_temp(waechter.anders ? temperatur * 1.2 : temperatur))
         llama_sampler_chain_add(wahl, llama_sampler_init_dist(UInt32.random(in: 0..<UInt32.max)))
       } else {
         llama_sampler_chain_add(wahl, llama_sampler_init_greedy())
@@ -230,33 +332,51 @@
       let (kanalAuf, kanalZu, rundeZu) = (zeichen("<|channel>"), zeichen("<channel|>"), zeichen("<turn|>"))
       let beginn = ContinuousClock.now
       var ausbeute = Ausbeute()
+      ausbeute.gedanken = gedanken
       var bytes: [UInt8] = []
-      var denkt = false
+      var denkt = denkt
       /// Vor den Gedanken steht noch eine Zeile mit dem Namen des Kanals.
       var kanalname = false
-      var gedacht = 0
+      var geprueft = gedanken.utf8.count
 
       while true {
         if Task.isCancelled || halt.angehalten {
           ausbeute.ende = .gestoppt
           break
         }
-        if ausbeute.token >= hoechstens {
+        // Die Grenze gilt nur für die Antwort, nie für das Nachdenken.
+        if !denkt, ausbeute.token - ausbeute.gedacht >= hoechstens {
           ausbeute.ende = .abgeschnitten
           break
         }
-        var naechstes = llama_sampler_sample(wahl, lauf, -1)
+        var knapp = false
+        if imSpeicher.count > platz - 768 {
+          let ging = try vergroessern()
+          knapp = !ging
+          if imSpeicher.count >= platz - 8 {
+            ausbeute.ende = .abgeschnitten
+            break
+          }
+        }
+        if denkt {
+          let jetzt = sofort.an
+          if jetzt || knapp || ausbeute.gedanken.utf8.count - geprueft >= 160 {
+            geprueft = ausbeute.gedanken.utf8.count
+            if let eingriff = waechter.pruefen(ausbeute.gedanken, jetzt: jetzt, knapp: knapp) {
+              ausbeute.eingriff = eingriff
+              break
+            }
+          }
+        }
+        let naechstes = llama_sampler_sample(wahl, lauf, -1)
         if llama_vocab_is_eog(woerter, naechstes) || naechstes == rundeZu { break }
         ausbeute.token += 1
-        if denkt {
-          gedacht += 1
-          // Findet die KI beim Nachdenken kein Ende, muss sie irgendwann antworten.
-          if gedacht > Gedaechtnis.laengsteGedanken, let kanalZu { naechstes = kanalZu }
-        }
+        if denkt { ausbeute.gedacht += 1 }
 
         if naechstes == kanalAuf {
           (denkt, kanalname, bytes) = (true, true, [])
         } else if naechstes == kanalZu {
+          if denkt { ausbeute.fertigGedacht = true }
           (denkt, kanalname, bytes) = (false, false, [])
         } else {
           bytes += stueck(naechstes)
@@ -269,6 +389,7 @@
             if !text.isEmpty {
               halt.textDa()
               if denkt {
+                ausbeute.gedanken += text
                 ereignis(.gedanke(text))
               } else {
                 if ausbeute.erstesWortUm == nil { ausbeute.erstesWortUm = .now }
@@ -317,6 +438,13 @@
       case .zuLang: "Das ist zu lang für einmal."
       }
     }
+  }
+
+  private final class Schalter: @unchecked Sendable {
+    private let sperre = NSLock()
+    private var wert = false
+    var an: Bool { sperre.withLock { wert } }
+    func setzen(_ neu: Bool) { sperre.withLock { wert = neu } }
   }
 
   private final class Sammler {

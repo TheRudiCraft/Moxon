@@ -271,6 +271,9 @@ final class Gespraech: Identifiable {
       laufend.rechnet = false
       if let messung = ergebnis.messung { zentrale.betrieb.merken(messung, art: "Chat", ende: ergebnis.ende) }
       laufend.ende = ergebnis.ende
+      if ergebnis.denkende == .kontextVoll {
+        hinweis = "Der Platz wurde knapp, deshalb hat \(AppInfo.name) früher geantwortet."
+      }
       // Ging die App in den Hintergrund, bevor ein Wort dastand, fängt sie danach von vorn an.
       if ergebnis.ende == .gestoppt, !laufend.vonHandGestoppt, puffer.text.isEmpty {
         laufend.vonVorn()

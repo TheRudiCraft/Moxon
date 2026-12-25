@@ -3,6 +3,9 @@ import Foundation
 // Ersatz für App/Diagnose, das nur auf dem iPhone läuft.
 
 enum Geraet {
+  /// Unbekannt, dann gilt der Speicher nie als knapp.
+  static var ramFrei: Int64 { 0 }
+
   static func ram() -> (jetzt: Int64, spitze: Int64) {
     let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
     func wert(_ name: String) -> Int64 {
