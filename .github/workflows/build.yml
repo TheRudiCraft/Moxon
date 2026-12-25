@@ -1,0 +1,88 @@
+name: IPA bauen
+
+# macOS-Minuten sind teuer: nur bauen, wenn sich an der App etwas ändert.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "App/**"
+      - "Config/**"
+      - "project.yml"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Projekt erzeugen
+        run: |
+          xcodebuild -version
+          # Übersetzt die Rechenprogramme von MLX für die Grafikeinheit, fehlt manchmal in Xcode.
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          sed -n 's/^\(APP_[A-Z_]*\) = /\1=/p' Config/App.xcconfig >> "$GITHUB_ENV"
+          brew install --quiet xcodegen
+          xcodegen generate
+
+      - name: App bauen
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build 2>&1 | tee build.log | grep -E "error:|warning:.*App/|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Compilerfehler melden
+        if: failure()
+        run: grep -E "error:" build.log | sort -u | head -40 | sed 's/^/::error::/'
+
+      - name: IPA verpacken und prüfen
+        run: |
+          mkdir Payload
+          APP="Payload/$APP_NAME.app"
+          cp -R "build/Build/Products/Release-iphoneos/$APP_NAME.app" Payload/
+          # Platzhalter-Unterschrift ohne Zertifikat. SideStore ersetzt sie, liest aber daraus, dass
+          # die App mehr RAM haben will. Ohne sie fiele die Freigabe beim Installieren weg.
+          codesign --force --sign - --entitlements Config/App.entitlements "$APP"
+          codesign -d --entitlements - --xml "$APP" | grep -q increased-memory-limit
+          zip -qry "$APP_NAME.ipa" Payload
+          ls -lh "$APP_NAME.ipa"
+          plutil -p "$APP/Info.plist" \
+            | grep -E "CFBundle(DisplayName|Identifier|ShortVersion|Version)|MinimumOS"
+          test "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" = "$APP_BUNDLE_ID"
+          test -f "$APP/Anweisung.txt"
+          test -f "$APP/Fremdlizenzen.txt"
+          test -n "$(find "$APP" -name default.metallib)"
+          du -sh "$APP"
+          # Das Modell gehört nicht in die IPA.
+          test -z "$(find Payload -name '*.safetensors' -o -size +300M)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IPA
+          path: ${{ env.APP_NAME }}.ipa
+          compression-level: 0
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 3

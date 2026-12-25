@@ -1,0 +1,20 @@
+import Foundation
+
+/// Wo die App ihre Dateien ablegt.
+enum Ordner {
+  /// Je Modell ein Ordner. Kommt nicht ins iCloud-Backup, man kann alles jederzeit neu laden.
+  static let modelle: URL = {
+    var ordner = anlegen(URL.applicationSupportDirectory.appending(path: "Modelle"))
+    var werte = URLResourceValues()
+    werte.isExcludedFromBackup = true
+    try? ordner.setResourceValues(werte)
+    return ordner
+  }()
+
+  static let protokoll = anlegen(URL.applicationSupportDirectory.appending(path: "Protokoll"))
+
+  private static func anlegen(_ ordner: URL) -> URL {
+    try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+    return ordner
+  }
+}

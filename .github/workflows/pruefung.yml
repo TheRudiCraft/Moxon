@@ -1,0 +1,68 @@
+name: KI prüfen
+
+# Lässt den echten KI-Teil der App (App/Kern, App/KI) auf Linux mit dem echten Modell chatten,
+# siehe Pruefung/. Rechnet auf dem Prozessor, sagt also nichts über Tempo oder RAM auf dem iPhone.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - ".github/workflows/pruefung.yml"
+      - "Pruefung/**"
+      - "App/Kern/**"
+      - "App/KI/MLXAntrieb.swift"
+      - "App/KI/Tokenlader.swift"
+      - "App/Texte/Anweisung.txt"
+  workflow_dispatch:
+
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  chatten:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kerntests
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq libopenblas-dev liblapacke-dev gfortran curl python3 >/dev/null
+          swift test
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            Pruefung/.build
+            Pruefung/Packages
+          key: pruefung-${{ hashFiles('Pruefung/Package.swift', 'Pruefung/bauen.sh') }}
+
+      - name: Bauen
+        run: Pruefung/bauen.sh
+
+      - uses: actions/cache@v4
+        with:
+          path: modell
+          key: modell-${{ hashFiles('App/Kern/Modelle.swift') }}
+
+      - name: Modell laden
+        run: |
+          mkdir -p modell
+          Pruefung/.build/release/Pruefung liste | while read -r summe name adresse; do
+            [ -f "modell/$name" ] || curl -sSfL --retry 3 -o "modell/$name" "$adresse"
+            echo "$summe  modell/$name"
+          done > summen.txt
+          sha256sum -c summen.txt
+
+      - name: Chatten
+        run: Pruefung/.build/release/Pruefung chat modell
+
+      - name: Antworten zum Durchlesen
+        timeout-minutes: 25
+        continue-on-error: true
+        run: Pruefung/.build/release/Pruefung fragen modell

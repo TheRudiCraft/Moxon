@@ -1,0 +1,12 @@
+/// Sucht zu einem Modell die passende Technik heraus.
+enum KI {
+  static func antrieb(fuer modell: Modell) -> any Antrieb {
+    #if targetEnvironment(simulator)
+      Attrappe()
+    #else
+      switch modell.technik {
+      case .mlx: MLXAntrieb()
+      }
+    #endif
+  }
+}

@@ -1,0 +1,64 @@
+# XcodeGen macht daraus das Xcode-Projekt. App-Name, Bundle-ID und Version stehen nur
+# in Config/App.xcconfig.
+name: App
+options:
+  createIntermediateGroups: true
+  developmentLanguage: de
+  deploymentTarget:
+    iOS: "18.0"
+
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+
+# Fassungen fest, damit jeder Build gleich ist. Dieselben stehen in Pruefung/Package.swift.
+packages:
+  mlx-swift:
+    url: https://github.com/ml-explore/mlx-swift.git
+    exactVersion: 0.33.1
+  mlx-swift-lm:
+    url: https://github.com/ml-explore/mlx-swift-lm.git
+    # Nach 3.33.0: lässt die großen Worttabellen von Gemma 4 auf dem Flash-Speicher statt im RAM.
+    revision: e1862000dc1abe22317b907bf56ca84e1d23ee01
+  swift-transformers:
+    url: https://github.com/huggingface/swift-transformers.git
+    exactVersion: 1.4.0
+
+targets:
+  App:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    dependencies:
+      - package: mlx-swift
+        product: MLX
+      - package: mlx-swift-lm
+        product: MLXVLM
+      - package: mlx-swift-lm
+        product: MLXLMCommon
+      - package: swift-transformers
+        product: Tokenizers
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_NAME: $(APP_NAME)
+        PRODUCT_MODULE_NAME: ChatApp
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        MARKETING_VERSION: $(APP_VERSION)
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: $(APP_NAME)
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        DEBUG_INFORMATION_FORMAT: dwarf
+        ENABLE_PREVIEWS: NO

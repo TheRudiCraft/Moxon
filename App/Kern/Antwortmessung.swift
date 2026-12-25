@@ -1,0 +1,35 @@
+import Foundation
+
+/// Messwerte einer Antwort für die Testseite.
+struct Antwortmessung: Equatable, Sendable {
+  /// Von "Senden" bis zum ersten sichtbaren Text.
+  var bisErstesWort: Double
+  /// Reine Rechenzeit fürs Schreiben.
+  var schreibdauer: Double
+  /// Geschriebene Token.
+  var token: Int
+  /// Token, die vor der Antwort neu gelesen werden mussten.
+  var gelesen: Int
+  /// Token, die noch vom bisherigen Chat im Speicher lagen.
+  var wiederverwendet: Int
+  /// Token, die das Modell still für sich geschrieben hat. Sollte 0 sein.
+  var gedacht = 0
+  /// Höchster RAM-Verbrauch der App während der Antwort in Bytes.
+  var ramSpitze: Int64 = 0
+
+  /// Länge des ganzen Gesprächs nach der Antwort.
+  var gespraech: Int { wiederverwendet + gelesen + token }
+
+  var tokenProSekunde: Double? {
+    guard token > 1, schreibdauer > 0 else { return nil }
+    return Double(token) / schreibdauer
+  }
+
+  var zeile: String {
+    let tempo = tokenProSekunde.map { String(format: "%.1f Token/s", $0) } ?? "zu kurz zum Messen"
+    let text = String(
+      format: "%@, erstes Wort nach %.2f s, %d Token geschrieben, %d gelesen, %d aus dem Speicher, RAM-Spitze %d MB",
+      tempo, bisErstesWort, token, gelesen, wiederverwendet, Int(ramSpitze / 1_000_000))
+    return gedacht > 0 ? text + ", \(gedacht) Token gedacht" : text
+  }
+}

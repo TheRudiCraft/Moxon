@@ -1,0 +1,13 @@
+import Foundation
+
+/// Ersatz für App/Diagnose/Geraet.swift, das nur auf dem iPhone läuft.
+enum Geraet {
+  static func ram() -> (jetzt: Int64, spitze: Int64) {
+    let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
+    func wert(_ name: String) -> Int64 {
+      let zeile = status.split(separator: "\n").first { $0.hasPrefix(name) }
+      return (zeile?.split(whereSeparator: \.isWhitespace).dropFirst().first).flatMap { Int64($0) }.map { $0 * 1024 } ?? 0
+    }
+    return (wert("VmRSS"), wert("VmHWM"))
+  }
+}
