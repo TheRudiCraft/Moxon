@@ -58,6 +58,8 @@ private struct Verlauf: View {
       VStack(spacing: 18) {
         ForEach(chat.nachrichten) { Nachrichtenzeile(nachricht: $0) }
       }
+      // Ohne Nachrichten wäre der Verlauf sonst nur so schmal wie sein Rand.
+      .frame(maxWidth: .infinity)
       .padding()
     }
     .scrollPosition($stelle)
