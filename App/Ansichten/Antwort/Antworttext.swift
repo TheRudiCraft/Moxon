@@ -130,7 +130,8 @@ private struct Listenansicht: View {
       // Ein kleines Quadrat, passend zum kantigen Zeichen. In der zweiten Ebene hohl.
       let seite = tiefe > 1 ? punktgroesse * 0.7 : punktgroesse
       Rectangle()
-        .strokeBorder(Gestalt.Farbe.nebentext, lineWidth: tiefe == 1 ? 1 : seite)
+        .fill(tiefe == 1 ? Color.clear : Gestalt.Farbe.nebentext)
+        .strokeBorder(Gestalt.Farbe.nebentext, lineWidth: tiefe == 1 ? 1 : 0)
         .frame(width: seite, height: seite)
         .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 0.27 * spalte - seite / 2 }
         .padding(.leading, 6)
