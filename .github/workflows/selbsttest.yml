@@ -39,13 +39,19 @@ jobs:
         run: |
           sysctl hw.memsize hw.ncpu; df -h / | tail -1
           sed -n 's/^\(APP_[A-Z_]*\) = /\1=/p' Config/App.xcconfig >> "$GITHUB_ENV"
-          # So groß wie Leons iPhone.
-          SYSTEM=$(xcrun simctl list runtimes available -j | python3 -c '
+          # So groß wie Leons iPhone, mit dem neuesten iOS, das hier damit läuft.
+          xcrun simctl list runtimes available
+          for system in $(xcrun simctl list runtimes available -j | python3 -c '
           import json, sys
-          liste = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
-          print(max(liste, key=lambda r: [int(t) for t in r["version"].split(".")])["identifier"])')
-          SIM=$(xcrun simctl create Test com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max "$SYSTEM")
-          echo "$SYSTEM $SIM"
+          liste = [r for r in json.load(sys.stdin)["runtimes"] if "iOS" in r["identifier"]]
+          liste.sort(key=lambda r: [int(t) for t in r["version"].split(".")], reverse=True)
+          print(*[r["identifier"] for r in liste])'); do
+            for geraet in iPhone-16-Pro-Max iPhone-17-Pro-Max; do
+              SIM=$(xcrun simctl create Test com.apple.CoreSimulator.SimDeviceType.$geraet "$system") && break 2 || true
+            done
+          done
+          echo "$geraet $system $SIM"
+          test -n "$SIM"
           echo "SIM=$SIM" >> "$GITHUB_ENV"
           xcrun simctl boot "$SIM"
 
