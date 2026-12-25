@@ -1,0 +1,45 @@
+# Die App für den Simulator, ohne MLX. Das läuft dort ohnehin nicht, statt der KI antwortet die
+# Attrappe. So baut der Selbsttest in wenigen Minuten: xcodegen generate --spec simulator.yml
+include:
+  - project.yml
+packages:REPLACE:
+  swift-cmark:
+    url: https://github.com/swiftlang/swift-cmark.git
+    exactVersion: 0.9.0
+  SwaTex:
+    url: https://github.com/PhraseHQ/SwaTex.git
+    exactVersion: 0.6.0
+targets:
+  App:
+    sources:REPLACE:
+      - path: App
+        excludes:
+          - KI/MLXAntrieb.swift
+          - KI/Tokenlader.swift
+          - KI/Bildteil.swift
+    dependencies:REPLACE:
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+      - package: SwaTex
+        product: SwaTex
+      - package: SwaTex
+        product: SwaTexRender
+    scheme:REPLACE:
+      testTargets:
+        - Bedienung
+  # Tippt und wischt wie ein Mensch.
+  Bedienung:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Bedienung
+    dependencies:
+      - target: App
+    settings:
+      base:
+        PRODUCT_NAME: Bedienung
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).bedienung
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: App

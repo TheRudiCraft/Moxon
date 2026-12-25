@@ -122,9 +122,10 @@ enum Abruf {
     }
   }
 
-  /// So stellt sich die App bei Diensten vor, die das verlangen. Wikimedia möchte dabei eine
-  /// Stelle, an die man sich wenden kann.
-  static let vorstellung =
+  static let vorstellung = "\(AppInfo.name)/\(AppInfo.version) URLSession"
+  /// Wikimedia verlangt eine Stelle, an die man sich wenden kann. Alle anderen Dienste
+  /// bekommen sie nicht zu sehen.
+  static let vorstellungMitKontakt =
     "\(AppInfo.name)/\(AppInfo.version) (https://github.com/TheRudiCraft) URLSession"
 
   private static let sitzung: URLSession = {
@@ -134,10 +135,14 @@ enum Abruf {
     return URLSession(configuration: einstellungen)
   }()
 
-  static func json<Antwort: Decodable>(_ adresse: String, _ angaben: [String: String], als: Antwort.Type) async throws -> Antwort {
+  static func json<Antwort: Decodable>(
+    _ adresse: String, _ angaben: [String: String], mitKontakt: Bool = false, als: Antwort.Type
+  ) async throws -> Antwort {
     var teile = URLComponents(string: adresse)!
     teile.queryItems = angaben.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-    return try await json(URLRequest(url: teile.url!), als: als)
+    var anfrage = URLRequest(url: teile.url!)
+    if mitKontakt { anfrage.setValue(vorstellungMitKontakt, forHTTPHeaderField: "User-Agent") }
+    return try await json(anfrage, als: als)
   }
 
   static func json<Antwort: Decodable>(_ anfrage: URLRequest, als: Antwort.Type) async throws -> Antwort {

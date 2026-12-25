@@ -440,3 +440,23 @@ final class DarstellungTests: XCTestCase {
     print("Zerlegen von \(text.count) Zeichen: \(Int(Date().timeIntervalSince(beginn) * 100)) ms ohne Optimierung")
   }
 }
+
+final class CodeTests: XCTestCase {
+  /// Ausgaben von highlight.js 11.12, wie sie in der App ankommen.
+  func testMarken() {
+    let html =
+      "<span class=\"hljs-keyword\">def</span> <span class=\"hljs-title function_\">f</span>(<span class=\"hljs-params\">x</span>):\n    <span class=\"hljs-keyword\">return</span> <span class=\"hljs-string\">f&quot;a<span class=\"hljs-subst\">{x}</span>&quot;</span> &lt; <span class=\"language-css\">&#x27;b&#x27;</span> &amp;&amp; c"
+    let stuecke = Codemarken.lesen(html)
+    XCTAssertEqual(stuecke.map(\.text).joined(), "def f(x):\n    return f\"a{x}\" < 'b' && c")
+    XCTAssertEqual(stuecke.first, .init(text: "def", art: "keyword"))
+    XCTAssertEqual(stuecke.first { $0.text == "f" }?.art, "title function")
+    XCTAssertEqual(stuecke.first { $0.text == "{x}" }?.art, "subst")
+  }
+
+  func testRichtung() {
+    XCTAssertTrue(Textrichtung.istRechtsNachLinks("1. مرحبا بالعالم"))
+    XCTAssertTrue(Textrichtung.istRechtsNachLinks("„שלום“ heißt hallo"))
+    XCTAssertFalse(Textrichtung.istRechtsNachLinks("Hallo heißt שלום"))
+    XCTAssertFalse(Textrichtung.istRechtsNachLinks("30 € 😀"))
+  }
+}

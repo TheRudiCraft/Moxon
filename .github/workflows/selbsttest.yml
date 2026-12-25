@@ -1,15 +1,23 @@
 name: Selbsttest im Simulator
 
-# Die echte App lädt das echte Modell herunter und bedient sich selbst, siehe
-# App/Diagnose/Selbsttest.swift. Antworten kommen dabei von einer Attrappe.
-# Kostet ein paar macOS-Minuten, deshalb nur, wenn [selbsttest] in der Commit-Nachricht steht.
+# Baut die App ohne MLX (simulator.yml), bedient sie und macht von jeder Seite Bilder, hell und
+# dunkel. Antworten kommen dabei von einer Attrappe, die Plugins sind echt.
+# Kostet ein paar macOS-Minuten, deshalb nur auf Wunsch oder wenn [selbsttest] in der
+# Commit-Nachricht steht. Teile:
+#   bilder     bedient sich selbst, siehe App/Diagnose/Selbsttest.swift
+#   bedienung  tippt und wischt, siehe Bedienung/
+#   download   lädt das echte Modell herunter und importiert es
 on:
   push:
     branches: [main, "claude/**"]
   workflow_dispatch:
+    inputs:
+      teile:
+        description: Welche Teile
+        default: bilder bedienung
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   selbsttest:
@@ -19,10 +27,11 @@ jobs:
       group: selbsttest-${{ github.ref }}
       cancel-in-progress: true
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      TEILE: ${{ inputs.teile || 'bilder bedienung' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,12 +39,13 @@ jobs:
         run: |
           sysctl hw.memsize hw.ncpu; df -h / | tail -1
           sed -n 's/^\(APP_[A-Z_]*\) = /\1=/p' Config/App.xcconfig >> "$GITHUB_ENV"
-          SIM=$(xcrun simctl list devices available -j | python3 -c '
+          # So groß wie Leons iPhone.
+          SYSTEM=$(xcrun simctl list runtimes available -j | python3 -c '
           import json, sys
-          liste = [d for system, geraete in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in system
-                   for d in geraete if d["name"].startswith("iPhone")]
-          beste = [d for d in liste if "Pro Max" in d["name"]] or liste
-          print(beste[-1]["udid"]); print(beste[-1]["name"], file=sys.stderr)')
+          liste = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
+          print(max(liste, key=lambda r: [int(t) for t in r["version"].split(".")])["identifier"])')
+          SIM=$(xcrun simctl create Test com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max "$SYSTEM")
+          echo "$SYSTEM $SIM"
           echo "SIM=$SIM" >> "$GITHUB_ENV"
           xcrun simctl boot "$SIM"
 
@@ -43,35 +53,57 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: build
-          key: simulator-${{ hashFiles('project.yml') }}
+          key: simulator-${{ hashFiles('project.yml', 'simulator.yml') }}
 
       - name: App für den Simulator bauen
         run: |
           brew install --quiet xcodegen
-          xcodegen generate
-          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          xcodegen generate --spec simulator.yml
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -destination "id=$SIM" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
-            -skipMacroValidation -skipPackagePluginValidation \
-            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40 | sed 's/^/::error::/'; exit 1; }
+            build-for-testing > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -80 | sed 's/^/::error::/'; exit 1; }
+          grep -E "warning:.*(App|Bedienung)/" build.log | sort -u | head -30 || true
 
       - name: Selbsttest
+        if: contains(env.TEILE, 'bilder')
+        timeout-minutes: 12
+        run: scripts/selbsttest.sh bilder
+
+      - name: Bedienung
+        if: ${{ !cancelled() && contains(env.TEILE, 'bedienung') }}
+        timeout-minutes: 12
+        run: |
+          set +e
+          mkdir -p bilder
+          TEST_RUNNER_BILDER="$PWD/bilder" xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination "id=$SIM" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            test-without-building > bedienung.log 2>&1; ergebnis=$?
+          grep -E "^AUDIT|error:|Test Case.*(passed|failed)|Executed" bedienung.log | head -150
+          exit $ergebnis
+
+      - name: Download
+        if: contains(env.TEILE, 'download')
         timeout-minutes: 14
-        run: scripts/selbsttest.sh
+        run: scripts/selbsttest.sh download
 
       - name: Absturzbericht
         if: failure()
         run: |
           for bericht in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do
-            echo "== $bericht"; head -c 6000 "$bericht"
+            echo "== $bericht"; head -c 9000 "$bericht"
           done
 
-      - uses: actions/upload-artifact@v4
+      # Als Entwurf eines Release, weil Claude aus der Cloud nicht an Artefakte herankommt.
+      - name: Bilder ablegen
         if: always()
-        with:
-          name: selbsttest
-          path: |
-            bilder
-            test.log
-            build.log
-          retention-days: 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls bilder/* >/dev/null 2>&1 || exit 0
+          for bild in bilder/*.png; do
+            [ -f "$bild" ] && sips -s format jpeg -s formatOptions 85 "$bild" --out "${bild%.png}.jpg" >/dev/null && rm "$bild"
+          done
+          zip -qr bilder.zip bilder test-*.log bedienung.log build.log 2>/dev/null || true
+          gh release create "bilder-$GITHUB_RUN_NUMBER" bilder.zip --draft --title "Bilder $GITHUB_RUN_NUMBER" \
+            --notes "Bildschirmfotos aus dem Selbsttest, kann weg."

@@ -28,6 +28,14 @@ packages:
   swift-transformers:
     url: https://github.com/huggingface/swift-transformers.git
     exactVersion: 1.4.0
+  # Liest Markdown wie GitHub.
+  swift-cmark:
+    url: https://github.com/swiftlang/swift-cmark.git
+    exactVersion: 0.9.0
+  # Zeichnet Formeln wie KaTeX.
+  SwaTex:
+    url: https://github.com/PhraseHQ/SwaTex.git
+    exactVersion: 0.6.0
 
 targets:
   App:
@@ -44,6 +52,14 @@ targets:
         product: MLXLMCommon
       - package: swift-transformers
         product: Tokenizers
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
+      - package: SwaTex
+        product: SwaTex
+      - package: SwaTex
+        product: SwaTexRender
     scheme: {}
     settings:
       base:
@@ -60,5 +76,12 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        # Danach fragt iOS erst, wenn man die Funktion benutzt oder das Plugin einschaltet.
+        INFOPLIST_KEY_NSCameraUsageDescription: Damit du Fotos aufnehmen und in den Chat schicken kannst.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Damit du sprechen kannst, statt zu tippen. Der Ton bleibt auf dem iPhone.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Damit aus deiner Sprache Text wird. Das passiert nur auf dem iPhone.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Damit das Plugin Orte Dinge in deiner Nähe findet.
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: Damit das Plugin Kalender deine Termine lesen und neue eintragen kann, wenn du sie bestätigst.
+        INFOPLIST_KEY_NSRemindersFullAccessUsageDescription: Damit das Plugin Erinnerungen deine Liste lesen und neue anlegen kann, wenn du sie bestätigst.
         DEBUG_INFORMATION_FORMAT: dwarf
         ENABLE_PREVIEWS: NO

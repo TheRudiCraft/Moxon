@@ -1,0 +1,236 @@
+import Foundation
+import Observation
+import UIKit
+
+/// Führt den Kontext-Test und die 20 Fragen aus. Läuft weiter, wenn man die Testseite schließt.
+@MainActor
+@Observable
+final class Pruefstand {
+  /// Was gerade läuft, zum Beispiel "16K, liest". `nil`, wenn nichts läuft.
+  private(set) var laeuft: String?
+  private(set) var kontext: [Modell.Stufe: [Kontexttest.Ergebnis]] = [:]
+  private(set) var fragen: [Testfrage.Ergebnis] = []
+  /// Bei welcher Größe die App beim letzten Mal abgestürzt ist.
+  private(set) var abgestuerztBei: String?
+
+  @ObservationIgnored private let betrieb: KIBetrieb
+  @ObservationIgnored private let plugins: Pluginverwaltung
+  @ObservationIgnored private var aufgabe: Task<Void, Never>?
+  @ObservationIgnored private let ablage = UserDefaults.standard
+
+  private static let merker = "kontexttest.laeuft"
+
+  init(betrieb: KIBetrieb, plugins: Pluginverwaltung) {
+    self.betrieb = betrieb
+    self.plugins = plugins
+    for stufe in Modell.Stufe.allCases { kontext[stufe] = lesen("kontexttest.\(stufe.rawValue)") ?? [] }
+    fragen = lesen("testfragen") ?? []
+    nachAbsturz()
+  }
+
+  /// Steht der Merker noch da, hat iOS die App mitten im Test beendet.
+  private func nachAbsturz() {
+    guard let merker = ablage.string(forKey: Self.merker) else { return }
+    ablage.removeObject(forKey: Self.merker)
+    let teile = merker.split(separator: "|")
+    guard teile.count == 2, let stufe = Modell.Stufe(rawValue: String(teile[0])), let groesse = Int(teile[1])
+    else { return }
+    var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
+    ergebnis.fehler = "Die App ist dabei abgestürzt, vermutlich zu wenig RAM"
+    eintragen(ergebnis, stufe)
+    abgestuerztBei = "\(stufe.name), \(ergebnis.name)"
+  }
+
+  func abbrechen() { aufgabe?.cancel() }
+
+  // MARK: Kontext-Test
+
+  func kontextTesten(_ stufe: Modell.Stufe, _ groessen: [Int] = Kontexttest.groessen) {
+    guard laeuft == nil else { return }
+    laeuft = "Bereitet vor"
+    abgestuerztBei = nil
+    for groesse in groessen { kontext[stufe]?.removeAll { $0.groesse == groesse } }
+    aufgabe = Task {
+      do {
+        let laenge = try await absaetze(stufe)
+        for (nummer, groesse) in groessen.enumerated() {
+          if nummer > 0 { try await abkuehlen() }
+          var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
+          laeuft = "\(ergebnis.name), lädt"
+          ablage.set("\(stufe.rawValue)|\(groesse)", forKey: Self.merker)
+          // Gleich auf den Speicher schreiben, sonst weiß die App nach einem Absturz nichts davon.
+          CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+          await messen(&ergebnis, stufe, absaetze: laenge(groesse - Kontexttest.frei))
+          ablage.removeObject(forKey: Self.merker)
+          eintragen(ergebnis, stufe)
+          try Task.checkCancellation()
+        }
+      } catch is CancellationError {
+      } catch {
+        Protokoll.gemeinsam.schreiben("Kontext-Test abgebrochen: \(error)")
+      }
+      ablage.removeObject(forKey: Self.merker)
+      UIApplication.shared.isIdleTimerDisabled = false
+      laeuft = nil
+      betrieb.vorladen()
+    }
+  }
+
+  /// Misst an zwei kurzen Texten, wie viele Absätze eine Länge in Token ergeben.
+  private func absaetze(_ stufe: Modell.Stufe) async throws -> (Int) -> Int {
+    var token: [Double] = []
+    for anzahl in [15, 60] {
+      let ergebnis = try await betrieb.dran("Kontext-Test, Vorbereitung", stufe) { ki in
+        try await ki.antworten(Self.auftrag(absaetze: anzahl, frage: "Antworte nur mit: ok")) { _ in "" } ereignis: { _ in }
+      }
+      guard let messung = ergebnis.messung else { throw CancellationError() }
+      token.append(Double(messung.gelesen + messung.wiederverwendet))
+    }
+    let jeAbsatz = max(1, (token[1] - token[0]) / 45)
+    let vorne = token[0] - 15 * jeAbsatz
+    return { ziel in max(3, Int((Double(ziel) - vorne) / jeAbsatz)) }
+  }
+
+  /// Der Text steht wirklich im Chat, die Größe ist also nicht nur eingestellt. Jede Größe fängt
+  /// mit anderen Worten an, damit die KI nichts vom letzten Mal wiederverwenden kann.
+  private nonisolated static func auftrag(absaetze: Int, frage: String) -> Auftrag {
+    Auftrag(
+      chat: UUID(),
+      frage: Nachricht(
+        rolle: .ich, text: "Heft mit \(absaetze) Notizen:\n\(Kontexttest.text(absaetze: absaetze))\n\n\(frage)"),
+      anweisung: "Du beantwortest Fragen zu einem Text auf Deutsch.")
+  }
+
+  private func messen(_ ergebnis: inout Kontexttest.Ergebnis, _ stufe: Modell.Stufe, absaetze: Int) async {
+    await betrieb.entladen()
+    // Der Höchstwert beim Lesen zählt, nicht nur der am Ende.
+    let spitze = Spitzenmesser()
+    let messer = Task.detached {
+      while !Task.isCancelled {
+        spitze.messen()
+        try? await Task.sleep(for: .milliseconds(50))
+      }
+    }
+    defer { messer.cancel() }
+    let (puffer, name) = (Antwortpuffer(), ergebnis.name)
+    var beginn = ContinuousClock.now
+    do {
+      let antwort = try await betrieb.dran("Kontext-Test \(name)", stufe) {
+        beginn = .now
+        laeuft = "\(name), liest und antwortet"
+      } _: { ki in
+        try await ki.antworten(Self.auftrag(absaetze: absaetze, frage: Kontexttest.frage)) { _ in "" } ereignis: {
+          puffer.annehmen($0)
+        }
+      }
+      ergebnis.antwortzeit = beginn.duration(to: .now) / .seconds(1)
+      if let messung = antwort.messung {
+        ergebnis.gelesen = messung.gelesen
+        ergebnis.bisErstesWort = messung.bisErstesWort
+        ergebnis.tokenProSekunde = messung.tokenProSekunde
+        betrieb.merken(messung, art: "Kontext-Test \(name)", ende: antwort.ende)
+      } else {
+        ergebnis.fehler = "Abgebrochen, bevor die Antwort fertig war"
+      }
+      ergebnis.gefunden = Kontexttest.gefunden(puffer.text)
+    } catch {
+      ergebnis.fehler = error is CancellationError ? "Abgebrochen" : error.localizedDescription
+    }
+    ergebnis.ladezeit = betrieb.ladezeit ?? 0
+    ergebnis.ramSpitze = spitze.hoechster
+    ergebnis.ramGrenze = Geraet.ramGrenze
+    ergebnis.waerme = Geraet.waerme
+  }
+
+  /// Kurze Pause, bei Hitze länger. Sonst misst man nur noch, wie stark iOS bremst.
+  private func abkuehlen() async throws {
+    for sekunde in 0..<120 {
+      let heiss = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+      if sekunde >= 15, !heiss { return }
+      laeuft = heiss ? "Pause, das iPhone ist heiß" : "Pause, noch \(15 - sekunde) s"
+      UIApplication.shared.isIdleTimerDisabled = true
+      try await Task.sleep(for: .seconds(1))
+    }
+  }
+
+  private func eintragen(_ ergebnis: Kontexttest.Ergebnis, _ stufe: Modell.Stufe) {
+    var liste = (kontext[stufe] ?? []).filter { $0.groesse != ergebnis.groesse } + [ergebnis]
+    liste.sort { $0.groesse < $1.groesse }
+    kontext[stufe] = liste
+    sichern(liste, "kontexttest.\(stufe.rawValue)")
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+  }
+
+  // MARK: 20 Fragen
+
+  /// Stellt jede Frage in einem frischen Chat, mit denselben Plugins und Regeln wie sonst auch.
+  func fragenStellen(_ stufe: Modell.Stufe, _ auswahl: [Testfrage] = Testfrage.alle) {
+    guard laeuft == nil else { return }
+    fragen = []
+    laeuft = "Bereitet vor"
+    aufgabe = Task {
+      for (nummer, frage) in auswahl.enumerated() where !Task.isCancelled {
+        laeuft = "Frage \(nummer + 1) von \(auswahl.count)"
+        fragen.append(await stellen(frage, stufe))
+        sichern(fragen, "testfragen")
+      }
+      laeuft = nil
+    }
+  }
+
+  private func stellen(_ frage: Testfrage, _ stufe: Modell.Stufe) async -> Testfrage.Ergebnis {
+    let (laufend, plugins) = (Laufend(UUID()), plugins)
+    let werkzeuge = plugins.werkzeuge(dateien: [])
+    let nachricht = Nachricht(rolle: .ich, text: frage.text)
+    let auftrag = Auftrag(
+      chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge)
+    let lage = Pluginlage(
+      frage: frage.text, zeichen: 6000, dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false })
+    let benutzt = Merkliste()
+    var (beginn, fehler) = (ContinuousClock.now, String?.none)
+    do {
+      let ergebnis = try await betrieb.dran("Testfrage", stufe) { beginn = .now } _: { ki in
+        try await ki.antworten(auftrag) { aufruf in
+          benutzt.dazu(aufruf.werkzeug)
+          return await laufend.ausfuehren(aufruf, plugins, lage)
+        } ereignis: { laufend.puffer.annehmen($0) }
+      }
+      if ergebnis.ende == .gestoppt { fehler = "abgebrochen" }
+      if let messung = ergebnis.messung { betrieb.merken(messung, art: "Testfrage", ende: ergebnis.ende) }
+    } catch {
+      fehler = error is CancellationError ? "abgebrochen" : error.localizedDescription
+    }
+    return Testfrage.Ergebnis(
+      frage: frage.text, brauchtSuche: frage.brauchtSuche, werkzeuge: benutzt.alle,
+      sekunden: beginn.duration(to: .now) / .seconds(1),
+      suchzeit: laufend.schritte.compactMap(\.dauer).reduce(0, +),
+      antwort: Reintext.kopieren(laufend.puffer.text), fehler: fehler)
+  }
+
+  // MARK: Speichern
+
+  private func lesen<Wert: Decodable>(_ name: String) -> Wert? {
+    ablage.data(forKey: name).flatMap { try? JSONDecoder().decode(Wert.self, from: $0) }
+  }
+
+  private func sichern(_ wert: some Encodable, _ name: String) {
+    ablage.set(try? JSONEncoder().encode(wert), forKey: name)
+  }
+}
+
+private final class Spitzenmesser: @unchecked Sendable {
+  private let sperre = NSLock()
+  private var wert: Int64 = 0
+  var hoechster: Int64 { sperre.withLock { wert } }
+  func messen() {
+    let jetzt = Geraet.ram().jetzt
+    sperre.withLock { wert = max(wert, jetzt) }
+  }
+}
+
+private final class Merkliste: @unchecked Sendable {
+  private let sperre = NSLock()
+  private var liste: [String] = []
+  var alle: [String] { sperre.withLock { liste } }
+  func dazu(_ name: String) { sperre.withLock { liste.append(name) } }
+}

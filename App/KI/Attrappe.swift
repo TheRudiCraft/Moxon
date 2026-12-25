@@ -2,48 +2,149 @@
   import Dispatch
   import Foundation
 
-  /// MLX läuft nicht im Simulator. Damit sich dort trotzdem Oberfläche, Download und Hintergrund
-  /// testen lassen, antwortet hier diese Attrappe. In der App fürs iPhone ist sie nicht enthalten.
+  /// MLX läuft nicht im Simulator. Damit sich dort trotzdem alles drumherum testen lässt,
+  /// antwortet hier diese Attrappe mit festen Texten. Plugins ruft sie wirklich auf. In der App
+  /// fürs iPhone ist sie nicht enthalten.
   actor Attrappe: Antrieb {
     nonisolated let rechnet = DispatchGroup()
     private var geladen = false
     private var stopp = false
 
+    /// Worauf die Attrappe reagiert. Das erste Stichwort, das in der Frage vorkommt, zählt.
+    private static let rollen: [(stichwort: String, gedanken: String, aufruf: Werkzeugaufruf?, antwort: String)] = [
+      (
+        "Radtour", "Die Person fragt nach dem Wetter. Das weiß ich nicht auswendig, also schlage ich es nach.\n\nFür die Radtour zählen **Regen** und **Wind**, die Temperatur ist nicht so wichtig.",
+        Werkzeugaufruf("wetter", ["ort": "Köln", "tage": "2"]),
+        """
+        Morgen bleibt es in Köln trocken und mild, also ja, das lohnt sich. Am besten fährst du **vor 15 Uhr**, danach zieht Wind auf.
+
+        | Zeit | Temperatur | Wind |
+        |:--|:--|:--|
+        | 9 Uhr | 8 °C | 12 km/h |
+        | 12 Uhr | 13 °C | 15 km/h |
+        | 16 Uhr | 12 °C | 34 km/h |
+
+        Wie weit du bei deinem Tempo kommst, rechnest du so aus:
+
+        ```python
+        def reisezeit(km, tempo=18):
+            return km / tempo  # in Stunden
+        ```
+        """
+      ),
+      (
+        "Pythagoras", "", nil,
+        """
+        ## Satz des Pythagoras
+
+        In jedem rechtwinkligen Dreieck gilt $a^2 + b^2 = c^2$. Dabei ist $c$ die längste Seite, die **Hypotenuse**.
+
+        ### Beispiel
+
+        Die kurzen Seiten sind $a = 3$ und $b = 4$:
+
+        $$
+        \\begin{aligned}
+        c &= \\sqrt{a^2 + b^2} \\\\
+          &= \\sqrt{3^2 + 4^2} \\\\
+          &= \\sqrt{25} = 5
+        \\end{aligned}
+        $$
+
+        Umgestellt geht das auch:
+
+        1. Nach $a$: $a = \\sqrt{c^2 - b^2}$
+        2. Nach $b$: $b = \\sqrt{c^2 - a^2}$
+
+        > Klappt nur, wenn ein Winkel genau 90° hat.
+
+        Soll ich dir zeigen, warum das stimmt?
+        """
+      ),
+      (
+        "Kölner Dom", "", Werkzeugaufruf("wikipedia", ["thema": "Kölner Dom"]),
+        "Der Kölner Dom ist gut **157 Meter** hoch. Gebaut wurde ab 1248, fertig war er erst 1880, dazwischen lag die Baustelle rund 300 Jahre still."
+      ),
+      (
+        "Bundesliga", "", Werkzeugaufruf("websuche", ["suche": "Bundesliga Tabelle"]),
+        "Das hier ist nur die Attrappe, sie fasst nichts zusammen. Die Quellen darunter sind aber echt."
+      ),
+      (
+        "Zahnarzt", "", Werkzeugaufruf("termin_anlegen", ["titel": "Zahnarzt", "beginn": "2027-01-12 09:30", "ort": "Praxis am Ring"]),
+        "Alles klar, der Termin beim Zahnarzt steht im Kalender."
+      ),
+      (
+        "Verlauf", "", nil, "Im Chat standen vorher schon ANZAHL Nachrichten. "
+          + String(repeating: "Und noch ein Satz zum Scrollen. ", count: 60)
+      ),
+    ]
+
     func laden(_ modell: Modell, ordner: URL) async throws {
-      try await Task.sleep(for: .seconds(1))
+      try await Task.sleep(for: .seconds(0.6))
       geladen = true
     }
 
     func entladen() async { geladen = false }
 
     func antworten(
-      auf frage: String, chat: UUID, verlauf: [Nachricht], anweisung: String,
-      stueck: @escaping @Sendable (String) -> Void
+      _ auftrag: Auftrag, ausfuehren: @escaping @Sendable (Werkzeugaufruf) async -> String,
+      ereignis: @escaping @Sendable (Ereignis) -> Void
     ) async throws -> Antwortergebnis {
       guard geladen else { throw Antriebsfehler.nichtGeladen }
       rechnet.enter()
       defer { rechnet.leave() }
       stopp = false
-      let woerter = ("Das ist eine Attrappe für den Simulator. Im Chat stehen schon "
-        + "\(verlauf.count) Nachrichten. " + String(repeating: "Und noch ein Satz zum Scrollen. ", count: 40))
-        .split(separator: " ")
+      let rolle = Self.rollen.first { auftrag.frage.text.contains($0.stichwort) }
+      if auftrag.denken, let gedanken = rolle?.gedanken {
+        for wort in Self.stuecke(gedanken) where !stopp && !Task.isCancelled {
+          ereignis(.gedanke(wort))
+          try? await Task.sleep(for: .milliseconds(35))
+        }
+      }
+      if let aufruf = rolle?.aufruf, auftrag.werkzeuge.contains(where: { $0.name == aufruf.werkzeug }) {
+        rechnet.leave()
+        let ergebnis = await ausfuehren(aufruf)
+        rechnet.enter()
+        print("WERKZEUG \(aufruf.werkzeug): \(ergebnis.prefix(700))")
+      }
+      let text =
+        rolle?.antwort.replacingOccurrences(of: "ANZAHL", with: "\(auftrag.verlauf.count)")
+        ?? "Das ist die Attrappe für den Simulator. Sie antwortet immer dasselbe."
       var geschrieben = 0
-      for wort in woerter where !stopp && !Task.isCancelled {
-        stueck(wort + " ")
+      for wort in Self.stuecke(text) where !stopp && !Task.isCancelled {
+        ereignis(.text(wort))
         geschrieben += 1
-        try? await Task.sleep(for: .milliseconds(20))
+        try? await Task.sleep(for: .milliseconds(25))
       }
       if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
       return Antwortergebnis(
         ende: stopp ? .gestoppt : .fertig,
         messung: Antwortmessung(
-          bisErstesWort: 0.1, schreibdauer: Double(geschrieben) * 0.02, token: geschrieben,
-          gelesen: 10, wiederverwendet: verlauf.count * 10, ramSpitze: Geraet.ram().jetzt))
+          bisErstesWort: 0.1, schreibdauer: Double(geschrieben) * 0.025, token: geschrieben,
+          gelesen: auftrag.frage.text.count / 4, wiederverwendet: auftrag.verlauf.count * 10,
+          ramSpitze: Geraet.ram().jetzt))
+    }
+
+    func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String {
+      try await Task.sleep(for: .milliseconds(200))
+      return frage.contains("Radtour") ? "Wetter und Radtour in Köln" : "Unterhaltung mit der Attrappe"
     }
 
     func stoppen() async -> Bool {
       stopp = true
       return true
+    }
+
+    /// So stückweise wie bei einer echten KI, auch mitten im Wort.
+    private static func stuecke(_ text: String) -> [String] {
+      var ergebnis: [String] = []
+      for zeichen in text {
+        if ergebnis.isEmpty || zeichen == " " || zeichen == "\n" || ergebnis[ergebnis.count - 1].count >= 5 {
+          ergebnis.append("")
+        }
+        ergebnis[ergebnis.count - 1].append(zeichen)
+      }
+      return ergebnis
     }
   }
 #endif

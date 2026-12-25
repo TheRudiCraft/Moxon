@@ -1,0 +1,150 @@
+import SwiftUI
+
+/// Der offene Chat mit Kopfzeile, Verlauf und Eingabefeld.
+struct Chatansicht: View {
+  let gespraech: Gespraech
+  let menue: () -> Void
+
+  @Environment(Zentrale.self) private var zentrale
+  @State private var benennt = false
+  @State private var neuerName = ""
+  @State private var loescht = false
+
+  var body: some View {
+    NavigationStack {
+      Group {
+        if gespraech.chat.nachrichten.isEmpty {
+          Leerchat(privat: gespraech.chat.privat)
+        } else {
+          Verlaufsansicht(gespraech: gespraech)
+        }
+      }
+      .id(gespraech.id)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(Gestalt.Farbe.hintergrund)
+      .untereLeiste { Eingabefeld(gespraech: gespraech).id(gespraech.id) }
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .topBarLeading) {
+          Button(action: menue) { Image(systemName: "line.3.horizontal.decrease").symbolVariant(.none) }
+            .accessibilityLabel("Menü")
+            .tint(Gestalt.Farbe.text)
+        }
+        ToolbarItem(placement: .principal) { kopf }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button { zentrale.neuerChat() } label: { Image(systemName: "square.and.pencil") }
+            .accessibilityLabel("Neuer Chat")
+            .tint(Gestalt.Farbe.text)
+        }
+      }
+    }
+    .alert("Chat umbenennen", isPresented: $benennt) {
+      TextField("Name", text: $neuerName)
+      Button("Sichern") { zentrale.umbenennen(gespraech.chat.id, neuerName) }
+      Button("Abbrechen", role: .cancel) {}
+    }
+    .confirmationDialog("Diesen Chat löschen?", isPresented: $loescht, titleVisibility: .visible) {
+      Button("Löschen", role: .destructive) { zentrale.loeschen(gespraech.chat.id) }
+    }
+  }
+
+  private var kopf: some View {
+    Menu {
+      Section {
+        ForEach(Modell.Stufe.allCases) { stufe in
+          Toggle(isOn: Binding(get: { gespraech.chat.stufe == stufe }, set: { _ in gespraech.stufeWaehlen(stufe) })) {
+            Text(stufe.name)
+            Text(stufe.beschreibung)
+          }
+          .disabled(stufe.modell == nil || gespraech.antwortet)
+        }
+      }
+      if !gespraech.chat.nachrichten.isEmpty, !gespraech.chat.privat {
+        Section {
+          Chatmenue(
+            chat: gespraech.chat,
+            umbenennen: {
+              neuerName = gespraech.chat.titel
+              benennt = true
+            }, loeschen: { loescht = true })
+        }
+      }
+    } label: {
+      VStack(spacing: 1) {
+        Text(gespraech.chat.anzeigetitel)
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(Gestalt.Farbe.text)
+        HStack(spacing: 4) {
+          Text(gespraech.chat.stufe.name)
+          Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+        }
+        .font(.caption)
+        .foregroundStyle(Gestalt.Farbe.nebentext)
+      }
+      .lineLimit(1)
+      .frame(maxWidth: 220)
+      .contentShape(.rect)
+    }
+    .buttonStyle(Drueckbar())
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .accessibilityLabel("\(gespraech.chat.anzeigetitel), Stufe \(gespraech.chat.stufe.name)")
+    .accessibilityHint("Öffnet die Auswahl der Stufe")
+  }
+}
+
+/// Was man mit einem Chat machen kann. Steht im Titel und in der Seitenleiste.
+struct Chatmenue: View {
+  let chat: Unterhaltung
+  let umbenennen: () -> Void
+  let loeschen: () -> Void
+  @Environment(Zentrale.self) private var zentrale
+
+  var body: some View {
+    Button("Umbenennen", systemImage: "pencil", action: umbenennen)
+    Button(chat.angeheftet ? "Lösen" : "Anheften", systemImage: chat.angeheftet ? "pin.slash" : "pin") {
+      zentrale.anheften(chat.id, !chat.angeheftet)
+    }
+    if !zentrale.ordner.isEmpty {
+      Menu("In einen Ordner", systemImage: "folder") {
+        ForEach(zentrale.ordner) { ordner in
+          Toggle(
+            ordner.name,
+            isOn: Binding(
+              get: { chat.ordner == ordner.id },
+              set: { zentrale.verschieben(chat.id, in: $0 ? ordner.id : nil) }))
+        }
+      }
+    }
+    Button("Exportieren", systemImage: "square.and.arrow.up") {
+      if let datei = zentrale.exportieren(chat.id) { Teilblatt.zeigen([datei]) }
+    }
+    Button("Löschen", systemImage: "trash", role: .destructive, action: loeschen)
+  }
+}
+
+/// Ein leerer Chat zeigt nur das Zeichen und eine Frage.
+private struct Leerchat: View {
+  let privat: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 22) {
+      Spacer()
+      Moxonzeichen(groesse: 92).padding(.leading, -9)
+      Text(privat ? "Bleibt unter uns." : "Was gibt’s?")
+        .font(Gestalt.Schrift.gruss)
+        .foregroundStyle(Gestalt.Farbe.text)
+        .accessibilityAddTraits(.isHeader)
+      if privat {
+        Text("Dieser Chat wird nicht gespeichert. Sobald du ihn verlässt, ist er weg.")
+          .font(Gestalt.Schrift.text)
+          .foregroundStyle(Gestalt.Farbe.nebentext)
+          .padding(.top, -10)
+      }
+    }
+    .padding(.horizontal, Gestalt.Mass.rand + 4)
+    .padding(.bottom, 40)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    .contentShape(.rect)
+    .onTapGesture(perform: tastaturWeg)
+  }
+}

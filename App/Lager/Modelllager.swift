@@ -134,6 +134,14 @@ final class Modelllager {
     Protokoll.gemeinsam.schreiben("KI-Dateien gelöscht")
   }
 
+  #if targetEnvironment(simulator)
+    /// Die Attrappe braucht keine Dateien.
+    func vortaeuschen(_ stand: Stand, geladen: Int64 = 0) {
+      self.stand = stand
+      self.geladen = geladen
+    }
+  #endif
+
   func appWirdVerlassen() { lader.verlassen() }
 
   func appIstZurueck() {

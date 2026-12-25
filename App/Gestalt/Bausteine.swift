@@ -85,7 +85,7 @@ struct Kopierknopf: View {
       UIPasteboard.general.string = text()
       kopiert += 1
     }
-    .sensoryFeedback(.success, trigger: kopiert)
+    .haptik(.success, wenn: kopiert)
     .task(id: kopiert) {
       guard kopiert > 0 else { return }
       haken = true
@@ -144,5 +144,123 @@ struct Blatt<Inhalt: View>: View {
       }
     }
     .presentationBackground(Gestalt.Farbe.hintergrund)
+  }
+}
+
+/// Überschrift und darunter Zeilen mit feinen Trennlinien. Damit sind alle Seiten gebaut.
+struct Abschnitt<Inhalt: View>: View {
+  var titel: String?
+  var fuss: String?
+  @ViewBuilder var inhalt: Inhalt
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let titel {
+        Text(titel).font(Gestalt.Schrift.abschnitt).foregroundStyle(Gestalt.Farbe.nebentext)
+          .padding(.bottom, 4)
+          .accessibilityAddTraits(.isHeader)
+      }
+      Group(subviews: inhalt) { zeilen in
+        ForEach(zeilen) { zeile in
+          zeile.frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+          if zeile.id != zeilen.last?.id { Gestalt.Farbe.linie.frame(height: 1) }
+        }
+      }
+      if let fuss {
+        Text(fuss).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
+          .padding(.top, 6)
+      }
+    }
+    .padding(.bottom, 34)
+  }
+}
+
+/// Seite aus Abschnitten, für alles, was sich über den Chat legt.
+struct Abschnittsseite<Inhalt: View>: View {
+  let titel: String
+  @ViewBuilder var inhalt: Inhalt
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) { inhalt }
+        .padding(.horizontal, Gestalt.Mass.rand)
+        .padding(.top, 12)
+    }
+    .font(Gestalt.Schrift.text)
+    .foregroundStyle(Gestalt.Farbe.text)
+    .seite(titel)
+  }
+}
+
+/// Zeile, die zu einer weiteren Seite führt.
+struct Weiter<Ziel: View>: View {
+  let titel: String
+  var wert = ""
+  @ViewBuilder var ziel: () -> Ziel
+
+  var body: some View {
+    NavigationLink {
+      ziel()
+    } label: {
+      HStack(spacing: 8) {
+        Text(titel)
+        Spacer(minLength: 12)
+        Text(wert).foregroundStyle(Gestalt.Farbe.nebentext).lineLimit(1)
+        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+          .foregroundStyle(Gestalt.Farbe.nebentext)
+      }
+      .frame(minHeight: 50)
+      .contentShape(.rect)
+    }
+    .buttonStyle(Drueckbar())
+  }
+}
+
+/// Bezeichnung links, Wert rechts.
+struct Wertzeile: View {
+  let titel: String
+  let wert: String
+
+  init(_ titel: String, _ wert: String) {
+    self.titel = titel
+    self.wert = wert
+  }
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(titel)
+      Spacer(minLength: 8)
+      Text(wert).foregroundStyle(Gestalt.Farbe.nebentext).multilineTextAlignment(.trailing)
+    }
+    .padding(.vertical, 8)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// Teilt Text oder Dateien über das Blatt von iOS.
+@MainActor
+enum Teilblatt {
+  static func zeigen(_ dinge: [Any]) {
+    let fenster = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    guard var oben = fenster?.rootViewController else { return }
+    while let naechste = oben.presentedViewController { oben = naechste }
+    oben.present(UIActivityViewController(activityItems: dinge, applicationActivities: nil), animated: true)
+  }
+}
+
+extension View {
+  /// Spürbare Rückmeldung, wenn sich `wert` ändert. Lässt sich in den Einstellungen abschalten.
+  func haptik(_ art: SensoryFeedback, wenn wert: some Equatable) -> some View {
+    modifier(Haptik(art: art, wert: wert))
+  }
+}
+
+private struct Haptik<Wert: Equatable>: ViewModifier {
+  let art: SensoryFeedback
+  let wert: Wert
+  @Environment(Zentrale.self) private var zentrale
+
+  func body(content: Content) -> some View {
+    content.sensoryFeedback(trigger: wert) { _, _ in zentrale.einstellungen.haptik ? art : nil }
   }
 }

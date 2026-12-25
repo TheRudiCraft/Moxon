@@ -2,4 +2,4 @@
 // Xcode, die App selbst, der Build und die Prüfskripte lesen von hier.
 APP_NAME = Moxon
 APP_BUNDLE_ID = de.therudicraft.chat
-APP_VERSION = 0.1.0
+APP_VERSION = 0.2.0

@@ -68,8 +68,14 @@ jobs:
           plutil -p "$APP/Info.plist" \
             | grep -E "CFBundle(DisplayName|Identifier|ShortVersion|Version)|MinimumOS"
           test "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" = "$APP_BUNDLE_ID"
-          test -f "$APP/Anweisung.txt"
-          test -f "$APP/Fremdlizenzen.txt"
+          for datei in Anweisung.txt Fremdlizenzen.txt Readability.js Seitentext.js Suchtreffer.js highlight.min.js Darstellung.md KaTeX-Liste.json; do
+            test -f "$APP/$datei"
+          done
+          test -n "$(find "$APP" -name 'KaTeX_Main-Regular.ttf')"
+          # Fehlt ein Text dazu, beendet iOS die App beim Nachfragen.
+          for art in Camera Microphone SpeechRecognition LocationWhenInUse CalendarsFullAccess RemindersFullAccess; do
+            plutil -extract "NS${art}UsageDescription" raw "$APP/Info.plist" >/dev/null
+          done
           test -n "$(find "$APP" -name default.metallib)"
           du -sh "$APP"
           # Das Modell gehört nicht in die IPA.

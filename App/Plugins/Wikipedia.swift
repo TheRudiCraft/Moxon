@@ -40,14 +40,14 @@ final class Wikipedia: Plugin {
         let suche = try await Abruf.json(
           schnittstelle,
           ["action": "query", "list": "search", "srsearch": thema, "srlimit": "1", "format": "json"],
-          als: Suche.self)
+          mitKontakt: true, als: Suche.self)
         guard let titel = suche.query?.search.first?.title else { continue }
         let artikel = try await Abruf.json(
           schnittstelle,
           [
             "action": "query", "prop": "extracts|info", "inprop": "url", "explaintext": "1", "redirects": "1",
             "titles": titel, "format": "json", "formatversion": "2",
-          ], als: Artikel.self)
+          ], mitKontakt: true, als: Artikel.self)
         guard let seite = artikel.query?.pages.first, let text = seite.extract, !text.isEmpty else { continue }
         lage.melden("Las den Artikel \(seite.title)")
         let auszug = Webtext.kuerzen(text, frage: thema + " " + lage.frage, auf: min(lage.zeichen, 5000))

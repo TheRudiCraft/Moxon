@@ -1,0 +1,136 @@
+import SwiftUI
+
+struct Einstellungsseite: View {
+  @Environment(Zentrale.self) private var zentrale
+  @State private var loeschtChats = false
+  @State private var loeschtKI: Modell.Stufe?
+  @State private var testseite = false
+
+  var body: some View {
+    @Bindable var einstellungen = zentrale.einstellungen
+    Abschnittsseite(titel: "Einstellungen") {
+      Abschnitt(titel: "Aussehen") {
+        Picker("Modus", selection: $einstellungen.aussehen) {
+          ForEach(Einstellungen.Aussehen.allCases) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .padding(.vertical, 12)
+        Akzentauswahl(auswahl: $einstellungen.akzent)
+        Schalterzeile(titel: "Spürbare Rückmeldung", an: $einstellungen.haptik)
+      }
+      Abschnitt(titel: "Antworten") {
+        Weiter(
+          titel: "Eigene Anweisungen",
+          wert: einstellungen.anweisungen.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Keine" : "An"
+        ) { Anweisungsseite() }
+      }
+      Abschnitt(titel: "Auf diesem iPhone") {
+        ForEach(Modell.Stufe.allCases) { stufe in
+          if let lager = zentrale.betrieb.lager[stufe] {
+            HStack {
+              Text("KI, \(stufe.name)")
+              Spacer()
+              if lager.stand == .bereit {
+                Button("Löschen") { loeschtKI = stufe }.foregroundStyle(Gestalt.Farbe.warnung)
+              } else {
+                Text(lager.stand == .fehlt ? "Nicht geladen" : "Wird geladen").foregroundStyle(Gestalt.Farbe.nebentext)
+              }
+            }
+          }
+        }
+        Button("Alle Chats löschen") { loeschtChats = true }
+          .foregroundStyle(zentrale.chats.isEmpty ? Gestalt.Farbe.nebentext : Gestalt.Farbe.warnung)
+          .disabled(zentrale.chats.isEmpty)
+      }
+      Abschnitt(titel: "Über \(AppInfo.name)") {
+        Text(
+          "Deine Chats bleiben auf dem iPhone, es gibt keinen Server und kein Tracking. Ins Internet gehen nur Plugins, die du eingeschaltet hast. Die KI kann sich irren, prüf Wichtiges lieber nach."
+        )
+        .foregroundStyle(Gestalt.Farbe.nebentext)
+        .padding(.vertical, 12)
+        Weiter(titel: "Lizenzen") { Lizenzseite() }
+        Wertzeile("Version", AppInfo.version)
+          .contentShape(.rect)
+          .onLongPressGesture(minimumDuration: 0.8) { testseite = true }
+          .haptik(.impact(weight: .medium), wenn: testseite)
+      }
+    }
+    .navigationDestination(isPresented: $testseite) { Testseite() }
+    .confirmationDialog(
+      "Alle \(zentrale.chats.count) Chats löschen? Das lässt sich nicht rückgängig machen.",
+      isPresented: $loeschtChats, titleVisibility: .visible
+    ) {
+      Button("Alle löschen", role: .destructive) { zentrale.alleLoeschen() }
+    }
+    .confirmationDialog(
+      "KI löschen? Du musst sie danach neu laden. Deine Chats bleiben.",
+      isPresented: Binding(get: { loeschtKI != nil }, set: { if !$0 { loeschtKI = nil } }), titleVisibility: .visible
+    ) {
+      Button("Löschen", role: .destructive) { loeschtKI.map(zentrale.kiLoeschen) }
+    }
+  }
+}
+
+/// Fünf Farben als kantige Felder.
+private struct Akzentauswahl: View {
+  @Binding var auswahl: Gestalt.Akzent
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Text("Akzentfarbe")
+      Spacer(minLength: 8)
+      ForEach(Gestalt.Akzent.allCases) { akzent in
+        let gewaehlt = akzent == auswahl
+        Button { auswahl = akzent } label: {
+          Kante(schnitt: 7).fill(akzent.flaeche)
+            .frame(width: 26, height: 26)
+            .padding(4)
+            .overlay { if gewaehlt { Kante(schnitt: 9).strokeBorder(Gestalt.Farbe.text, lineWidth: 2) } }
+            .frame(width: 40, height: Gestalt.Mass.tippflaeche)
+            .contentShape(.rect)
+        }
+        .buttonStyle(Drueckbar())
+        .accessibilityLabel(akzent.name)
+        .accessibilityAddTraits(gewaehlt ? .isSelected : [])
+      }
+    }
+    .haptik(.selection, wenn: auswahl)
+  }
+}
+
+/// Schalter von iOS in der Akzentfarbe.
+struct Schalterzeile: View {
+  let titel: String
+  @Binding var an: Bool
+  @Environment(\.akzent) private var akzent
+
+  var body: some View {
+    Toggle(titel, isOn: $an).tint(akzent.flaeche).padding(.vertical, 6)
+  }
+}
+
+private struct Anweisungsseite: View {
+  @Environment(Zentrale.self) private var zentrale
+  @Environment(\.akzent) private var akzent
+  @FocusState private var tippt: Bool
+
+  var body: some View {
+    @Bindable var einstellungen = zentrale.einstellungen
+    Abschnittsseite(titel: "Eigene Anweisungen") {
+      Text("Gilt für alle Chats. Schreib zum Beispiel, wie \(AppInfo.name) dich nennen soll oder was es über dich wissen soll.")
+        .foregroundStyle(Gestalt.Farbe.nebentext)
+        .padding(.bottom, 14)
+      TextField("Anweisungen", text: $einstellungen.anweisungen, prompt: Text("Leer"), axis: .vertical)
+        .lineLimit(8...20)
+        .focused($tippt)
+        .tint(akzent.text)
+        .padding(Gestalt.Mass.innen)
+        .background(Gestalt.Farbe.flaeche, in: Kante())
+        .onChange(of: einstellungen.anweisungen) { _, neu in
+          // Sonst bleibt für das Gespräch selbst kein Platz mehr.
+          if neu.count > 2000 { einstellungen.anweisungen = String(neu.prefix(2000)) }
+        }
+    }
+    .scrollDismissesKeyboard(.interactively)
+  }
+}

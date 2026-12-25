@@ -24,9 +24,16 @@ quellen = {
 }
 for paket in sorted(pakete.iterdir()):
     if paket.name not in nur_bau:
-        texte = sorted(p for p in paket.iterdir() if p.name.upper().startswith(("LICENSE", "NOTICE")))
+        texte = sorted(p for p in paket.iterdir() if p.name.upper().startswith(("LICENSE", "NOTICE", "COPYING")))
         assert texte, f"keine Lizenz in {paket}"
         quellen[paket.name] = texte
+# Bringt eigene Hinweise auf KaTeX, RaTeX, mhchem und die Schriften mit.
+quellen["SwaTex"] += [
+    pakete / "SwaTex/THIRD_PARTY_NOTICES.md", pakete / "SwaTex/Sources/SwaTexRender/Resources/Fonts/OFL.txt"]
+quellen["swift-cmark"] = [pakete / "swift-cmark/COPYING"]
+# Liegen als Datei in App/Fremdes, nicht als Paket.
+quellen["highlight.js"] = [pathlib.Path(__file__).parent / "lizenzen/highlight.js.txt"]
+quellen["Readability"] = [ziel.parent / "Lizenz-Apache.txt"]
 quellen["MLXVLM (Hinweise)"] = [pakete / "mlx-swift-lm/Libraries/MLXVLM/NOTICE_MLXVLM.md"]
 
 gruppen = {}

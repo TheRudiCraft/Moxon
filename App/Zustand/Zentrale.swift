@@ -12,6 +12,11 @@ final class Zentrale {
   let plugins = Pluginverwaltung()
   let vorleser = Vorleser()
   let archiv = Archiv(ordner: Ordner.chats)
+  let pruefstand: Pruefstand
+
+  /// Was gerade über oder neben dem Chat zu sehen ist.
+  var leisteOffen = false
+  var seite: Seite?
 
   private(set) var chats: [Unterhaltung] = []
   private(set) var ordner: [Chatordner] = []
@@ -22,6 +27,7 @@ final class Zentrale {
   @ObservationIgnored private let schreiber = DispatchQueue(label: "Archiv", qos: .utility)
 
   init() {
+    pruefstand = Pruefstand(betrieb: betrieb, plugins: plugins)
     Protokoll.gemeinsam.laufzeitMitschreiben()
     Protokoll.gemeinsam.schreiben(
       "Start, Fassung \(AppInfo.fassung), \(Geraet.typ), iOS \(UIDevice.current.systemVersion), "
@@ -36,6 +42,9 @@ final class Zentrale {
     ordner = archiv.ladeOrdner()
     archiv.verwaisteAnhaengeLoeschen(chats)
     gespraech = leeresGespraech()
+    if let absturz = pruefstand.abgestuerztBei {
+      gespraech.hinweis = "Der Kontext-Test ist abgestürzt bei: \(absturz). Die Ergebnisse davor stehen auf der Testseite."
+    }
   }
 
   // MARK: Chats öffnen
@@ -52,13 +61,16 @@ final class Zentrale {
     wechseln(zu: leeresGespraech(privat: privat))
   }
 
-  func oeffnen(_ id: UUID) {
-    guard id != gespraech.chat.id else { return }
-    if let laufend = laufende[id] {
-      wechseln(zu: laufend)
-    } else if let chat = chats.first(where: { $0.id == id }) {
-      wechseln(zu: Gespraech(chat, zentrale: self))
+  /// `nachricht` ist die Stelle, an der der Chat aufgehen soll.
+  func oeffnen(_ id: UUID, bei nachricht: UUID? = nil) {
+    if id != gespraech.chat.id {
+      if let laufend = laufende[id] {
+        wechseln(zu: laufend)
+      } else if let chat = chats.first(where: { $0.id == id }) {
+        wechseln(zu: Gespraech(chat, zentrale: self))
+      }
     }
+    gespraech.sprungziel = nachricht
   }
 
   private func wechseln(zu neues: Gespraech) {
@@ -135,6 +147,8 @@ final class Zentrale {
     if gespraech.chat.id == id { gespraech = leeresGespraech() }
     schreiber.async { [archiv] in archiv.loeschen(chat) }
   }
+
+  func alleLoeschen() { chats.map(\.id).forEach(loeschen) }
 
   // MARK: Ordner
 

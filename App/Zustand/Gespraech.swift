@@ -12,6 +12,8 @@ final class Gespraech: Identifiable {
   private(set) var laufend: Laufend?
   /// Fragen aus dieser Sitzung. Nur bei ihnen rückt die neue Frage nach oben.
   private(set) var ebenGestellt: UUID?
+  /// Dorthin soll der Chat blättern, etwa nach einer Suche.
+  var sprungziel: UUID?
   var eingabe = ""
   /// Bilder und Dateien für die nächste Frage.
   var anhaenge: [Anhang] = []
@@ -35,7 +37,7 @@ final class Gespraech: Identifiable {
   var antwortet: Bool { laufend != nil }
   var istUnbenutzt: Bool { chat.nachrichten.isEmpty && anhaenge.isEmpty && eingabe.isEmpty }
   var kannSenden: Bool {
-    !antwortet && laedtAnhang == 0
+    !antwortet && laedtAnhang == 0 && lager?.stand == .bereit
       && (!eingabe.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !anhaenge.isEmpty)
   }
 

@@ -42,6 +42,7 @@ final class Laufend {
   var phase = Phase.wartet
   private(set) var bloecke: [Textaufbau.Block] = []
   private(set) var gedanken = ""
+  private(set) var gedankenbloecke: [Textaufbau.Block] = []
   private(set) var denkdauer: Double?
   private(set) var schritte: [Schritt] = []
   private(set) var quellen: [Quelle] = []
@@ -73,6 +74,7 @@ final class Laufend {
         if denktSeit == nil { denktSeit = .now }
         if case .werkzeug = phase {} else if text.isEmpty { phase = .denkt }
         gedanken = neueGedanken
+        gedankenbloecke = await Self.zerlegen(neueGedanken)
       }
       if !text.isEmpty {
         gedankenBeenden()
@@ -80,7 +82,8 @@ final class Laufend {
         let rest = text.count - gezeigt
         if rest > 0 {
           gezeigt += min(rest, max(2, Int((Double(rest) * 0.3).rounded(.up))))
-          await zeigen(String(text.prefix(gezeigt)), offen: true)
+          let neue = await Self.zerlegen(String(text.prefix(gezeigt)))
+          if neue != bloecke { bloecke = neue }
         }
       }
       try? await Task.sleep(for: .milliseconds(45))
@@ -95,9 +98,8 @@ final class Laufend {
     }
   }
 
-  private func zeigen(_ text: String, offen: Bool) async {
-    let neue = await Task.detached(priority: .userInitiated) { Textaufbau.bloecke(text, offen: offen) }.value
-    if neue != bloecke { bloecke = neue }
+  private static func zerlegen(_ text: String) async -> [Textaufbau.Block] {
+    await Task.detached(priority: .userInitiated) { Textaufbau.bloecke(text, offen: true) }.value
   }
 
   private func gedankenBeenden() {
@@ -110,6 +112,7 @@ final class Laufend {
     gezeigt = 0
     bloecke = []
     gedanken = ""
+    gedankenbloecke = []
     denkdauer = nil
     denktSeit = nil
     schritte = []
