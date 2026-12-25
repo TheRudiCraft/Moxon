@@ -11,8 +11,8 @@ final class Pruefstand {
   private(set) var laeuft: String?
   /// Ergebnisse je Stufe und Technik, damit MLX und llama.cpp nebeneinander stehen bleiben.
   private var kontexte: [String: [Kontexttest.Ergebnis]] = [:]
-  private var antworten: [Modell.Technik: [Testfrage.Ergebnis]] = [:]
-  private(set) var vergleiche: [Modell.Stufe: [Vergleich]] = [:]
+  private var antworten: [String: [Testfrage.Ergebnis]] = [:]
+  private var vergleiche: [String: Vergleich] = [:]
   /// Bei welcher Größe die App beim letzten Mal abgestürzt ist.
   private(set) var abgestuerztBei: String?
 
@@ -28,9 +28,11 @@ final class Pruefstand {
     self.plugins = plugins
     for technik in Modell.Technik.allCases {
       for stufe in Modell.Stufe.allCases {
-        kontexte[Self.schluessel(stufe, technik)] = lesen("kontexttest." + Self.schluessel(stufe, technik)) ?? []
+        let schluessel = Self.schluessel(stufe, technik)
+        kontexte[schluessel] = lesen("kontexttest." + schluessel) ?? []
+        antworten[schluessel] = lesen(Self.fragenname(schluessel)) ?? []
+        vergleiche[schluessel] = lesen("vergleich." + schluessel)
       }
-      antworten[technik] = lesen(Self.fragenname(technik)) ?? []
     }
     nachAbsturz()
   }
@@ -39,15 +41,29 @@ final class Pruefstand {
     kontexte[Self.schluessel(stufe, technik)] ?? []
   }
 
-  func fragen(_ technik: Modell.Technik) -> [Testfrage.Ergebnis] { antworten[technik] ?? [] }
+  func fragen(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> [Testfrage.Ergebnis] {
+    antworten[Self.schluessel(stufe, technik)] ?? []
+  }
+
+  func vergleich(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> Vergleich? {
+    vergleiche[Self.schluessel(stufe, technik)]
+  }
 
   /// MLX behält die alten Namen, so bleiben frühere Ergebnisse erhalten.
   private static func schluessel(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> String {
     technik == .mlx ? stufe.rawValue : "\(stufe.rawValue).\(technik.rawValue)"
   }
 
-  private static func fragenname(_ technik: Modell.Technik) -> String {
-    technik == .mlx ? "testfragen" : "testfragen.\(technik.rawValue)"
+  private static func fragenname(_ schluessel: String) -> String {
+    schluessel == Modell.Stufe.klein.rawValue ? "testfragen" : "testfragen." + schluessel
+  }
+
+  /// Rechnet mit der gewählten Technik und stellt danach die alte wieder ein.
+  private func mit(_ technik: Modell.Technik, _ stufe: Modell.Stufe, _ arbeit: () async -> Void) async {
+    let vorher = betrieb.technik(stufe)
+    await betrieb.waehlen(technik, fuer: stufe, merken: false)
+    await arbeit()
+    await betrieb.waehlen(vorher, fuer: stufe, merken: false)
   }
 
   /// Steht der Merker noch da, hat iOS die App mitten im Test beendet.
@@ -68,13 +84,15 @@ final class Pruefstand {
 
   // MARK: Kontext-Test
 
-  func kontextTesten(_ stufe: Modell.Stufe, _ groessen: [Int] = Kontexttest.groessen) {
+  func kontextTesten(
+    _ stufe: Modell.Stufe, _ technik: Modell.Technik, _ groessen: [Int] = Kontexttest.groessen
+  ) {
     guard laeuft == nil else { return }
     laeuft = "Bereitet vor"
     abgestuerztBei = nil
-    let technik = betrieb.technik(stufe)
     for groesse in groessen { kontexte[Self.schluessel(stufe, technik)]?.removeAll { $0.groesse == groesse } }
     aufgabe = Task {
+      await mit(technik, stufe) {
       do {
         let laenge = try await absaetze(stufe)
         for (nummer, groesse) in groessen.enumerated() {
@@ -92,6 +110,7 @@ final class Pruefstand {
       } catch is CancellationError {
       } catch {
         Protokoll.gemeinsam.schreiben("Kontext-Test abgebrochen: \(error)")
+      }
       }
       ablage.removeObject(forKey: Self.merker)
       UIApplication.shared.isIdleTimerDisabled = false
@@ -187,7 +206,7 @@ final class Pruefstand {
 
   // MARK: MLX gegen llama.cpp
 
-  struct Vergleich: Equatable {
+  struct Vergleich: Equatable, Codable {
     let technik: Modell.Technik
     var ladezeit: Double?
     var erstesWort: Double?
@@ -201,35 +220,40 @@ final class Pruefstand {
     var verbraucht: Int64 = 0
     var antwort = ""
     var fehler: String?
+    var frage: String?
   }
 
-  /// Stellt dieselbe Frage erst mit MLX, dann mit llama.cpp, jedes Mal frisch geladen.
-  func vergleichen(_ stufe: Modell.Stufe, frage: String) {
+  /// Stellt dieselbe Frage mit jeder gewählten Technik, jedes Mal frisch geladen.
+  func vergleichen(_ stufe: Modell.Stufe, _ techniken: [Modell.Technik], frage: String) {
     guard laeuft == nil else { return }
     laeuft = "Bereitet vor"
-    vergleiche[stufe] = []
-    let vorher = betrieb.technik(stufe)
+    for technik in techniken { vergleiche[Self.schluessel(stufe, technik)] = nil }
     aufgabe = Task {
-      for technik in Modell.Technik.allCases where !Task.isCancelled {
-        guard betrieb.dateien(stufe, technik)?.stand == .bereit else {
-          var fehlt = Vergleich(technik: technik)
-          fehlt.fehler = "Dateien nicht geladen"
-          vergleiche[stufe]?.append(fehlt)
-          continue
+      for (nummer, technik) in techniken.enumerated() where !Task.isCancelled {
+        let schluessel = Self.schluessel(stufe, technik)
+        var ergebnis = Vergleich(technik: technik, frage: frage)
+        if betrieb.dateien(stufe, technik)?.stand != .bereit {
+          ergebnis.fehler = "Dateien nicht geladen, das geht auf der Testseite"
+        } else {
+          if nummer > 0 { try? await abkuehlen() }
+          if Task.isCancelled { break }
+          laeuft = "\(technik.name), lädt"
+          // Stürzt die App jetzt ab, steht das beim nächsten Start hier.
+          ergebnis.fehler = "Die App ist dabei beendet worden, vermutlich zu wenig RAM"
+          sichern(ergebnis, "vergleich." + schluessel)
+          CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+          await mit(technik, stufe) { ergebnis = await vergleichslauf(stufe, technik, frage: frage) }
         }
-        if vergleiche[stufe]?.isEmpty == false { try? await abkuehlen() }
-        laeuft = "\(technik.name), lädt"
-        await betrieb.waehlen(technik, fuer: stufe)
-        vergleiche[stufe]?.append(await vergleichslauf(stufe, technik, frage: frage))
+        vergleiche[schluessel] = ergebnis
+        sichern(ergebnis, "vergleich." + schluessel)
       }
-      await betrieb.waehlen(vorher, fuer: stufe)
       UIApplication.shared.isIdleTimerDisabled = false
       laeuft = nil
     }
   }
 
   private func vergleichslauf(_ stufe: Modell.Stufe, _ technik: Modell.Technik, frage: String) async -> Vergleich {
-    var ergebnis = Vergleich(technik: technik)
+    var ergebnis = Vergleich(technik: technik, frage: frage)
     await betrieb.entladen()
     let (spitze, grafik) = (Spitzenmesser(), Spitzenmesser { Int64(MTLCreateSystemDefaultDevice()?.currentAllocatedSize ?? 0) })
     let freiVorher = Geraet.ramFrei
@@ -277,16 +301,18 @@ final class Pruefstand {
   // MARK: 20 Fragen
 
   /// Stellt jede Frage in einem frischen Chat, mit denselben Plugins und Regeln wie sonst auch.
-  func fragenStellen(_ stufe: Modell.Stufe, _ auswahl: [Testfrage] = Testfrage.alle) {
+  func fragenStellen(_ stufe: Modell.Stufe, _ technik: Modell.Technik, _ auswahl: [Testfrage] = Testfrage.alle) {
     guard laeuft == nil else { return }
-    let technik = betrieb.technik(stufe)
-    antworten[technik] = []
+    let schluessel = Self.schluessel(stufe, technik)
+    antworten[schluessel] = []
     laeuft = "Bereitet vor"
     aufgabe = Task {
-      for (nummer, frage) in auswahl.enumerated() where !Task.isCancelled {
-        laeuft = "Frage \(nummer + 1) von \(auswahl.count)"
-        antworten[technik]?.append(await stellen(frage, stufe))
-        sichern(fragen(technik), Self.fragenname(technik))
+      await mit(technik, stufe) {
+        for (nummer, frage) in auswahl.enumerated() where !Task.isCancelled {
+          laeuft = "Frage \(nummer + 1) von \(auswahl.count)"
+          antworten[schluessel]?.append(await stellen(frage, stufe))
+          sichern(fragen(stufe, technik), Self.fragenname(schluessel))
+        }
       }
       laeuft = nil
     }

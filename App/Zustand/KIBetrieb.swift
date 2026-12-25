@@ -115,11 +115,12 @@ final class KIBetrieb {
   }
 
   /// Wechselt die Technik einer Stufe. Das geladene Modell verlässt dafür den RAM.
-  func waehlen(_ neu: Modell.Technik, fuer stufe: Modell.Stufe) async {
+  /// Tests wählen mit `merken: false`, dann gilt nach einem Neustart wieder die alte Wahl.
+  func waehlen(_ neu: Modell.Technik, fuer stufe: Modell.Stufe, merken: Bool = true) async {
     guard neu != technik(stufe) else { return }
     await entladen()
     wahl[stufe] = neu
-    UserDefaults.standard.set(neu.rawValue, forKey: "technik.\(stufe.rawValue)")
+    if merken { UserDefaults.standard.set(neu.rawValue, forKey: "technik.\(stufe.rawValue)") }
     vorladen()
   }
 

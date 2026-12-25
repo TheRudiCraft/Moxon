@@ -110,10 +110,10 @@
       await blatt("13-testseite") { Testseite() }
       await blatt("14-lizenzen", nurDunkel: true) { Lizenzseite() }
 
-      zentrale.pruefstand.kontextTesten(.klein, [4096, 8192])
+      zentrale.pruefstand.kontextTesten(.klein, .mlx, [4096, 8192])
       pruefen("Kontext-Test läuft durch", await warten(90) { zentrale.pruefstand.laeuft == nil })
       await blatt("15-kontext-test") { Kontexttestseite(stufe: .klein) }
-      zentrale.pruefstand.fragenStellen(.klein, [Testfrage.alle[1], Testfrage.alle[12]])
+      zentrale.pruefstand.fragenStellen(.klein, .mlx, [Testfrage.alle[1], Testfrage.alle[12]])
       pruefen("Fragen laufen durch", await warten(90) { zentrale.pruefstand.laeuft == nil })
       await blatt("16-fragen") { Fragenseite(stufe: .klein) }
 
