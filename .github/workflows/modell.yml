@@ -56,7 +56,7 @@ jobs:
       - name: Fragen stellen
         run: |
           pip install -q litert-lm==0.21.0
-          python3 scripts/modelltest.py modell.litertlm 2> laufzeit.log || { tail -30 laufzeit.log; exit 1; }
+          python3 scripts/modelltest.py modell.litertlm scripts/versuche/*.txt 2> laufzeit.log || { tail -30 laufzeit.log; exit 1; }
 
       - name: Prüfsumme mit der App vergleichen
         if: always()

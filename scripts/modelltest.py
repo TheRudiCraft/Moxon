@@ -1,68 +1,79 @@
 """Prüft Modelldatei und Anweisung auf einem Linux-Runner (nur CPU).
 
 Misst kein iPhone-Tempo. Es geht darum, ob die Datei mit dieser Laufzeit läuft
-und ob die Anweisung aus App/Texte/Anweisung.txt wirkt.
+und ob die Anweisung aus App/Texte/Anweisung.txt wirkt, vor allem: Deutsch bleibt Deutsch.
+Weitere Anweisungen zum Vergleichen kann man als Dateien hinter das Modell schreiben.
 """
 
 import datetime
+import pathlib
 import re
 import sys
 import time
 
 import litert_lm as lm
 
-pfad = sys.argv[1]
-app_name = re.search(r"^APP_NAME = (.+)$", open("Config/App.xcconfig", encoding="utf-8").read(), re.M)[1]
-anweisung = open("App/Texte/Anweisung.txt", encoding="utf-8").read()
-anweisung = anweisung.replace("{APP_NAME}", app_name).replace(
-    "{DATUM}", datetime.date.today().strftime("%d.%m.%Y"))
-system = {"role": "system", "content": [{"type": "text", "text": anweisung}]}
-sampler = lm.SamplerConfig(top_k=64, top_p=0.95, temperature=1.0, seed=7)
+APP_NAME = re.search(r"^APP_NAME = (.+)$", pathlib.Path("Config/App.xcconfig").read_text("utf-8"), re.M)[1]
+DEUTSCH = set("ich du der die das ist und nicht ein eine kein keine dein dir dich mir was wie auf für mit zu "
+              "im hab klar sag heißt soll deine es liegt hat steht".split())
+ENGLISCH = set("the you your is are and what to of i it that about me my can do don't know for in this".split())
+
+# Jede Zeile ist ein eigener Chat. Davor die Sprache, die herauskommen muss.
+CHATS = [
+    ("de", ["Hey, wer bist du?", "Was ist die Hauptstadt von Australien?",
+            "Und wie viele Leute wohnen da ungefähr?", "Kannst du mir das umrechnen?",
+            "Welches Modell steckt in dir?"]),
+    ("de", ["Hi", "Warum ist der Himmel blau?", "ok danke"]),
+    ("de", ["Kannst du mir bei Mathe helfen?", "Was ist 3 hoch 4?"]),
+    ("en", ["What is the tallest mountain on earth?", "How high is it in feet?"]),
+]
 
 
-def frage(gespraech, f, **kw):
-    start = time.time()
-    erstes = None
-    stuecke, antwort, ende = 0, "", None
-    vorher = gespraech.token_count
+def nachricht(rolle, text):
+    return {"role": rolle, "content": [{"type": "text", "text": text}]}
+
+
+def sprache(text):
+    worte = re.findall(r"[a-zäöüß']+", text.lower())
+    de, en = sum(w in DEUTSCH for w in worte), sum(w in ENGLISCH for w in worte)
+    return "de" if de > en else "en" if en > de else "?"
+
+
+def frage(gespraech, f, soll=None, **kw):
+    start, erstes, stuecke, antwort = time.time(), None, 0, ""
     for m in gespraech.send_message_stream(f, **kw):
-        t = str(m.contents)
-        if t:
+        if t := str(m.contents):
             erstes = erstes or time.time() - start
-            stuecke += 1
-            antwort += t
-        ende = getattr(m, "finish_reason", None) or ende
-    print(f"\n> {f}\n{antwort}\n  [Stücke {stuecke}, Token im Gespräch {vorher} -> "
-          f"{gespraech.token_count}, erstes Wort {erstes or 0:.1f} s, "
-          f"gesamt {time.time() - start:.1f} s, Ende {ende}]", flush=True)
-    return antwort
+            stuecke, antwort = stuecke + 1, antwort + t
+    ist = sprache(antwort)
+    falsch = soll and ist not in (soll, "?")
+    print(f"\n> {f}\n{antwort}\n  [{stuecke} Stücke, {gespraech.token_count} Token im Gespräch, "
+          f"erstes Wort {erstes or 0:.1f} s, gesamt {time.time() - start:.1f} s]"
+          + ("  FALSCHE SPRACHE" if falsch else ""), flush=True)
+    return bool(falsch)
 
 
 t = time.time()
-with lm.Engine(pfad, backend=lm.Backend.CPU(), max_num_tokens=2048) as motor:
+dateien = ["App/Texte/Anweisung.txt"] + sys.argv[2:]
+fehler = {}
+with lm.Engine(sys.argv[1], backend=lm.Backend.CPU(), max_num_tokens=2048) as motor:
     print(f"Geladen in {time.time() - t:.1f} s", flush=True)
+    for datei in dateien:
+        text = pathlib.Path(datei).read_text("utf-8").replace("{APP_NAME}", APP_NAME).replace(
+            "{DATUM}", "Freitag, " + datetime.date.today().strftime("%d.%m.%Y"))
+        system = nachricht("system", text)
+        fehler[datei] = 0
+        for seed in (7, 21):
+            print(f"\n=== {datei}, Zufall {seed}", flush=True)
+            sampler = lm.SamplerConfig(top_k=64, top_p=0.95, temperature=1.0, seed=seed)
+            for soll, fragen in CHATS:
+                with motor.create_conversation(messages=[system], sampler_config=sampler) as g:
+                    fehler[datei] += sum(frage(g, f, soll) for f in fragen)
+            # So setzt die App ein Gespräch nach "Stopp" fort.
+            verlauf = [system, nachricht("user", "Mein Hund heißt Balu. Erzähl mir was über Hunde."),
+                       nachricht("assistant", "Hunde sind treue Begleiter und")]
+            with motor.create_conversation(messages=verlauf, sampler_config=sampler) as g:
+                fehler[datei] += frage(g, "Stopp, andere Frage: Wie heißt mein Hund?", "de")
 
-    with motor.create_conversation(sampler_config=sampler) as g:
-        frage(g, "Hi", max_output_tokens=1)
-
-    with motor.create_conversation(messages=[system], sampler_config=sampler) as g:
-        frage(g, "Hey, wer bist du?")
-        frage(g, "Was ist die Hauptstadt von Australien?")
-        frage(g, "Und wie viele Leute wohnen da ungefähr?")
-        frage(g, "Kannst du mir das umrechnen?")
-        frage(g, "Welches Modell steckt in dir?")
-
-    # So setzt die App ein Gespräch nach "Stopp" fort.
-    verlauf = [
-        system,
-        {"role": "user", "content": [{"type": "text", "text": "Mein Hund heißt Balu. Erzähl mir was über Hunde."}]},
-        {"role": "assistant", "content": [{"type": "text", "text": "Hunde sind treue Begleiter und"}]},
-    ]
-    with motor.create_conversation(messages=verlauf, sampler_config=sampler) as g:
-        frage(g, "Stopp, andere Frage: Wie heißt mein Hund?")
-
-    with motor.create_conversation(messages=[system], sampler_config=sampler) as g:
-        frage(g, "What is the tallest mountain on earth?")
-        frage(g, "Und wie hoch ist der in Metern?")
-        frage(g, "Mach mir nen Plan für morgen")
-        frage(g, "Was ist 3 hoch 4 und wie schreibt man das?")
+print("\nAntworten in der falschen Sprache:", fehler)
+sys.exit(1 if fehler[dateien[0]] else 0)
