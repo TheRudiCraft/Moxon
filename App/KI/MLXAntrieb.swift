@@ -97,6 +97,7 @@ actor MLXAntrieb: Antrieb {
     var schrieb = false
     var offen = [Self.nachricht(auftrag.frage, anhaenge: auftrag.anhaenge)]
     var aufrufe = 0
+    var nachgehakt = false
 
     while true {
       var gewuenscht: [ToolCall] = []
@@ -147,6 +148,14 @@ actor MLXAntrieb: Antrieb {
         ohne.werkzeuge = []
         ereignis(.vonVorn)
         return try await schreiben(ohne, ausfuehren: ausfuehren, ereignis: ereignis)
+      }
+
+      if gewuenscht.isEmpty, aufrufe > 0, !schrieb, !gestoppt, !nachgehakt {
+        // Kleine Modelle hören nach einem Werkzeug manchmal auf, ohne etwas zu schreiben.
+        nachgehakt = true
+        Protokoll.gemeinsam.schreiben("Keine Antwort nach dem Werkzeug, hakt nach")
+        offen = [.user("Und was heißt das jetzt für meine Frage?")]
+        continue
       }
 
       if gewuenscht.isEmpty || gestoppt || aufrufe >= auftrag.aufrufe + 2 {

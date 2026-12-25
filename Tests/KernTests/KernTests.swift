@@ -132,12 +132,16 @@ final class SonstigeTests: XCTestCase {
       vorlage, appName: "Testname", heute: Date(timeIntervalSince1970: 1_798_185_600),
       zeitzone: TimeZone(identifier: "Europe/Berlin")!)
     XCTAssertFalse(fertig.contains("{"), fertig)
-    XCTAssertFalse(fertig.contains("Werkzeug"))
+    XCTAssertFalse(fertig.contains("tools"))
     let mit = Anweisung.ausfuellen(
       vorlage, appName: "Testname", heute: Date(), werkzeuge: [Werkzeug(name: "a", erklaerung: "b")],
       eigene: " Nenn mich Leon. ")
     XCTAssertFalse(mit.contains("{"), mit)
-    XCTAssertTrue(mit.contains("Werkzeug"))
+    XCTAssertTrue(mit.contains("You have tools"))
+    // Von ausgeschalteten Plugins darf nichts dastehen.
+    XCTAssertFalse(mit.contains("websuche") || mit.contains("wetter"), mit)
+    let suche = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), werkzeuge: [Werkzeugliste.websuche])
+    XCTAssertTrue(suche.contains("call to websuche") && !suche.contains("wetter"), suche)
     XCTAssertTrue(mit.hasSuffix("Nenn mich Leon."))
     XCTAssertTrue(fertig.hasPrefix("Du bist Testname,"))
     XCTAssertTrue(fertig.contains("Freitag, 25. Dezember 2026"), fertig)

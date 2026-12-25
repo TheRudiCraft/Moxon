@@ -12,7 +12,7 @@ import MLX
 // Pruefung ram ORDNER            lädt und entlädt mehrmals und prüft, ob RAM hängen bleibt
 // Pruefung werkzeug ORDNER       ruft die KI ein Werkzeug auf und versteht sie das Ergebnis? Dazu Denken
 // Pruefung suche ORDNER VON BIS  entscheidet die KI bei den 20 Testfragen richtig, ob sie sucht?
-//                                Dahinter geht der Name einer Fassung aus Anweisungen/
+//                                Dahinter geht der Name einer anderen Anweisung aus App/Texte, ohne .txt
 // Pruefung vorlage ORDNER        zeigt, was die KI wirklich zu lesen bekommt
 // Pruefung fragen ORDNER [ZUFALL]  zeigt Antworten auf ein paar Fragen, zum Durchlesen
 
@@ -49,7 +49,7 @@ final class Gespraech {
       return
     }
     let datei = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent(fassung.map { "../../Anweisungen/\($0).txt" } ?? "../../../App/Texte/Anweisung.txt")
+      .appendingPathComponent("../../../App/Texte/\(fassung ?? "Anweisung").txt")
       .standardized
     anweisung = Anweisung.ausfuellen(
       try String(contentsOf: datei, encoding: .utf8), appName: "Test", heute: Date(),
@@ -213,7 +213,7 @@ case "chat":
 case "werkzeug":
   let ki = MLXAntrieb()
   try await laden(ki)
-  let gespraech = try Gespraech(ki, kurz: true, werkzeuge: [Werkzeugliste.wetter, Werkzeugliste.websuche])
+  let gespraech = try Gespraech(ki, werkzeuge: ueblicheWerkzeuge)
   gespraech.ergebnis = { aufruf in
     aufruf.werkzeug == "wetter" ? "Köln, morgen: 7 Grad, Regen, Wind 20 km/h." : "Keine Treffer."
   }

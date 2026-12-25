@@ -10,16 +10,21 @@ enum Anweisung {
     datum.locale = Locale(identifier: "de_DE")
     datum.timeZone = zeitzone
     datum.dateFormat = "EEEE, d. MMMM yyyy"
-    // Der Teil zwischen den Marken gilt nur, wenn es überhaupt Werkzeuge gibt.
-    let (mit, ohne) = werkzeuge.isEmpty ? ("OHNE_WERKZEUGE", "MIT_WERKZEUGEN") : ("MIT_WERKZEUGEN", "OHNE_WERKZEUGE")
+    // Der Teil zwischen zwei Marken gilt nur, wenn es die Werkzeuge gibt. Von einem, das
+    // ausgeschaltet ist, darf nichts dastehen, sonst ruft die KI es trotzdem auf.
+    let namen = Set(werkzeuge.map(\.name))
     var text = vorlage
-    while let anfang = text.range(of: "{\(ohne)}"), let ende = text.range(of: "{/\(ohne)}") {
-      text.removeSubrange(anfang.lowerBound..<ende.upperBound)
+    for (marke, gilt) in [
+      ("MIT_WERKZEUGEN", !namen.isEmpty), ("OHNE_WERKZEUGE", namen.isEmpty),
+      ("MIT_WEBSUCHE", namen.contains("websuche")), ("MIT_WETTER", namen.contains("wetter")),
+    ] {
+      while !gilt, let anfang = text.range(of: "{\(marke)}"), let ende = text.range(of: "{/\(marke)}") {
+        text.removeSubrange(anfang.lowerBound..<ende.upperBound)
+      }
+      text = text.replacingOccurrences(of: "{\(marke)}", with: "").replacingOccurrences(of: "{/\(marke)}", with: "")
     }
     text =
       text
-      .replacingOccurrences(of: "{\(mit)}", with: "")
-      .replacingOccurrences(of: "{/\(mit)}", with: "")
       .replacingOccurrences(of: "{APP_NAME}", with: appName)
       .replacingOccurrences(of: "{DATUM}", with: datum.string(from: heute))
     while text.contains("\n\n\n") { text = text.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
