@@ -5,7 +5,7 @@ import SwiftUI
 struct Verlaufsansicht: View {
   let gespraech: Gespraech
 
-  @State private var hoehe: CGFloat = 0
+  @State private var platz: CGFloat = 0
   @State private var weiterUnten = false
   /// Bleibt am Ende, bis man selbst blättert.
   @State private var folgt = false
@@ -14,6 +14,8 @@ struct Verlaufsansicht: View {
   /// So viele Nachrichten zeigt ein langer Chat zuerst.
   private static let anfangs = 30
   private static let ende = "ende"
+  /// Abstand zur Kopfzeile.
+  private static let oben: CGFloat = 12
 
   var body: some View {
     let nachrichten = gespraech.chat.nachrichten
@@ -35,22 +37,20 @@ struct Verlaufsansicht: View {
             ForEach(nachrichten[letzteFrage...]) { zeile($0, letzte: $0.id == nachrichten.last?.id) }
           }
           .frame(
-            maxWidth: .infinity, minHeight: gespraech.ebenGestellt == nil ? nil : hoehe, alignment: .topLeading)
+            maxWidth: .infinity, minHeight: gespraech.ebenGestellt == nil ? nil : max(0, platz - Self.oben - 1),
+            alignment: .topLeading)
         }
         .padding(.horizontal, Gestalt.Mass.rand)
-        .padding(.top, 12)
-        Color.clear.frame(height: 1).id(Self.ende)
+        .padding(.top, Self.oben)
+        .overlay(alignment: .bottom) { Color.clear.frame(height: 1).id(Self.ende) }
       }
       .defaultScrollAnchor(gespraech.ebenGestellt == nil ? .bottom : .top, for: .initialOffset)
       .scrollDismissesKeyboard(.interactively)
       .onTapGesture(perform: tastaturWeg)
-      .onScrollGeometryChange(for: CGFloat.self) {
-        max(0, $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom - 24)
-      } action: { _, neu in
-        hoehe = neu
-      }
-      .onScrollGeometryChange(for: Bool.self) {
-        $0.contentSize.height + $0.contentInsets.bottom - $0.contentOffset.y - $0.containerSize.height > 90
+      // Der sichtbare Platz zwischen Kopfzeile und Eingabefeld.
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { platz = $0 }
+      .onScrollGeometryChange(for: Bool.self) { [platz] in
+        $0.contentSize.height - $0.contentOffset.y - $0.contentInsets.top - platz > 60
       } action: { _, neu in
         withAnimation(Gestalt.Bewegung.schnell) { weiterUnten = neu }
       }

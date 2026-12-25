@@ -12,6 +12,8 @@ enum Gestalt {
     static let text = Color(hell: 0x10141C, dunkel: 0xEEF1F6)
     static let nebentext = Color(hell: 0x566072, dunkel: 0x9AA4B5)
     static let linie = Color(hell: 0xDCE0E7, dunkel: 0x2A3240)
+    /// Feiner Rand um Flächen. Im Dunkeln heben sie sich schon von selbst ab.
+    static let flaechenrand = Color(hell: 0xDFE3EA, dunkel: 0x1A202B)
     static let warnung = Color(hell: 0xB3261E, dunkel: 0xFF9088)
     /// Schrift und Symbole auf einer Fläche in der Akzentfarbe.
     static let aufAkzent = Color(hell: 0x10141C, dunkel: 0x10141C)

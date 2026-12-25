@@ -227,20 +227,22 @@ struct Fragenseite: View {
   }
 
   private func zeile(_ ergebnis: Testfrage.Ergebnis) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Image(systemName: ergebnis.richtig ? "checkmark" : "xmark")
-          .foregroundStyle(ergebnis.richtig ? Gestalt.Farbe.nebentext : Gestalt.Farbe.warnung)
-          .accessibilityLabel(ergebnis.richtig ? "Richtig" : "Falsch")
+    let plugins = ergebnis.werkzeuge.map { zentrale.plugins.plugin(fuer: $0)?.name ?? $0 }
+    return HStack(alignment: .firstTextBaseline, spacing: 10) {
+      Image(systemName: ergebnis.richtig ? "checkmark" : "xmark")
+        .foregroundStyle(ergebnis.richtig ? Gestalt.Farbe.nebentext : Gestalt.Farbe.warnung)
+        .accessibilityLabel(ergebnis.richtig ? "Richtig" : "Falsch")
+        .frame(width: 22, alignment: .leading)
+      VStack(alignment: .leading, spacing: 4) {
         Text(ergebnis.frage)
+        Text(
+          "\(plugins.isEmpty ? "Nicht gesucht" : "Gesucht mit \(plugins.joined(separator: ", "))"), \(sekunden(ergebnis.sekunden))"
+            + (ergebnis.suchzeit > 0 ? ", davon Suche \(sekunden(ergebnis.suchzeit))" : "")
+            + (ergebnis.fehler.map { ", \($0)" } ?? "")
+        )
+        .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
+        Text(ergebnis.antwort).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).lineLimit(3)
       }
-      Text(
-        "\(ergebnis.hatGesucht ? "Gesucht mit \(ergebnis.werkzeuge.joined(separator: ", "))" : "Nicht gesucht"), \(sekunden(ergebnis.sekunden))"
-          + (ergebnis.suchzeit > 0 ? ", davon Suche \(sekunden(ergebnis.suchzeit))" : "")
-          + (ergebnis.fehler.map { ", \($0)" } ?? "")
-      )
-      .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
-      Text(ergebnis.antwort).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).lineLimit(3)
     }
     .padding(.vertical, 10)
   }

@@ -13,7 +13,7 @@
     /// Worauf die Attrappe reagiert. Das erste Stichwort, das in der Frage vorkommt, zählt.
     private static let rollen: [(stichwort: String, gedanken: String, aufruf: Werkzeugaufruf?, antwort: String)] = [
       (
-        "Radtour", "Die Person fragt nach dem Wetter. Das weiß ich nicht auswendig, also schlage ich es nach.\n\nFür die Radtour zählen **Regen** und **Wind**, die Temperatur ist nicht so wichtig.",
+        "Radtour", "Die Person fragt nach dem Wetter. Das weiß ich nicht auswendig, also schlage ich es nach.\n\nFür die Radtour zählen **Regen** und **Wind**, die Temperatur ist nicht so wichtig.\n\nWas ich brauche:\n\n- das Wetter für morgen, am besten Stunde für Stunde\n- den Wind am Nachmittag, denn gegen den Wind macht es keinen Spaß\n- wann es dunkel wird\n\nDie Strecke kenne ich nicht. Bei gemütlichen 18 km/h sind 40 Kilometer gut zwei Stunden, also $t = \\frac{40}{18} \\approx 2{,}2$. Das passt locker in den Vormittag. Eine kleine Tabelle macht den Vergleich leichter, und am Ende rate ich zu einer Uhrzeit.",
         Werkzeugaufruf("wetter", ["ort": "Köln", "tage": "2"]),
         """
         Morgen bleibt es in Köln trocken und mild, also ja, das lohnt sich. Am besten fährst du **vor 15 Uhr**, danach zieht Wind auf.

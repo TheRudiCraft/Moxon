@@ -62,7 +62,10 @@
       await foto("07-formeln")
       antwort = await fragen("Wie hoch ist der Kölner Dom?")
       pruefen("Wikipedia antwortet mit Quelle und Lizenz", antwort.quellen.first?.lizenz == "CC BY-SA 4.0")
-      antwort = await fragen("Wie steht es in der Bundesliga?")
+      senden("Wie steht es in der Bundesliga?")
+      await warten(5) { (zentrale.gespraech.laufend?.phase.regung ?? .ruhe) == .sucht }
+      await foto("08a-sucht", nurDunkel: true, wartezeit: 0.4)
+      antwort = await fertig()
       pruefen("Websuche liefert Quellen: \(antwort.quellen.map(\.seite))", !antwort.quellen.isEmpty)
       await foto("08-quellen")
 
@@ -393,6 +396,8 @@
 
     /// Der Build-Server macht bei jeder Zeile ein Bildschirmfoto und legt danach eine Datei ab.
     private static func foto(_ name: String, nurDunkel: Bool = false, wartezeit: Double = 0.9) async {
+      // Neue Ansichten erst da sein lassen, dann umschalten.
+      try? await Task.sleep(for: .milliseconds(250))
       for (kuerzel, stil) in [("d", UIUserInterfaceStyle.dark), ("h", .light)] where stil == .dark || !nurDunkel {
         for szene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
           szene.windows.forEach { $0.overrideUserInterfaceStyle = stil }

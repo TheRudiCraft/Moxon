@@ -16,7 +16,7 @@ struct Einstellungsseite: View {
         .pickerStyle(.segmented)
         .padding(.vertical, 12)
         Akzentauswahl(auswahl: $einstellungen.akzent)
-        Schalterzeile(titel: "Spürbare Rückmeldung", an: $einstellungen.haptik)
+        Schalterzeile(titel: "Haptisches Feedback", an: $einstellungen.haptik)
       }
       Abschnitt(titel: "Antworten") {
         Weiter(
@@ -125,7 +125,7 @@ private struct Anweisungsseite: View {
         .focused($tippt)
         .tint(akzent.text)
         .padding(Gestalt.Mass.innen)
-        .background(Gestalt.Farbe.flaeche, in: Kante())
+        .flaeche()
         .onChange(of: einstellungen.anweisungen) { _, neu in
           // Sonst bleibt für das Gespräch selbst kein Platz mehr.
           if neu.count > 2000 { einstellungen.anweisungen = String(neu.prefix(2000)) }

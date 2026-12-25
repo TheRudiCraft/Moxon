@@ -69,7 +69,7 @@ struct Seitenleiste: View {
     .foregroundStyle(Gestalt.Farbe.text)
     .padding(.horizontal, 14)
     .frame(minHeight: 46)
-    .background(Gestalt.Farbe.flaeche, in: Kante(.obenLinks))
+    .flaeche(Kante(.obenLinks))
     .padding(.horizontal, 14)
     .padding(.top, 8)
     .padding(.bottom, 10)
@@ -185,7 +185,7 @@ struct Seitenleiste: View {
       .frame(minHeight: 46)
       .padding(.leading, eingerueckt ? 26 : 10)
       .padding(.trailing, 10)
-      .background { if offen { Kante().fill(Gestalt.Farbe.flaeche) } }
+      .background { if offen { Color.clear.flaeche() } }
       .contentShape(.rect)
     }
     .buttonStyle(Drueckbar())

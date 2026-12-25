@@ -213,7 +213,7 @@ private struct Hinweiszeile: View {
     }
     .padding(.leading, Gestalt.Mass.innen)
     .padding(.vertical, 2)
-    .background(Gestalt.Farbe.flaeche, in: Kante())
+    .flaeche()
     .transition(.opacity)
   }
 }
@@ -230,7 +230,7 @@ private struct Startfehler: View {
       Button("Nochmal") { zentrale.betrieb.nochmal() }.buttonStyle(Hauptknopf())
     }
     .padding(Gestalt.Mass.innen)
-    .background(Gestalt.Farbe.flaeche, in: Kante())
+    .flaeche()
   }
 }
 
@@ -283,7 +283,7 @@ private struct Ladehinweis: View {
     }
     .padding(Gestalt.Mass.innen)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Gestalt.Farbe.flaeche, in: Kante([.obenLinks, .untenRechts], schnitt: 14))
+    .flaeche(Kante([.obenLinks, .untenRechts], schnitt: 14))
     .confirmationDialog(
       "Du bist nicht im WLAN. Das Laden braucht viel Datenvolumen.", isPresented: $fragtMobil,
       titleVisibility: .visible

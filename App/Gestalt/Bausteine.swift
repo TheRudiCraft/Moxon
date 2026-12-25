@@ -100,10 +100,18 @@ extension View {
   @ViewBuilder
   func glas(in form: some InsettableShape) -> some View {
     if #available(iOS 26, *) {
-      glassEffect(.regular, in: form)
+      // Leicht getönt, sonst wird das Glas im Dunkeln grau statt blau.
+      glassEffect(.regular.tint(Gestalt.Farbe.flaeche.opacity(0.72)), in: form)
     } else {
       background(Gestalt.Farbe.flaeche, in: form)
         .overlay { form.strokeBorder(Gestalt.Farbe.linie) }
+    }
+  }
+
+  /// Fläche in der Form der App, etwa für eigene Nachrichten und Code.
+  func flaeche(_ form: Kante = Kante()) -> some View {
+    background {
+      form.fill(Gestalt.Farbe.flaeche).overlay { form.strokeBorder(Gestalt.Farbe.flaechenrand) }
     }
   }
 
@@ -111,7 +119,21 @@ extension View {
   @ViewBuilder
   func untereLeiste(@ViewBuilder _ inhalt: () -> some View) -> some View {
     if #available(iOS 26, *) {
-      safeAreaBar(edge: .bottom, spacing: 0, content: inhalt)
+      safeAreaBar(edge: .bottom, spacing: 0) {
+        inhalt().background {
+          // Unter dem Eingabefeld soll kein halber Satz mehr hervorschauen.
+          LinearGradient(
+            stops: [
+              .init(color: Gestalt.Farbe.hintergrund.opacity(0), location: 0),
+              .init(color: Gestalt.Farbe.hintergrund.opacity(0.9), location: 0.6),
+              .init(color: Gestalt.Farbe.hintergrund, location: 0.8),
+            ], startPoint: .top, endPoint: .bottom
+          )
+          .ignoresSafeArea(edges: .bottom)
+          .allowsHitTesting(false)
+        }
+      }
+      .scrollEdgeEffectStyle(.soft, for: .all)
     } else {
       safeAreaInset(edge: .bottom, spacing: 0) {
         inhalt().background(Gestalt.Farbe.hintergrund.opacity(0.94), ignoresSafeAreaEdges: .bottom)
@@ -128,7 +150,7 @@ extension View {
   }
 }
 
-/// Legt eine Seite mit Fertig-Knopf über den Chat.
+/// Legt eine Seite über den Chat.
 struct Blatt<Inhalt: View>: View {
   @ViewBuilder var inhalt: Inhalt
   @Environment(\.dismiss) private var schliessen
@@ -136,10 +158,11 @@ struct Blatt<Inhalt: View>: View {
   var body: some View {
     NavigationStack {
       inhalt.toolbar {
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Fertig", systemImage: "xmark") { schliessen() }
+        // Links, da steht auf Unterseiten auch der Pfeil zurück.
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Schließen", systemImage: "xmark") { schliessen() }
             .labelStyle(.iconOnly)
-            .accessibilityLabel("Schließen")
+            .tint(Gestalt.Farbe.text)
         }
       }
     }

@@ -30,7 +30,7 @@ struct Frageansicht: View {
         .foregroundStyle(Gestalt.Farbe.text)
         .padding(.horizontal, Gestalt.Mass.innen)
         .padding(.vertical, 12)
-        .background(Gestalt.Farbe.flaeche, in: Kante())
+        .flaeche()
         .environment(\.layoutDirection, Schreibrichtung.von(nachricht.text))
         .contentShape(.contextMenuPreview, Kante())
         .contextMenu {
@@ -70,7 +70,7 @@ struct Anhangreihe: View {
                 .clipShape(Kante(schnitt: entfernen == nil ? Gestalt.Mass.schnitt : 8))
                 .accessibilityLabel("Bild")
             } else {
-              Dateischild(name: anhang.name, flaeche: entfernen == nil)
+              Dateischild(name: anhang.name, imFeld: entfernen != nil)
             }
           }
           .buttonStyle(Drueckbar())
@@ -80,7 +80,7 @@ struct Anhangreihe: View {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
                   .foregroundStyle(Gestalt.Farbe.hintergrund)
                   .frame(width: 22, height: 22)
-                  .background(Gestalt.Farbe.text, in: Rectangle())
+                  .background(Gestalt.Farbe.text, in: Kante(.untenLinks, schnitt: 7))
                   .frame(width: 40, height: 40, alignment: .topTrailing)
                   .contentShape(.rect)
               }
@@ -102,7 +102,8 @@ struct Anhangreihe: View {
 
 struct Dateischild: View {
   let name: String
-  var flaeche = true
+  /// Im Eingabefeld ist es so hoch wie die Bilder und lässt rechts Platz zum Entfernen.
+  var imFeld = false
 
   var body: some View {
     HStack(spacing: 10) {
@@ -110,9 +111,10 @@ struct Dateischild: View {
       Text(name).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.text)
         .lineLimit(1).truncationMode(.middle)
     }
-    .padding(.horizontal, 14)
-    .frame(maxWidth: 220, minHeight: flaeche ? 46 : 64)
-    .background(flaeche ? Gestalt.Farbe.flaeche : Gestalt.Farbe.linie.opacity(0.6), in: Kante(schnitt: 8))
+    .padding(.leading, 14)
+    .padding(.trailing, imFeld ? 32 : 14)
+    .frame(maxWidth: 240, minHeight: imFeld ? 64 : 46)
+    .background { if imFeld { Kante(schnitt: 8).fill(Gestalt.Farbe.ruhend) } else { Color.clear.flaeche(Kante(schnitt: 8)) } }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Datei \(name)")
   }

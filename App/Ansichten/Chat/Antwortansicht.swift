@@ -96,7 +96,8 @@ struct LaufendeAntwort: View {
     VStack(alignment: .leading, spacing: 0) {
       Vorarbeit(
         gedanken: laufend.gedanken, bloecke: laufend.gedankenbloecke, dauer: laufend.denkdauer,
-        schritte: laufend.schritte, laeuft: true)
+        // Was gerade läuft, steht schon unten neben dem Zeichen.
+        schritte: laufend.schritte.filter { $0.stand != .laeuft }, laeuft: true)
       if !laufend.bloecke.isEmpty { Antworttext(bloecke: laufend.bloecke) }
       if let vorschlag = laufend.vorschlag {
         Vorschlagskarte(vorschlag: vorschlag).padding(.top, laufend.bloecke.isEmpty ? 4 : 16)
@@ -107,8 +108,6 @@ struct LaufendeAntwort: View {
           .font(Gestalt.Schrift.klein)
           .foregroundStyle(Gestalt.Farbe.nebentext)
           .lineLimit(1)
-          .contentTransition(.opacity)
-          .animation(Gestalt.Bewegung.schnell, value: laufend.phase)
       }
       .frame(height: Gestalt.Mass.tippflaeche)
       .padding(.leading, -3)
@@ -286,7 +285,7 @@ struct Vorschlagskarte: View {
     }
     .padding(Gestalt.Mass.innen)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Gestalt.Farbe.flaeche, in: Kante())
+    .flaeche()
     .haptik(.impact(weight: .medium), wenn: vorschlag.id)
   }
 }

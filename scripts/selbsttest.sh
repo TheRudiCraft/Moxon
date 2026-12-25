@@ -17,7 +17,8 @@ xcrun simctl install "$SIM" "build/Build/Products/Release-iphonesimulator/$APP_N
 xcrun simctl privacy "$SIM" grant calendar "$APP_BUNDLE_ID"
 echo "installiert"
 # Direkt in eine Datei, damit unterwegs nichts gepuffert wird.
-xcrun simctl launch --console-pty "$SIM" "$APP_BUNDLE_ID" -selbsttest "$TEIL" > "$log" 2>&1 &
+xcrun simctl launch --console-pty "$SIM" "$APP_BUNDLE_ID" -selbsttest "$TEIL" \
+  -AppleLanguages "(de)" -AppleLocale de_DE > "$log" 2>&1 &
 app=$!
 
 gelesen=0

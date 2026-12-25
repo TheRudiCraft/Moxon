@@ -24,7 +24,7 @@ struct Codeansicht: View {
           .padding(.bottom, 14)
       }
     }
-    .background(Gestalt.Farbe.flaeche, in: Kante())
+    .flaeche()
     .task(id: text) {
       // Während die KI schreibt, ändert sich der Text dauernd. Erst einfärben, wenn kurz Ruhe ist.
       if bunt == nil { try? await Task.sleep(for: .milliseconds(120)) }

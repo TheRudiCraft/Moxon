@@ -100,6 +100,17 @@ final class Bedienung: XCTestCase {
     app.buttons["Kopieren"].firstMatch.tap()
   }
 
+  func testGedanken() {
+    starten()
+    app.buttons["Denken"].tap()
+    senden("Lohnt sich morgen eine Radtour?")
+    let zeile = app.buttons.matching(NSPredicate(format: "label CONTAINS 'nachgedacht'")).firstMatch
+    XCTAssertTrue(zeile.exists)
+    zeile.tap()
+    foto("gedanken")
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Die Person fragt'")).firstMatch.exists)
+  }
+
   func testMenues() {
     starten()
     app.buttons.matching(NSPredicate(format: "label CONTAINS 'Stufe Klein'")).firstMatch.tap()

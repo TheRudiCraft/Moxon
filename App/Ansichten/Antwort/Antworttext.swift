@@ -100,6 +100,7 @@ private struct Listenansicht: View {
   let liste: Textaufbau.Liste
   @Environment(\.listentiefe) private var tiefe
   @ScaledMetric(relativeTo: .body) private var spalte = 22.0
+  @ScaledMetric(relativeTo: .body) private var punktgroesse = 6.0
 
   var body: some View {
     VStack(alignment: .leading, spacing: liste.locker ? 12 : 7) {
@@ -126,11 +127,12 @@ private struct Listenansicht: View {
       Text(verbatim: "\(ab + nummer).").font(Gestalt.Schrift.text).monospacedDigit()
         .foregroundStyle(Gestalt.Farbe.nebentext)
     } else {
-      // Ein kleines Quadrat, passend zum kantigen Zeichen.
-      Text(verbatim: ["■", "□", "▪"][min(tiefe, 2)])
-        .font(.system(size: tiefe == 0 ? 7 : 8))
-        .baselineOffset(3)
-        .foregroundStyle(Gestalt.Farbe.nebentext)
+      // Ein kleines Quadrat, passend zum kantigen Zeichen. In der zweiten Ebene hohl.
+      let seite = tiefe > 1 ? punktgroesse * 0.7 : punktgroesse
+      Rectangle()
+        .strokeBorder(Gestalt.Farbe.nebentext, lineWidth: tiefe == 1 ? 1 : seite)
+        .frame(width: seite, height: seite)
+        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 0.27 * spalte - seite / 2 }
         .padding(.leading, 6)
         .accessibilityHidden(true)
     }
@@ -183,6 +185,7 @@ struct Zeilen: View {
         switch teil {
         case .text(let laeufe):
           text(laeufe, groesse)
+            .textRenderer(Codeflaechen())
             .font(schrift.schrift)
             .lineSpacing(Gestalt.Schrift.zeilenabstand)
             .fixedSize(horizontal: false, vertical: true)
@@ -221,6 +224,10 @@ struct Zeilen: View {
         if !gesammelt.characters.isEmpty { ganz = ganz + Text(gesammelt) }
         gesammelt = AttributedString()
         ganz = ganz + Text(bild.bild).baselineOffset(-bild.tiefe)
+      } else if lauf.art == .code {
+        if !gesammelt.characters.isEmpty { ganz = ganz + Text(gesammelt) }
+        gesammelt = AttributedString()
+        ganz = ganz + Text(stueck(lauf, groesse)).customAttribute(Codemarke())
       } else {
         gesammelt.append(stueck(lauf, groesse))
       }
@@ -234,7 +241,6 @@ struct Zeilen: View {
     var font = schrift.schrift
     if lauf.art == .code {
       font = .system(size: groesse * 0.88, design: .monospaced)
-      stueck.backgroundColor = Gestalt.Farbe.linie.opacity(0.7)
     }
     if lauf.hoch || lauf.tief {
       font = .system(size: groesse * 0.7)
@@ -251,6 +257,30 @@ struct Zeilen: View {
       stueck.underlineStyle = .single
     }
     return stueck
+  }
+}
+
+/// Merkt sich, wo mitten im Text Code steht.
+private struct Codemarke: TextAttribute {}
+
+/// Malt hinter Code im Text eine Fläche, die eng am Text sitzt.
+private struct Codeflaechen: TextRenderer {
+  func draw(layout: Text.Layout, in kontext: inout GraphicsContext) {
+    for zeile in layout {
+      var flaechen: [CGRect] = []
+      for lauf in zeile where lauf[Codemarke.self] != nil {
+        let feld = lauf.typographicBounds.rect
+        if let letzte = flaechen.last, abs(letzte.maxX - feld.minX) < 1 {
+          flaechen[flaechen.count - 1] = letzte.union(feld)
+        } else {
+          flaechen.append(feld)
+        }
+      }
+      for feld in flaechen {
+        kontext.fill(Path(feld.insetBy(dx: -2.5, dy: -1)), with: .color(Gestalt.Farbe.linie.opacity(0.75)))
+      }
+      kontext.draw(zeile)
+    }
   }
 }
 
