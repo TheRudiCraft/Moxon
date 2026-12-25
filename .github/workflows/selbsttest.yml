@@ -19,7 +19,7 @@ jobs:
   selbsttest:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[selbsttest]')
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -39,6 +39,12 @@ jobs:
           echo "SIM=$SIM" >> "$GITHUB_ENV"
           xcrun simctl boot "$SIM"
 
+      # Die Pakete ändern sich selten, die App baut damit deutlich schneller.
+      - uses: actions/cache@v4
+        with:
+          path: build
+          key: simulator-${{ hashFiles('project.yml') }}
+
       - name: App für den Simulator bauen
         run: |
           brew install --quiet xcodegen
@@ -50,25 +56,8 @@ jobs:
             build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40 | sed 's/^/::error::/'; exit 1; }
 
       - name: Selbsttest
-        run: |
-          mkdir bilder
-          xcrun simctl bootstatus "$SIM"
-          xcrun simctl install "$SIM" "build/Build/Products/Release-iphonesimulator/$APP_NAME.app"
-          xcrun simctl launch --console-pty "$SIM" "$APP_BUNDLE_ID" -selbsttest ja | tr -d '\r' | tee test.log \
-            | while IFS= read -r zeile; do
-                echo "$zeile"
-                case "$zeile" in "BILD "*) xcrun simctl io "$SIM" screenshot "bilder/${zeile#BILD }.png" >/dev/null 2>&1 </dev/null;; esac
-              done
-          grep -q "SELBSTTEST BESTANDEN" test.log
-
-      - name: Bilder ins Protokoll
-        if: always()
-        run: |
-          # Die Cloud-Umgebung von Claude kommt an Artefakte nicht heran, ans Protokoll schon.
-          for bild in bilder/*.png; do
-            sips -Z 1000 -s format jpeg -s formatOptions 60 "$bild" --out bild.jpg >/dev/null
-            echo "JPEG $(basename "$bild" .png) $(base64 < bild.jpg | tr -d '\n')"
-          done
+        timeout-minutes: 14
+        run: scripts/selbsttest.sh
 
       - name: Absturzbericht
         if: failure()

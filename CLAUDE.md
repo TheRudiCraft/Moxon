@@ -40,9 +40,9 @@ Ein Schritt beginnt erst, wenn der davor auf Leons iPhone läuft.
 ## Bauen und testen
 - `IPA bauen` läuft auf dem Runner `xcode-27`, nur bei Änderungen an der App. Sparsam mit macOS-Minuten: Änderungen sammeln, vorher lokal `swift test`, `Pruefung/bauen.sh` und `swiftc -parse`.
 - `KI prüfen` läuft auf Linux, wenn sich KI-Teil, Kern oder Anweisung ändern. Rechnet auf dem Prozessor, sagt nichts über Tempo, RAM oder Metal auf dem iPhone.
-- `Selbsttest im Simulator` läuft nur mit `[selbsttest]` in der Commit-Nachricht. MLX läuft nicht im Simulator, dort antwortet die Attrappe. Geprüft werden Oberfläche, Download, Import und Hintergrund.
+- `Selbsttest im Simulator` läuft nur mit `[selbsttest]` in der Commit-Nachricht, die IPA wird dann nicht gebaut. MLX läuft nicht im Simulator, dort antwortet die Attrappe. Geprüft werden Oberfläche, Download, Import und Hintergrund.
 - `Modell prüfen` fragt ab, was gerade auf Hugging Face liegt.
-- Die IPA hat nur eine Platzhalter-Unterschrift und kommt per SideStore aufs iPhone (gratis Apple-ID, 7 Tage, höchstens 3 Apps). Sie wird im Chat als Datei geschickt.
+- Die IPA hat nur eine Platzhalter-Unterschrift und kommt per SideStore aufs iPhone (gratis Apple-ID, 7 Tage, höchstens 3 Apps). Sie wird im Chat als Datei geschickt. Jeder Build liegt als Release `build-<Nummer>` im Repo, weil Claude aus der Cloud nicht an Artefakte herankommt.
 
 ## Mehr RAM
 - Ohne das Entitlement `com.apple.developer.kernel.increased-memory-limit` gibt iOS der App nur etwa 3,3 GB. Es braucht beides:

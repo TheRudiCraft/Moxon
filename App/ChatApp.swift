@@ -22,8 +22,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
   let chat = Chat()
 
   #if targetEnvironment(simulator)
-    func applicationDidFinishLaunching(_ application: UIApplication) {
+    func application(
+      _ application: UIApplication,
+      didFinishLaunchingWithOptions optionen: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
       Selbsttest.startenFallsGewuenscht(chat)
+      return true
     }
   #endif
 

@@ -20,6 +20,8 @@ concurrency:
 
 jobs:
   ipa:
+    # Mit [selbsttest] läuft erst nur der Test im Simulator, gebaut wird beim nächsten Commit.
+    if: ${{ !contains(github.event.head_commit.message, '[selbsttest]') }}
     runs-on: xcode-27
     timeout-minutes: 40
     env:
