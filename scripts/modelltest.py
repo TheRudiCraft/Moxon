@@ -63,3 +63,6 @@ with lm.Engine(pfad, backend=lm.Backend.CPU(), max_num_tokens=2048) as motor:
 
     with motor.create_conversation(messages=[system], sampler_config=sampler) as g:
         frage(g, "What is the tallest mountain on earth?")
+        frage(g, "Und wie hoch ist der in Metern?")
+        frage(g, "Mach mir nen Plan für morgen")
+        frage(g, "Was ist 3 hoch 4 und wie schreibt man das?")

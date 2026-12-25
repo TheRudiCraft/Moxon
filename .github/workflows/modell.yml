@@ -33,6 +33,9 @@ jobs:
           echo "In der App eingetragen: $ABLAGE $DATEI $FASSUNG $SUMME"
           curl -sSf "https://huggingface.co/api/models/$ABLAGE" \
             | python3 -c 'import json,sys; d=json.load(sys.stdin); print("Commit", d["sha"], "geändert", d["lastModified"], "gesperrt", d["gated"], "Lizenz", d.get("cardData",{}).get("license"))' 
+          echo "== Letzte Änderungen an der Ablage"
+          curl -sSf "https://huggingface.co/api/models/$ABLAGE/commits/main" \
+            | python3 -c 'import json,sys; [print(c["date"][:10], c["id"][:8], c["title"], "|", (c.get("message") or "")[:600]) for c in json.load(sys.stdin)[:8]]'
           URL="https://huggingface.co/$ABLAGE/resolve/$FASSUNG/$DATEI?download=true"
           echo "URL=$URL" >> "$GITHUB_ENV"
           echo "== Antwort vor der Weiterleitung"

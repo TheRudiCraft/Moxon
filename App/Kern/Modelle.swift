@@ -41,9 +41,9 @@ struct Modell: Identifiable, Equatable, Sendable {
     lizenzSeite: "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm",
     ablage: "litert-community/gemma-4-E2B-it-litert-lm",
     datei: "gemma-4-E2B-it.litertlm",
-    fassung: "main",
-    bytes: 2_588_147_712,
-    sha256: "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+    fassung: "c6a1202a829ddd234650c1adaebfa7215c935c8b",
+    bytes: 2_481_831_936,
+    sha256: "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
     kontext: 4096
   )
 }
