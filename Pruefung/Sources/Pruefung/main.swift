@@ -162,12 +162,12 @@ case "fragen":
   print("Zufall \(modell.temperatur)")
   let ki = MLXAntrieb()
   try await laden(ki)
+  // Kurz gehalten, damit es in das Zeitlimit von pruefung.yml passt.
   for frage in [
     "Wer bist du?",
     "Mein Rad quietscht beim Bremsen. Was kann das sein? Zwei Sätze reichen.",
     "Schreib eine kurze Nachricht an meinen Nachbarn, dass sein Paket bei mir liegt.",
     "Kannst du das für mich umrechnen?",
-    "Was ist der Unterschied zwischen dem und den? Ein Satz und zwei Beispiele.",
     "Ich hab morgen eine Prüfung und bin mega nervös. Sag mal was Nettes, zwei Sätze.",
     "Warum ist der Himmel blau? In zwei Sätzen.",
     "What is the capital of Australia?",
