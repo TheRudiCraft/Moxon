@@ -27,7 +27,15 @@ struct ChatApp: App {
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
   /// Entsteht schon hier, weil iOS die App nach einem Download auch ohne Oberfläche startet.
-  let zentrale = Zentrale()
+  let zentrale: Zentrale
+
+  override init() {
+    #if targetEnvironment(simulator)
+      Selbsttest.vorbereiten()
+    #endif
+    zentrale = Zentrale()
+    super.init()
+  }
 
   #if targetEnvironment(simulator)
     func application(

@@ -49,7 +49,7 @@ struct Verlaufsansicht: View {
       .onTapGesture(perform: tastaturWeg)
       // Der sichtbare Platz zwischen Kopfzeile und Eingabefeld.
       .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { platz = $0 }
-      .onScrollGeometryChange(for: Bool.self) { [platz] in
+      .onScrollGeometryChange(for: Bool.self) { [platz = platz] in
         $0.contentSize.height - $0.contentOffset.y - $0.contentInsets.top - platz > 60
       } action: { _, neu in
         withAnimation(Gestalt.Bewegung.schnell) { weiterUnten = neu }

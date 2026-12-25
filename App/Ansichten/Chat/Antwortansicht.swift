@@ -16,11 +16,14 @@ struct Antwortansicht: View {
         Antworttext(nachricht.text)
           .contentShape(.rect)
           .contextMenu {
-            Button("Kopieren", systemImage: "square.on.square") {
-              UIPasteboard.general.string = Reintext.kopieren(nachricht.text)
+            Group {
+              Button("Kopieren", systemImage: "square.on.square") {
+                UIPasteboard.general.string = Reintext.kopieren(nachricht.text)
+              }
+              Button("Als Markdown kopieren", systemImage: "number") { UIPasteboard.general.string = nachricht.text }
+              Button("Text auswählen", systemImage: "character.cursor.ibeam") { waehltAus = true }
             }
-            Button("Als Markdown kopieren", systemImage: "number") { UIPasteboard.general.string = nachricht.text }
-            Button("Text auswählen", systemImage: "character.cursor.ibeam") { waehltAus = true }
+            .tint(Gestalt.Farbe.text)
           } preview: {
             // Eine lange Antwort würde iOS sonst winzig klein zeigen.
             Antworttext(nachricht.text)

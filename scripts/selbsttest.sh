@@ -1,6 +1,6 @@
 #!/bin/bash
 # Startet einen Teil des Selbsttests im Simulator $SIM, siehe App/Diagnose/Selbsttest.swift.
-# Aufruf: selbsttest.sh bilder oder selbsttest.sh download. Bricht nach $ZEITLIMIT Sekunden ab und
+# Aufruf: selbsttest.sh bilder, selbsttest.sh ruhe oder selbsttest.sh download. Bricht nach $ZEITLIMIT Sekunden ab und
 # zeigt dann, wo die App hängt.
 set -uo pipefail
 TEIL=$1
@@ -31,6 +31,8 @@ while true; do
       zeile=${zeile%$'\r'}
       case "$zeile" in
         "BILD "*) read -r _ name beleg <<< "$zeile"; foto "$name"; touch "$beleg" ;;
+        # Nachsehen, womit sich die App beschäftigt.
+        "PROBE "*) sample "$(pgrep -x "$APP_NAME" | head -1)" 2 -mayDie > "bilder/${zeile// /-}.txt" 2>/dev/null ;;
         *) echo "$((SECONDS - beginn)) s  $zeile" ;;
       esac
     done < <(sed -n "$((gelesen + 1)),${zeilen}p" "$log")

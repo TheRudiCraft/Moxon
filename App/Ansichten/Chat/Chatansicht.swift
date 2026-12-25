@@ -100,6 +100,12 @@ struct Chatmenue: View {
   @Environment(Zentrale.self) private var zentrale
 
   var body: some View {
+    knoepfe.tint(Gestalt.Farbe.text)
+    Button("Löschen", systemImage: "trash", role: .destructive, action: loeschen).tint(Gestalt.Farbe.warnung)
+  }
+
+  @ViewBuilder
+  private var knoepfe: some View {
     Button("Umbenennen", systemImage: "pencil", action: umbenennen)
     Button(chat.angeheftet ? "Lösen" : "Anheften", systemImage: chat.angeheftet ? "pin.slash" : "pin") {
       zentrale.anheften(chat.id, !chat.angeheftet)
@@ -118,7 +124,6 @@ struct Chatmenue: View {
     Button("Exportieren", systemImage: "square.and.arrow.up") {
       if let datei = zentrale.exportieren(chat.id) { Teilblatt.zeigen([datei]) }
     }
-    Button("Löschen", systemImage: "trash", role: .destructive, action: loeschen)
   }
 }
 
@@ -127,24 +132,35 @@ private struct Leerchat: View {
   let privat: Bool
 
   var body: some View {
+    // Mit Tastatur und großer Schrift ist nicht für alles Platz.
+    ViewThatFits(in: .vertical) {
+      inhalt(zeichen: true, alles: true)
+      inhalt(zeichen: false, alles: true)
+      inhalt(zeichen: false, alles: false)
+      Color.clear
+    }
+    .padding(.horizontal, Gestalt.Mass.rand + 4)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    .contentShape(.rect)
+    .onTapGesture(perform: tastaturWeg)
+  }
+
+  private func inhalt(zeichen: Bool, alles: Bool) -> some View {
     VStack(alignment: .leading, spacing: 22) {
-      Spacer()
-      Moxonzeichen(groesse: 92).padding(.leading, -9)
+      if zeichen { Moxonzeichen(groesse: 92).padding(.leading, -9) }
       Text(privat ? "Bleibt unter uns." : "Was gibt’s?")
         .font(Gestalt.Schrift.gruss)
         .foregroundStyle(Gestalt.Farbe.text)
         .accessibilityAddTraits(.isHeader)
-      if privat {
+      if privat, alles {
         Text("Dieser Chat wird nicht gespeichert. Sobald du ihn verlässt, ist er weg.")
           .font(Gestalt.Schrift.text)
           .foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.top, -10)
       }
     }
-    .padding(.horizontal, Gestalt.Mass.rand + 4)
-    .padding(.bottom, 40)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-    .contentShape(.rect)
-    .onTapGesture(perform: tastaturWeg)
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.top, 12)
+    .padding(.bottom, zeichen ? 40 : 20)
   }
 }

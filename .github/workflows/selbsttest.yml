@@ -5,6 +5,7 @@ name: Selbsttest im Simulator
 # Kostet ein paar macOS-Minuten, deshalb nur auf Wunsch oder wenn [selbsttest] in der
 # Commit-Nachricht steht. Teile:
 #   bilder     bedient sich selbst, siehe App/Diagnose/Selbsttest.swift
+#   ruhe       misst, ob die App still ist, wenn nichts passiert
 #   bedienung  tippt und wischt, siehe Bedienung/
 #   download   lädt das echte Modell herunter und importiert es
 on:
@@ -14,7 +15,7 @@ on:
     inputs:
       teile:
         description: Welche Teile
-        default: bilder bedienung
+        default: bilder ruhe bedienung
 
 permissions:
   contents: write
@@ -31,7 +32,7 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
-      TEILE: ${{ inputs.teile || 'bilder bedienung' }}
+      TEILE: ${{ inputs.teile || 'bilder ruhe bedienung' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -63,6 +64,7 @@ jobs:
           restore-keys: simulator-${{ hashFiles('project.yml', 'simulator.yml') }}
 
       - name: App für den Simulator bauen
+        id: bau
         run: |
           brew install --quiet xcodegen
           xcodegen generate --spec simulator.yml
@@ -84,8 +86,13 @@ jobs:
         timeout-minutes: 12
         run: scripts/selbsttest.sh bilder
 
+      - name: Ruhe
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' && contains(env.TEILE, 'ruhe') }}
+        timeout-minutes: 5
+        run: scripts/selbsttest.sh ruhe
+
       - name: Bedienung
-        if: ${{ !cancelled() && contains(env.TEILE, 'bedienung') }}
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' && contains(env.TEILE, 'bedienung') }}
         timeout-minutes: 12
         run: |
           set +e

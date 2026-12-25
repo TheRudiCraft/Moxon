@@ -30,35 +30,47 @@ struct Formelzeile: View {
 /// Seitlich wischbar, sobald der Inhalt breiter ist als der Platz. Wo es weitergeht, läuft er aus.
 struct Seitlich<Inhalt: View>: View {
   @ViewBuilder let inhalt: Inhalt
-  @State private var mehr = Mehr()
-
-  private struct Mehr: Equatable {
-    var links = false
-    var rechts = false
-  }
 
   var body: some View {
     ScrollView(.horizontal) { inhalt }
       .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
       .scrollIndicators(.hidden)
-      .onScrollGeometryChange(for: Mehr.self) {
-        Mehr(
-          links: $0.contentOffset.x > 4,
-          rechts: $0.contentSize.width - $0.contentOffset.x - $0.containerSize.width > 4)
+      .modifier(Auslauf())
+      // Formeln, Tabellen und Code laufen immer von links nach rechts.
+      .environment(\.layoutDirection, .leftToRight)
+  }
+}
+
+private struct Auslauf: ViewModifier {
+  @State private var links = false
+  @State private var rechts = false
+
+  func body(content: Content) -> some View {
+    content
+      .onScrollGeometryChange(for: Bool.self) { mass in
+        mass.contentOffset.x > 4
       } action: { _, neu in
-        withAnimation(Gestalt.Bewegung.schnell) { mehr = neu }
+        links = neu
+      }
+      .onScrollGeometryChange(for: Bool.self) { mass in
+        mass.contentSize.width - mass.contentOffset.x - mass.containerSize.width > 4
+      } action: { _, neu in
+        rechts = neu
       }
       .mask {
         HStack(spacing: 0) {
-          LinearGradient(colors: [.black.opacity(mehr.links ? 0 : 1), .black], startPoint: .leading, endPoint: .trailing)
-            .frame(width: 26)
+          rand(links, .leading, .trailing)
           Color.black
-          LinearGradient(colors: [.black, .black.opacity(mehr.rechts ? 0 : 1)], startPoint: .leading, endPoint: .trailing)
-            .frame(width: 26)
+          rand(rechts, .trailing, .leading)
         }
       }
-      // Formeln, Tabellen und Code laufen immer von links nach rechts.
-      .environment(\.layoutDirection, .leftToRight)
+  }
+
+  private func rand(_ blass: Bool, _ aussen: UnitPoint, _ innen: UnitPoint) -> some View {
+    LinearGradient(
+      colors: [Color.black.opacity(blass ? 0 : 1), Color.black], startPoint: aussen, endPoint: innen
+    )
+    .frame(width: 26)
   }
 }
 

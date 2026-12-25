@@ -30,16 +30,17 @@ struct Hauptansicht: View {
         Seitenleiste(schliessen: { leiste(false) })
           .frame(width: breite)
           .offset(x: (weit - breite) * 0.25)
-          .accessibilityHidden(!zentrale.leisteOffen)
           .accessibilityAction(.escape) { leiste(false) }
+          .accessibilityHidden(!zentrale.leisteOffen)
 
         Chatansicht(gespraech: zentrale.gespraech, menue: { leiste(true) })
           .overlay {
-            Gestalt.Farbe.hintergrund.opacity(0.55 * weit / breite)
-              .ignoresSafeArea()
-              .allowsHitTesting(zentrale.leisteOffen)
-              .onTapGesture { leiste(false) }
-              .accessibilityHidden(true)
+            if weit > 0 {
+              Gestalt.Farbe.hintergrund.opacity(0.55 * weit / breite)
+                .ignoresSafeArea()
+                .onTapGesture { leiste(false) }
+                .accessibilityHidden(true)
+            }
           }
           .overlay(alignment: .leading) {
             Gestalt.Farbe.linie.frame(width: 1).ignoresSafeArea().opacity(weit > 0 ? 1 : 0)

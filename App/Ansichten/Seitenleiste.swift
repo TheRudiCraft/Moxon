@@ -227,7 +227,9 @@ struct Seitenleiste: View {
         name = ordner.name
         benannt = .ordner(ordner.id)
       }
+      .tint(Gestalt.Farbe.text)
       Button("Ordner löschen", systemImage: "trash", role: .destructive) { zentrale.ordnerLoeschen(ordner.id) }
+        .tint(Gestalt.Farbe.warnung)
     }
     .accessibilityLabel("Ordner \(ordner.name), \(anzahl) Chats")
     .accessibilityValue(offen ? "aufgeklappt" : "zugeklappt")

@@ -13,6 +13,13 @@
     private static var fehler = 0
     private static var zentrale: Zentrale!
 
+    /// Für Bedienung/: Jeder Test fängt mit einer frischen App an.
+    static func vorbereiten() {
+      guard UserDefaults.standard.string(forKey: "bedienung") != nil else { return }
+      UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
+      try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "Chats"))
+    }
+
     static func startenFallsGewuenscht(_ zentrale: Zentrale) {
       let ablage = UserDefaults.standard
       if ablage.string(forKey: "bedienung") != nil {
@@ -25,7 +32,11 @@
       self.zentrale = zentrale
       Task {
         await warten(20) { UIApplication.shared.applicationState == .active }
-        if teil == "download" { await download() } else { await bilder() }
+        switch teil {
+        case "download": await download()
+        case "ruhe": await ruhe()
+        default: await bilder()
+        }
         print(Protokoll.gemeinsam.text)
         print(Protokoll.gemeinsam.laufzeitText)
         print(fehler == 0 ? "SELBSTTEST BESTANDEN" : "SELBSTTEST MIT \(fehler) FEHLERN")
@@ -273,6 +284,66 @@
         content.environment(zentrale).environment(\.akzent, zentrale.einstellungen.akzent)
           .tint(zentrale.einstellungen.akzent.text)
       }
+    }
+
+    // MARK: Ruhe
+
+    /// Wenn nichts passiert, darf die App weder rechnen noch etwas bewegen, das kostet Akku.
+    private static func ruhe() async {
+      zentrale.betrieb.lager[.klein]?.vortaeuschen(.bereit)
+      zentrale.betrieb.vorladen()
+      await warten(10) { zentrale.betrieb.stand == .bereit }
+      for (name, groesse) in [("normal", UIContentSizeCategory.large), ("groß", .accessibilityLarge)] {
+        for fenster in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows) {
+          fenster.traitOverrides.preferredContentSizeCategory = groesse
+        }
+        zentrale.neuerChat()
+        await messen("leerer Chat, \(name)")
+        await fragen("Hallo")
+        await messen("kurze Antwort, \(name)")
+        await fragen("Erklär mir den Satz des Pythagoras")
+        await messen("Formeln, \(name)")
+        zentrale.neuerChat()
+        await fragen("Verlauf")
+        await messen("langer Text, \(name)")
+        zentrale.leisteOffen = true
+        await messen("Seitenleiste, \(name)")
+        zentrale.leisteOffen = false
+      }
+    }
+
+    private static func messen(_ was: String) async {
+      try? await Task.sleep(for: .seconds(2))
+      let vorher = rechenzeit()
+      try? await Task.sleep(for: .seconds(2))
+      let anteil = (rechenzeit() - vorher) / 2
+      let bewegt = bewegungen()
+      pruefen("ruhig: \(was), Prozessor \(Int(anteil * 100)) %", anteil < 0.08 && bewegt.isEmpty)
+      if !bewegt.isEmpty { print("  bewegt sich: \(bewegt.joined(separator: ", "))") }
+      if anteil >= 0.08 || !bewegt.isEmpty {
+        print("PROBE \(was.replacingOccurrences(of: " ", with: "-"))")
+        try? await Task.sleep(for: .seconds(3))
+      }
+    }
+
+    private static func rechenzeit() -> Double {
+      var werte = rusage()
+      getrusage(RUSAGE_SELF, &werte)
+      return Double(werte.ru_utime.tv_sec + werte.ru_stime.tv_sec)
+        + Double(werte.ru_utime.tv_usec + werte.ru_stime.tv_usec) / 1_000_000
+    }
+
+    /// Alle Ebenen, an denen gerade eine Bewegung hängt.
+    private static func bewegungen() -> [String] {
+      func suchen(_ ebene: CALayer) -> [String] {
+        let besitzer = ebene.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: ebene))
+        var namen: [String] = []
+        for name in ebene.animationKeys() ?? [] { namen.append("\(name) an \(besitzer) \(ebene.frame.integral)") }
+        for unter in ebene.sublayers ?? [] { namen += suchen(unter) }
+        return namen
+      }
+      return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        .flatMap { suchen($0.layer) }
     }
 
     // MARK: Download

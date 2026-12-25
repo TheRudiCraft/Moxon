@@ -35,7 +35,7 @@ final class Bedienung: XCTestCase {
 
   func testSeitenleiste() {
     starten()
-    let suche = app.textFields["Suche"].firstMatch
+    let suche = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Alle Chats'")).firstMatch
     wischen(von: 0.3, nach: 0.95)
     XCTAssertTrue(app.buttons["Pfannkuchen ohne Ei"].waitForExistence(timeout: 3))
     XCTAssertTrue(app.buttons["Pfannkuchen ohne Ei"].isHittable, "Wischen öffnet die Seitenleiste")
@@ -102,7 +102,7 @@ final class Bedienung: XCTestCase {
 
   func testGedanken() {
     starten()
-    app.buttons["Denken"].tap()
+    app.switches["Denken"].firstMatch.tap()
     senden("Lohnt sich morgen eine Radtour?")
     let zeile = app.buttons.matching(NSPredicate(format: "label CONTAINS 'nachgedacht'")).firstMatch
     XCTAssertTrue(zeile.exists)
@@ -140,7 +140,8 @@ final class Bedienung: XCTestCase {
     XCTAssertTrue(app.navigationBars["Testseite"].waitForExistence(timeout: 3), "Langes Drücken öffnet die Testseite")
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Darstellung'")).firstMatch.tap()
     XCTAssertTrue(app.navigationBars["Darstellung"].waitForExistence(timeout: 3))
-    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars["Darstellung"].buttons.firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["Testseite"].waitForExistence(timeout: 3))
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Alle Formelbefehle'")).firstMatch.tap()
     for _ in 0..<12 { app.swipeUp(velocity: .fast) }
     foto("formelliste-geblaettert")

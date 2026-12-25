@@ -28,6 +28,8 @@ struct Eingabefeld: View {
       }
       feld
     }
+    // Sonst quetscht iOS bei offener Tastatur den Text zusammen.
+    .fixedSize(horizontal: false, vertical: true)
     .padding(.horizontal, 12)
     .padding(.bottom, 8)
     .padding(.top, 6)
@@ -143,6 +145,7 @@ struct Eingabefeld: View {
         .frame(width: Gestalt.Mass.tippflaeche, height: Gestalt.Mass.tippflaeche)
         .contentShape(.rect)
     }
+    .tint(Gestalt.Farbe.text)
     .accessibilityLabel("Anhängen")
   }
 

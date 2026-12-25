@@ -34,11 +34,14 @@ struct Frageansicht: View {
         .environment(\.layoutDirection, Schreibrichtung.von(nachricht.text))
         .contentShape(.contextMenuPreview, Kante())
         .contextMenu {
-          Button("Kopieren", systemImage: "square.on.square") { UIPasteboard.general.string = nachricht.text }
-          Button("Text auswählen", systemImage: "character.cursor.ibeam") { waehltAus = true }
-          if !gespraech.antwortet {
-            Button("Bearbeiten", systemImage: "pencil") { gespraech.bearbeiten(nachricht) }
+          Group {
+            Button("Kopieren", systemImage: "square.on.square") { UIPasteboard.general.string = nachricht.text }
+            Button("Text auswählen", systemImage: "character.cursor.ibeam") { waehltAus = true }
+            if !gespraech.antwortet {
+              Button("Bearbeiten", systemImage: "pencil") { gespraech.bearbeiten(nachricht) }
+            }
           }
+          .tint(Gestalt.Farbe.text)
         }
       }
     }
