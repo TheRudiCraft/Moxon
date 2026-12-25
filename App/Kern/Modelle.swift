@@ -79,7 +79,8 @@ struct Modell: Identifiable, Equatable, Sendable {
         name: "model.safetensors", bytes: 3_550_670_554,
         sha256: "038e39a37a7667373d2c3991375446b10c96ae1d717a68674870343db376b76e"),
     ],
-    kontext: 16384,
+    // Vorläufig, bis der Kontext-Test auf dem iPhone den besten Wert zeigt.
+    kontext: 8192,
     temperatur: 1.0,
     topP: 0.95,
     topK: 64

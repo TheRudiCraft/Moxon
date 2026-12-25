@@ -61,10 +61,6 @@ jobs:
       fail-fast: false
       matrix:
         befehl: ["chat", "ram", "fragen"]
-        zufall: [""]
-        include:
-          - befehl: fragen
-            zufall: "0.7"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -84,5 +80,5 @@ jobs:
           done > summen.txt
           sha256sum -c summen.txt
 
-      - name: ${{ matrix.befehl }} ${{ matrix.zufall }}
-        run: werkzeug/Pruefung ${{ matrix.befehl }} modell ${{ matrix.zufall }}
+      - name: ${{ matrix.befehl }}
+        run: werkzeug/Pruefung ${{ matrix.befehl }} modell

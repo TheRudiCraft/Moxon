@@ -15,19 +15,52 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 - Nutzer sehen keine Modellnamen und keine Technik, nur auf der kleinen Lizenzseite.
 - Die KI antwortet auf Deutsch, wenn man Deutsch schreibt, locker, und fragt bei Unklarheiten nach. Keine Anweisung, sich kurz zu fassen, auch keine versteckte. Die Anweisung steht in `App/Texte/Anweisung.txt`.
 - Alles kostenlos, keine Werbung, keine Online-Modelle.
-- Die Technik hinter der KI bleibt austauschbar: Der Rest der App kennt nur das Protokoll `Antrieb`. Später kann ein anderes Modell oder zum Beispiel llama.cpp dazukommen.
+- Die Technik hinter der KI bleibt austauschbar: Der Rest der App kennt nur das Protokoll `Antrieb`. Für Mittel kommt vielleicht llama.cpp dazu.
+
+## Modelle (Leons Vorgabe vom 25.12.2026, ersetzt alles Frühere)
+- **Klein:** Gemma 4 E2B, normale 4-Bit-Version über MLX (`mlx-community/gemma-4-e2b-it-4bit`). Von Leon getestet, fest entschieden.
+- **Mittel:** Gemma 4 E4B, normale 4-Bit-Version über MLX (`mlx-community/gemma-4-e4b-it-4bit`, 5,15 GB). Auf dem iPhone über MLX noch nicht getestet. Mehr RAM (siehe unten) ist Pflicht. Zuerst prüfen, ob es überhaupt stabil lädt.
+- **Plan B für Mittel**, nur falls MLX nicht stabil läuft: llama.cpp mit `unsloth/gemma-4-E4B-it-GGUF`, Datei Q4_K_M. Lief bei Leon in PocketPal ohne Bildteil mit 8K Kontext und 11 bis 14 Token pro Sekunde.
+- **Groß:** zeigt "Aktuell noch nicht verfügbar".
+- Kein LiteRT und keine Mobile-Versionen, die machen zu viele Fehler im Deutschen.
+- Immer auf der Grafikeinheit rechnen. Temperature 1.0, Top P 0.95, Top K 64. Kontext vorläufig 8K, bis der Kontext-Test einen besseren Wert zeigt.
+- Kein Auto-Modus, das entscheidet Leon später.
 
 ## Plan
 Ein Schritt beginnt erst, wenn der davor auf Leons iPhone läuft.
-1. **Aktuell:** Chat mit Gemma 4 E2B über MLX, Text live, Download mit Fortsetzen, Import aus Dateien, Stopp, neuer Chat, Kopieren, versteckte Testseite, Freigabe für mehr RAM.
-   Wenn der Chat stabil läuft: Googles MTP-Hilfsmodell `google/gemma-4-E2B-it-assistant` testen, mit Schalter auf der Testseite (Token pro Sekunde, Zeit bis zum ersten Wort, RAM). Nur behalten, wenn es auf dem iPhone wirklich schneller ist und die Antworten gleich gut bleiben. Kann mlx-swift-lm es nicht laden: github.com/VincentGourbin/gemma-4-swift-mlx ansehen.
-2. Chatverlauf speichern. Formeln und Code sauber anzeigen (Hochzahlen dürfen nicht fehlen, lange Formeln seitlich scrollen).
-3. Bilder an die KI schicken.
-4. Gestrichen: E4B über MLX, mit 5,15 GB zu groß. Später vielleicht ein anderes Modell oder eine andere Technik.
-5. Stufen Klein (E2B), Mittel (noch offen), Groß ("noch nicht verfügbar"), dazu Auto mit einfachen Regeln: kurze Fragen an Klein, Bilder, Code und Mathe an Mittel.
-6. Denkstufen mit Obergrenze und Knopf "Jetzt antworten", eingebauter Taschenrechner.
-7. Schönes, anpassbares Design, danach Spracheingabe.
-8. Bilder erstellen und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Es gibt nur das normale Modell. **Pro gibt es noch nicht**, also als "noch nicht verfügbar" zeigen.
+
+**Schritt 1, aktuell:** Chat mit dem E2B, Text live, Download mit Fortsetzen, Import aus Dateien, Stopp, neuer Chat, Kopieren, versteckte Testseite, Freigabe für mehr RAM.
+
+Danach (Reihenfolge mit Leon abstimmen):
+
+**Kontext-Test auf der Testseite**
+- Ein Knopf startet ihn für das gewählte Modell: 4K, 8K, 16K, 32K nacheinander.
+- Je Größe messen: Ladezeit, Zeit bis zum ersten Wort, Token pro Sekunde, höchster RAM. Der Kontext muss wirklich gefüllt sein, nicht nur eingestellt.
+- Am Anfang, in der Mitte und am Ende eines langen deutschen Textes je eine Information verstecken und danach fragen.
+- Jedes Ergebnis sofort speichern. Nach einem Absturz beim nächsten Start zeigen, bei welcher Größe das war, ohne den Rest zu verlieren.
+- Anzeigen, ob das iPhone heiß ist, kurze Pause zwischen den Größen.
+- Am Ende eine Tabelle mit Vorschlag für den besten Wert, mit etwas RAM-Reserve, und Knopf zum Kopieren.
+
+**Chat**
+- Chatverlauf speichern.
+- Wird der Chat zu lang, ältere Nachrichten im Hintergrund zusammenfassen.
+- Antworten dürfen nie mitten im Satz abbrechen, die App macht dann selbst weiter.
+- Formeln richtig anzeigen, nicht als Code mit Dollarzeichen. Hochzahlen dürfen nicht fehlen, lange Formeln seitlich scrollen. Code sauber anzeigen.
+- Modell schon beim Öffnen der App oder beim Auswählen im Hintergrund laden und geladen lassen, solange der Chat offen ist. Im Hintergrund gibt die App den RAM weiterhin frei.
+
+**Bilder an die KI**
+- Der Bildteil wird erst geladen, wenn er gebraucht wird, und danach wieder aus dem Speicher geworfen. Auch rückwirkend: Muss die KI ein früheres Bild noch einmal ansehen, wird er kurz wieder geladen. Die Originalbilder bleiben deshalb im Chat gespeichert, auch wenn ältere Nachrichten zusammengefasst wurden.
+- Reicht der Speicher nicht, beschreibt Apples eingebautes Modell (Foundation Models) das Bild, und das gewählte Modell antwortet damit. Vorher in der App prüfen, ob Apples Modell auf dem Gerät Bilder unterstützt.
+
+**Mittel (E4B) und Stufen** Klein, Mittel, Groß, siehe Modelle.
+
+**Tempo:** Wenn beide Modelle stabil laufen, Googles MTP-Hilfsmodelle testen (für das E2B `google/gemma-4-E2B-it-assistant`), immer mit und ohne im Vergleich, Schalter auf der Testseite. Nur behalten, wenn es wirklich schneller wird und die Antworten gleich gut bleiben. Kann mlx-swift-lm sie nicht laden: github.com/VincentGourbin/gemma-4-swift-mlx ansehen.
+
+**Nachdenken:** Gemma 4 kann es nur an oder aus. Die Denkstufen macht die App selbst, indem sie die Länge begrenzt. Dazu Knopf "Jetzt antworten" und ein eingebauter Taschenrechner.
+
+**Design:** schön und anpassbar, danach Spracheingabe.
+
+**Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Es gibt nur das normale Modell. **Pro gibt es noch nicht**, also als "noch nicht verfügbar" zeigen.
 
 ## Aufbau
 - `App/Kern`: Logik ohne Apple-Abhängigkeiten, auf Linux testbar mit `swift test` (Package.swift, Tests/).
