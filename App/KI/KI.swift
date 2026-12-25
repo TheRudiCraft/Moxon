@@ -5,7 +5,13 @@ enum KI {
       Attrappe()
     #else
       switch modell.technik {
-      case .mlx: MLXAntrieb()
+      case .mlx: return MLXAntrieb()
+      case .llama:
+        #if canImport(llama)
+          return LlamaAntrieb()
+        #else
+          return MLXAntrieb()
+        #endif
       }
     #endif
   }

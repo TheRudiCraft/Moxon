@@ -33,6 +33,7 @@ quellen["SwaTex"] += [
 quellen["swift-cmark"] = [pakete / "swift-cmark/COPYING"]
 # Liegen als Datei in App/Fremdes, nicht als Paket.
 quellen["highlight.js"] = [pathlib.Path(__file__).parent / "lizenzen/highlight.js.txt"]
+quellen["llama.cpp, ggml"] = [pathlib.Path(__file__).parent / "lizenzen/llama.cpp.txt"]
 quellen["Readability"] = [ziel.parent / "Lizenz-Apache.txt"]
 quellen["MLXVLM (Hinweise)"] = [pakete / "mlx-swift-lm/Libraries/MLXVLM/NOTICE_MLXVLM.md"]
 

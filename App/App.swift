@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     _ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
     completionHandler: @escaping () -> Void
   ) {
-    let lager = zentrale.betrieb.lager.values.first { Modelllager.sitzungsname($0.modell) == identifier }
+    let lager = zentrale.betrieb.alleLager.first { Modelllager.sitzungsname($0.modell) == identifier }
     if let lager { lager.hintergrundEreignisse(fertig: completionHandler) } else { completionHandler() }
   }
 }

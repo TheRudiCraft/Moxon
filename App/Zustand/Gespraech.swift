@@ -168,7 +168,10 @@ final class Gespraech: Identifiable {
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
-    let werkzeuge = zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
+    // llama.cpp kann vorerst nur Text und Nachdenken.
+    let werkzeuge =
+      zentrale.betrieb.technik(chat.stufe) == .llama
+      ? [] : zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
     return Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
       anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
@@ -280,7 +283,9 @@ final class Gespraech: Identifiable {
 
   private func bilderVorbereiten(_ frage: Nachricht, _ laufend: Laufend) async throws -> Nachricht {
     var frage = frage
-    guard !frage.bilder.isEmpty, let modell = chat.stufe.modell, Geraet.ramFrei > 0 else { return frage }
+    guard !frage.bilder.isEmpty, zentrale.betrieb.technik(chat.stufe) == .mlx, let modell = chat.stufe.modell,
+      Geraet.ramFrei > 0
+    else { return frage }
     // Der Platz zählt erst, wenn die KI geladen ist.
     laufend.phase = .startet
     try await zentrale.betrieb.dran("Bild vorbereiten", chat.stufe) { _ in }

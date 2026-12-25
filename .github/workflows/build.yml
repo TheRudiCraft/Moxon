@@ -8,6 +8,7 @@ on:
       - "App/**"
       - "Config/**"
       - "project.yml"
+      - "Pakete/**"
       - ".github/workflows/build.yml"
   workflow_dispatch:
 
@@ -61,6 +62,11 @@ jobs:
           cp -R "build/Build/Products/Release-iphoneos/$APP_NAME.app" Payload/
           # Platzhalter-Unterschrift ohne Zertifikat. SideStore ersetzt sie, liest aber daraus, dass
           # die App mehr RAM haben will. Ohne sie fiele die Freigabe beim Installieren weg.
+          # llama.cpp liegt als eigene Bibliothek in der App. Fehlt sie, startet die App nicht.
+          test -f "$APP/Frameworks/llama.framework/llama"
+          otool -L "$APP/$APP_NAME" | grep -q "@rpath/llama.framework/llama"
+          otool -l "$APP/$APP_NAME" | grep -q "@executable_path/Frameworks"
+          codesign --force --sign - "$APP/Frameworks/llama.framework"
           codesign --force --sign - --entitlements Config/App.entitlements "$APP"
           codesign -d --entitlements - --xml "$APP" | grep -q increased-memory-limit
           zip -qry "$APP_NAME.ipa" Payload

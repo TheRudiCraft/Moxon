@@ -36,7 +36,8 @@ final class Modelllager {
   /// Klein hieß schon in der ersten Fassung der App so. Bliebe der Name nicht gleich, würde ein
   /// Download, der gerade läuft, beim Update vergessen.
   private static func zusatz(_ modell: Modell) -> String {
-    modell.stufe == .klein ? "" : "." + modell.stufe.rawValue
+    (modell.technik == .mlx ? "" : "." + modell.technik.rawValue)
+      + (modell.stufe == .klein ? "" : "." + modell.stufe.rawValue)
   }
 
   /// Unter diesem Namen meldet iOS der App, dass ein Download fertig ist.

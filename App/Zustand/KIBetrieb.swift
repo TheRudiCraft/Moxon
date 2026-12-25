@@ -37,7 +37,19 @@ final class KIBetrieb {
     let werte: Antwortmessung
   }
 
-  let lager: [Modell.Stufe: Modelllager]
+  private let ablagen: [Modell.Technik: [Modell.Stufe: Modelllager]]
+  /// Womit jede Stufe rechnet. Stellt man auf der Testseite um.
+  private(set) var wahl: [Modell.Stufe: Modell.Technik]
+  /// Die Dateien, die zur gewählten Technik gehören.
+  var lager: [Modell.Stufe: Modelllager] {
+    Dictionary(
+      uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
+        ablagen[technik(stufe)]?[stufe].map { (stufe, $0) }
+      })
+  }
+  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) }
+  func dateien(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> Modelllager? { ablagen[technik]?[stufe] }
+  func technik(_ stufe: Modell.Stufe) -> Modell.Technik { wahl[stufe] ?? .mlx }
   private(set) var stand = Stand.aus
   /// Welche Stufe im RAM liegt oder gerade geladen wird.
   private(set) var geladen: Modell.Stufe?
@@ -47,7 +59,7 @@ final class KIBetrieb {
   private(set) var ladezeit: Double?
 
   @ObservationIgnored private var ki: any Antrieb
-  @ObservationIgnored private var technik = Modell.klein.technik
+  @ObservationIgnored private var antriebTechnik = Modell.klein.technik
   @ObservationIgnored private let protokoll = Protokoll.gemeinsam
   @ObservationIgnored private var ladeaufgabe: Task<Void, Never>?
   /// Bricht ab, was gerade rechnet.
@@ -61,9 +73,16 @@ final class KIBetrieb {
   private static let ladeMerker = "KI laden"
 
   init() {
-    lager = Dictionary(
-      uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
-        stufe.modell.map { (stufe, Modelllager($0)) }
+    ablagen = Dictionary(
+      uniqueKeysWithValues: Modell.Technik.allCases.map { technik in
+        (technik, Dictionary(
+          uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
+            stufe.modell(technik).map { (stufe, Modelllager($0)) }
+          }))
+      })
+    wahl = Dictionary(
+      uniqueKeysWithValues: Modell.Stufe.allCases.map { stufe in
+        (stufe, UserDefaults.standard.string(forKey: "technik.\(stufe.rawValue)").flatMap(Modell.Technik.init) ?? .mlx)
       })
     ki = KI.antrieb(fuer: .klein)
     if let abbruch = protokoll.letzterAbbruch {
@@ -95,6 +114,15 @@ final class KIBetrieb {
     }
   }
 
+  /// Wechselt die Technik einer Stufe. Das geladene Modell verlässt dafür den RAM.
+  func waehlen(_ neu: Modell.Technik, fuer stufe: Modell.Stufe) async {
+    guard neu != technik(stufe) else { return }
+    await entladen()
+    wahl[stufe] = neu
+    UserDefaults.standard.set(neu.rawValue, forKey: "technik.\(stufe.rawValue)")
+    vorladen()
+  }
+
   /// Nach einem Fehler, auf Wunsch.
   func nochmal() {
     guard case .fehler = stand else { return }
@@ -112,16 +140,17 @@ final class KIBetrieb {
   }
 
   private func wirklichLaden(_ stufe: Modell.Stufe) async {
-    guard let modell = stufe.modell, let lager = lager[stufe], lager.stand == .bereit else {
+    guard let lager = lager[stufe], lager.stand == .bereit else {
       stand = .fehler(.nichtGeladen)
       return
     }
+    let modell = lager.modell
     // Immer nur ein Modell im RAM.
     if geladen != nil, geladen != stufe { await ki.entladen() }
-    if modell.technik != technik {
+    if modell.technik != antriebTechnik {
       await ki.entladen()
       ki = KI.antrieb(fuer: modell)
-      technik = modell.technik
+      antriebTechnik = modell.technik
     }
     geladen = stufe
     let grenze = Geraet.ramGrenze
@@ -216,11 +245,11 @@ final class KIBetrieb {
 
   func appIstDa() {
     imVordergrund = true
-    lager.values.forEach { $0.appIstZurueck() }
+    alleLager.forEach { $0.appIstZurueck() }
     vorladen()
   }
 
-  func appWirdInaktiv() { lager.values.forEach { $0.appWirdVerlassen() } }
+  func appWirdInaktiv() { alleLager.forEach { $0.appWirdVerlassen() } }
 
   /// Im Hintergrund darf die App nicht auf der Grafikeinheit rechnen, sonst beendet iOS sie.
   /// Deshalb hält sie hier alles an und wartet kurz darauf. Danach gibt sie den RAM der KI frei.

@@ -26,6 +26,11 @@ struct Eingabefeld: View {
       } else if case .fehler(let fehler) = zentrale.betrieb.stand, !gespraech.antwortet {
         Startfehler(fehler: fehler)
       }
+      if zentrale.betrieb.technik(gespraech.chat.stufe) == .llama {
+        Text("Hier gehen gerade nur Text und Denken. Bilder, Websuche und Plugins fehlen noch.")
+          .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
+          .padding(.horizontal, Gestalt.Mass.innen)
+      }
       feld
     }
     // Sonst quetscht iOS bei offener Tastatur den Text zusammen.

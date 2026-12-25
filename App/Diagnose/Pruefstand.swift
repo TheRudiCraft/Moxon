@@ -1,4 +1,5 @@
 import Foundation
+import Metal
 import Observation
 import UIKit
 
@@ -10,6 +11,7 @@ final class Pruefstand {
   private(set) var laeuft: String?
   private(set) var kontext: [Modell.Stufe: [Kontexttest.Ergebnis]] = [:]
   private(set) var fragen: [Testfrage.Ergebnis] = []
+  private(set) var vergleiche: [Modell.Stufe: [Vergleich]] = [:]
   /// Bei welcher Größe die App beim letzten Mal abgestürzt ist.
   private(set) var abgestuerztBei: String?
 
@@ -161,6 +163,95 @@ final class Pruefstand {
     CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
   }
 
+  // MARK: MLX gegen llama.cpp
+
+  struct Vergleich: Equatable {
+    let technik: Modell.Technik
+    var ladezeit: Double?
+    var erstesWort: Double?
+    var tokenProSekunde: Double?
+    var token = 0
+    /// Höchstwert dessen, was iOS der App anrechnet.
+    var ramSpitze: Int64 = 0
+    /// Höchstwert des Speichers, den die Grafikeinheit belegt hat.
+    var grafik: Int64 = 0
+    /// Um so viel ist der freie Speicher höchstens gesunken.
+    var verbraucht: Int64 = 0
+    var antwort = ""
+    var fehler: String?
+  }
+
+  /// Stellt dieselbe Frage erst mit MLX, dann mit llama.cpp, jedes Mal frisch geladen.
+  func vergleichen(_ stufe: Modell.Stufe, frage: String) {
+    guard laeuft == nil else { return }
+    laeuft = "Bereitet vor"
+    vergleiche[stufe] = []
+    let vorher = betrieb.technik(stufe)
+    aufgabe = Task {
+      for technik in Modell.Technik.allCases where !Task.isCancelled {
+        guard betrieb.dateien(stufe, technik)?.stand == .bereit else {
+          var fehlt = Vergleich(technik: technik)
+          fehlt.fehler = "Dateien nicht geladen"
+          vergleiche[stufe]?.append(fehlt)
+          continue
+        }
+        if vergleiche[stufe]?.isEmpty == false { try? await abkuehlen() }
+        laeuft = "\(technik.name), lädt"
+        await betrieb.waehlen(technik, fuer: stufe)
+        vergleiche[stufe]?.append(await vergleichslauf(stufe, technik, frage: frage))
+      }
+      await betrieb.waehlen(vorher, fuer: stufe)
+      UIApplication.shared.isIdleTimerDisabled = false
+      laeuft = nil
+    }
+  }
+
+  private func vergleichslauf(_ stufe: Modell.Stufe, _ technik: Modell.Technik, frage: String) async -> Vergleich {
+    var ergebnis = Vergleich(technik: technik)
+    await betrieb.entladen()
+    let (spitze, grafik) = (Spitzenmesser(), Spitzenmesser { Int64(MTLCreateSystemDefaultDevice()?.currentAllocatedSize ?? 0) })
+    let freiVorher = Geraet.ramFrei
+    let frei = Spitzenmesser { freiVorher - Geraet.ramFrei }
+    let messer = Task.detached {
+      while !Task.isCancelled {
+        spitze.messen()
+        grafik.messen()
+        frei.messen()
+        try? await Task.sleep(for: .milliseconds(50))
+      }
+    }
+    defer { messer.cancel() }
+    let puffer = Antwortpuffer()
+    let auftrag = Auftrag(
+      chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: Anweisungstext.fertig([], eigene: ""))
+    do {
+      let antwort = try await betrieb.dran("Vergleich \(technik.name)", stufe) {
+        laeuft = "\(technik.name), antwortet"
+      } _: { ki in
+        try await ki.antworten(auftrag) { _ in "" } ereignis: { puffer.annehmen($0) }
+      }
+      ergebnis.ladezeit = betrieb.ladezeit
+      if let messung = antwort.messung {
+        ergebnis.erstesWort = messung.bisErstesWort
+        ergebnis.tokenProSekunde = messung.tokenProSekunde
+        ergebnis.token = messung.token
+        betrieb.merken(messung, art: "Vergleich \(technik.name)", ende: antwort.ende)
+      } else {
+        ergebnis.fehler = "Abgebrochen"
+      }
+    } catch {
+      ergebnis.fehler = error is CancellationError ? "Abgebrochen" : error.localizedDescription
+    }
+    spitze.messen()
+    grafik.messen()
+    frei.messen()
+    ergebnis.ramSpitze = spitze.hoechster
+    ergebnis.grafik = grafik.hoechster
+    ergebnis.verbraucht = frei.hoechster
+    ergebnis.antwort = Reintext.kopieren(puffer.text)
+    return ergebnis
+  }
+
   // MARK: 20 Fragen
 
   /// Stellt jede Frage in einem frischen Chat, mit denselben Plugins und Regeln wie sonst auch.
@@ -220,10 +311,12 @@ final class Pruefstand {
 
 private final class Spitzenmesser: @unchecked Sendable {
   private let sperre = NSLock()
-  private var wert: Int64 = 0
-  var hoechster: Int64 { sperre.withLock { wert } }
+  private var wert = Int64.min
+  private let lesen: () -> Int64
+  init(_ lesen: @escaping () -> Int64 = { Geraet.ram().jetzt }) { self.lesen = lesen }
+  var hoechster: Int64 { sperre.withLock { max(0, wert) } }
   func messen() {
-    let jetzt = Geraet.ram().jetzt
+    let jetzt = lesen()
     sperre.withLock { wert = max(wert, jetzt) }
   }
 }

@@ -18,6 +18,9 @@ settings:
 
 # Fassungen fest, damit jeder Build gleich ist. Dieselben stehen in Pruefung/Package.swift.
 packages:
+  # llama.cpp zum Vergleich mit MLX.
+  llama:
+    path: Pakete/llama
   mlx-swift:
     url: https://github.com/ml-explore/mlx-swift.git
     exactVersion: 0.33.1
@@ -44,6 +47,7 @@ targets:
     sources:
       - App
     dependencies:
+      - package: llama
       - package: mlx-swift
         product: MLX
       - package: mlx-swift-lm

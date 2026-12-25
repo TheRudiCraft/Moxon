@@ -24,6 +24,14 @@ struct Modell: Identifiable, Equatable, Sendable {
       case .gross: "Aktuell noch nicht verfügbar"
       }
     }
+    /// Dasselbe Modell, gerechnet mit `technik`.
+    func modell(_ technik: Technik) -> Modell? {
+      switch (self, technik) {
+      case (.klein, .llama): .kleinLlama
+      case (.mittel, .llama): .mittelLlama
+      default: modell
+      }
+    }
     /// Das Modell zu dieser Stufe. `nil`, solange es noch keines gibt.
     var modell: Modell? {
       switch self {
@@ -35,8 +43,12 @@ struct Modell: Identifiable, Equatable, Sendable {
   }
 
   /// Womit das Modell gerechnet wird, siehe Antrieb.swift.
-  enum Technik: String, Sendable {
-    case mlx
+  enum Technik: String, Sendable, CaseIterable, Identifiable {
+    case mlx, llama
+
+    var id: String { rawValue }
+    /// Nur für die versteckte Testseite.
+    var name: String { self == .mlx ? "MLX" : "llama.cpp" }
   }
 
   struct Datei: Equatable, Sendable {
@@ -156,5 +168,49 @@ struct Modell: Identifiable, Equatable, Sendable {
     topK: 64,
     ramBedarf: 3_700_000_000,
     bildBedarf: 700_000_000
+  )
+
+  static let kleinLlama = Modell(
+    stufe: .klein,
+    technik: .llama,
+    name: "Gemma 4 E2B",
+    anbieter: "Google",
+    lizenz: "Apache License 2.0",
+    ablage: "unsloth/gemma-4-E2B-it-GGUF",
+    fassung: "0314792d7f1f7e229411f620751375812bb9faf2",
+    dateien: [
+      Datei(
+        name: "gemma-4-E2B-it-Q4_K_M.gguf", bytes: 3_106_738_272,
+        sha256: "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8")
+    ],
+    kontext: 8192,
+    temperatur: 1.0,
+    topP: 0.95,
+    topK: 64,
+    // Geschätzt, die Datei wird nur eingeblendet. Auf dem iPhone noch nicht nachgemessen.
+    ramBedarf: 1_500_000_000,
+    bildBedarf: 0
+  )
+
+  static let mittelLlama = Modell(
+    stufe: .mittel,
+    technik: .llama,
+    name: "Gemma 4 E4B",
+    anbieter: "Google",
+    lizenz: "Apache License 2.0",
+    ablage: "unsloth/gemma-4-E4B-it-GGUF",
+    fassung: "bfc15c382204943c3a8fff0c750b94ae2364d7a3",
+    dateien: [
+      Datei(
+        name: "gemma-4-E4B-it-Q4_K_M.gguf", bytes: 4_977_171_584,
+        sha256: "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87")
+    ],
+    kontext: 8192,
+    temperatur: 1.0,
+    topP: 0.95,
+    topK: 64,
+    // Geschätzt, die Datei wird nur eingeblendet. Auf dem iPhone noch nicht nachgemessen.
+    ramBedarf: 3_000_000_000,
+    bildBedarf: 0
   )
 }

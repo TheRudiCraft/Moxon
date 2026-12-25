@@ -12,6 +12,7 @@ struct Testseite: View {
     let stand = zentrale.pruefstand
     TimelineView(.periodic(from: .now, by: 1)) { _ in
       Abschnittsseite(titel: "Testseite") {
+        Technikabschnitt()
         Abschnitt(titel: "Tests", fuss: "Getestet wird die Stufe aus dem offenen Chat, gerade \(stufe.name).") {
           Weiter(titel: "Kontext-Test", wert: Kontexttest.vorschlag(stand.kontext[stufe] ?? [])?.name ?? "") {
             Kontexttestseite(stufe: stufe)
@@ -245,5 +246,161 @@ struct Fragenseite: View {
       }
     }
     .padding(.vertical, 10)
+  }
+}
+
+/// MLX oder llama.cpp je Stufe, dazu die GGUF-Dateien.
+private struct Technikabschnitt: View {
+  @Environment(Zentrale.self) private var zentrale
+  @State private var mobil: Modelllager?
+  @State private var loescht: Modelllager?
+
+  private var stufen: [Modell.Stufe] { Modell.Stufe.allCases.filter { $0.modell != nil } }
+
+  var body: some View {
+    let betrieb = zentrale.betrieb
+    Abschnitt(titel: "Technik", fuss: "Die Auswahl gilt auch im Chat. llama.cpp kann nur Text und Denken.") {
+      ForEach(stufen) { stufe in
+        HStack {
+          Text(stufe.name)
+          Spacer()
+          Picker(
+            stufe.name,
+            selection: Binding(
+              get: { betrieb.technik(stufe) },
+              set: { neu in Task { await betrieb.waehlen(neu, fuer: stufe) } })
+          ) { ForEach(Modell.Technik.allCases) { Text($0.name).tag($0) } }
+          .pickerStyle(.segmented)
+          .frame(maxWidth: 210)
+          .disabled(zentrale.pruefstand.laeuft != nil || zentrale.gespraech.antwortet)
+        }
+        .padding(.vertical, 6)
+      }
+      Weiter(titel: "Vergleichstest") { Vergleichsseite() }
+    }
+    Abschnitt(titel: "GGUF-Dateien für llama.cpp") {
+      ForEach(stufen) { stufe in
+        if let lager = betrieb.dateien(stufe, .llama) { zeile(stufe, lager) }
+      }
+    }
+    .confirmationDialog(
+      "Du bist nicht im WLAN. Das Laden braucht viel Datenvolumen.",
+      isPresented: Binding(get: { mobil != nil }, set: { if !$0 { mobil = nil } }), titleVisibility: .visible
+    ) {
+      Button("Trotzdem laden") { mobil?.laden(mobilErlaubt: true) }
+      Button("Auf WLAN warten") { mobil?.laden(mobilErlaubt: false) }
+    }
+    .confirmationDialog(
+      "GGUF-Datei löschen?",
+      isPresented: Binding(get: { loescht != nil }, set: { if !$0 { loescht = nil } }), titleVisibility: .visible
+    ) {
+      Button("Löschen", role: .destructive) { loescht.map(loeschen) }
+    }
+  }
+
+  private func zeile(_ stufe: Modell.Stufe, _ lager: Modelllager) -> some View {
+    HStack {
+      VStack(alignment: .leading, spacing: 2) {
+        Text("\(stufe.name), \(lager.modell.bytes.alsGroesse)")
+        Text(lager.fehler ?? stand(lager))
+          .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
+      }
+      Spacer()
+      switch lager.stand {
+      case .fehlt, .pausiert:
+        if lager.stand == .pausiert {
+          Button("Löschen") { loescht = lager }.foregroundStyle(Gestalt.Farbe.warnung).padding(.trailing, 14)
+        }
+        Button(lager.stand == .fehlt ? "Laden" : "Weiter") {
+          if Netz.gemeinsam.stand == .mobil { mobil = lager } else { lager.laden(mobilErlaubt: false) }
+        }
+      case .laedt: Button("Pause") { lager.pausieren() }
+      case .bereit: Button("Löschen") { loescht = lager }.foregroundStyle(Gestalt.Farbe.warnung)
+      case .prueft, .importiert: EmptyView()
+      }
+    }
+    .buttonStyle(.borderless)
+    .padding(.vertical, 8)
+  }
+
+  private func stand(_ lager: Modelllager) -> String {
+    let prozent = lager.anteil.formatted(.percent.precision(.fractionLength(0)))
+    return switch lager.stand {
+    case .fehlt: "Nicht geladen"
+    case .laedt: "Lädt, \(prozent)"
+    case .pausiert: "Pausiert bei \(prozent)"
+    case .prueft: "Wird geprüft"
+    case .importiert: "Wird übernommen"
+    case .bereit: "Geladen"
+    }
+  }
+
+  private func loeschen(_ lager: Modelllager) {
+    let betrieb = zentrale.betrieb
+    zentrale.gespraech.stoppen()
+    Task {
+      if betrieb.geladen == lager.modell.stufe { await betrieb.entladen() }
+      lager.loeschen()
+    }
+  }
+}
+
+struct Vergleichsseite: View {
+  @Environment(Zentrale.self) private var zentrale
+  @State private var stufe = Modell.Stufe.klein
+  @State private var frage = "Erklär mir in ein paar Absätzen, warum der Himmel blau ist."
+
+  var body: some View {
+    let ergebnisse = zentrale.pruefstand.vergleiche[stufe] ?? []
+    Abschnittsseite(titel: "Vergleichstest") {
+      Picker("Stufe", selection: $stufe) {
+        ForEach(Modell.Stufe.allCases.filter { $0.modell != nil }) { Text($0.name).tag($0) }
+      }
+      .pickerStyle(.segmented)
+      .padding(.bottom, 12)
+      TextField("Frage", text: $frage, axis: .vertical)
+        .lineLimit(2...6)
+        .padding(Gestalt.Mass.innen)
+        .flaeche()
+        .padding(.bottom, 12)
+      Text("Erst MLX, dann llama.cpp, jedes Mal frisch geladen. Gleiche Frage, Temperature, Top P, Top K und 8K Kontext.")
+        .foregroundStyle(Gestalt.Farbe.nebentext)
+        .padding(.bottom, 18)
+      Teststart(name: "Vergleichen") { zentrale.pruefstand.vergleichen(stufe, frage: frage) }
+      ForEach(ergebnisse, id: \.technik) { ergebnis in
+        Abschnitt(titel: ergebnis.technik.name) {
+          if let fehler = ergebnis.fehler { Text(fehler).foregroundStyle(Gestalt.Farbe.warnung) }
+          ForEach(Self.werte(ergebnis), id: \.0) { Wertzeile($0.0, $0.1) }
+          Text(ergebnis.antwort).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
+            .textSelection(.enabled).padding(.vertical, 8)
+        }
+      }
+    }
+    .toolbar {
+      if !ergebnisse.isEmpty {
+        ToolbarItem(placement: .topBarTrailing) {
+          Kopierknopf(name: "Ergebnis kopieren") { bericht(ergebnisse) }
+        }
+      }
+    }
+  }
+
+  private static func werte(_ e: Pruefstand.Vergleich) -> [(String, String)] {
+    [
+      ("Ladezeit", e.ladezeit.map(sekunden) ?? "-"), ("Bis zum ersten Wort", e.erstesWort.map(sekunden) ?? "-"),
+      ("Token pro s", e.tokenProSekunde?.formatted(.number.precision(.fractionLength(1))) ?? "-"),
+      ("Länge", "\(e.token) Token"), ("RAM der App, Spitze", e.ramSpitze.alsGroesse),
+      ("Grafikspeicher, Spitze", e.grafik.alsGroesse), ("Freier Speicher weniger", e.verbraucht.alsGroesse),
+    ]
+  }
+
+  private func bericht(_ ergebnisse: [Pruefstand.Vergleich]) -> String {
+    var zeilen = ["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), Stufe \(stufe.name)", "Frage: \(frage)"]
+    for ergebnis in ergebnisse {
+      zeilen += ["", ergebnis.technik.name] + Self.werte(ergebnis).map { "\($0.0): \($0.1)" }
+      if let fehler = ergebnis.fehler { zeilen.append("Fehler: \(fehler)") }
+      zeilen.append("Antwort: \(ergebnis.antwort)")
+    }
+    return zeilen.joined(separator: "\n")
   }
 }

@@ -75,6 +75,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 - Die Testseite zeigt die Grenze (belegt plus `os_proc_available_memory`) und ob die Freigabe im Profil steht.
 
 ## Gut zu wissen
+- llama.cpp läuft zum Vergleich neben MLX (Leon, 25.12.2026): `App/KI/LlamaAntrieb.swift`, fertige Bibliothek über `Pakete/llama`, GGUF Q4_K_M von unsloth. Umschalter und Vergleich auf der Testseite. Dort gehen nur Text und Denken. Im Simulator fehlt llama.cpp.
 - Die Regeln zum Suchen stehen in `Anweisung.txt` mit Absicht auf Englisch. Am 25.12.2026 mit dem echten E2B verglichen: so 10 von 10 richtig entschieden, auf Deutsch suchte es fast nie. Nach jeder Änderung daran `suche` in `KI prüfen` laufen lassen.
 - Dateien auf Hugging Face werden ausgetauscht. `fassung` ist deshalb ein fester Commit, jede Datei hat eine Prüfsumme.
 - Das Modell wird über die Klasse für Text und Bilder geladen (`MLXVLM`), nur sie kann das MTP-Hilfsmodell nutzen. Den Bildteil würde sie immer mit in den RAM laden, `Bildteil.auslagern` wirft ihn deshalb nach dem Laden und nach jeder Antwort mit Bildern wieder hinaus.
