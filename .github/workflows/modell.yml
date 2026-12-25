@@ -1,0 +1,60 @@
+name: Modell prüfen
+
+# Läuft auf Linux (günstig). Startet nur, wenn sich Prüfung oder Anweisung ändern.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - ".github/workflows/modell.yml"
+      - "scripts/modelltest.py"
+      - "App/Texte/Anweisung.txt"
+      - "App/Kern/Modelle.swift"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modell-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Datei und Fortsetzen prüfen
+        run: |
+          wert() { grep -m1 -E "^ +$1: \"" App/Kern/Modelle.swift | cut -d'"' -f2; }
+          ABLAGE=$(wert ablage); DATEI=$(wert datei); FASSUNG=$(wert fassung); SUMME=$(wert sha256)
+          echo "SUMME=$SUMME" >> "$GITHUB_ENV"
+          echo "In der App eingetragen: $ABLAGE $DATEI $FASSUNG $SUMME"
+          curl -sSf "https://huggingface.co/api/models/$ABLAGE" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print("Commit", d["sha"], "geändert", d["lastModified"], "gesperrt", d["gated"], "Lizenz", d.get("cardData",{}).get("license"))' 
+          URL="https://huggingface.co/$ABLAGE/resolve/$FASSUNG/$DATEI?download=true"
+          echo "URL=$URL" >> "$GITHUB_ENV"
+          echo "== Antwort vor der Weiterleitung"
+          curl -sSI "$URL" | grep -i -E '^(HTTP|x-linked|x-repo|location|accept-ranges)' | cut -c1-160
+          echo "== Teilstück ab der Mitte"
+          curl -sS -L -r 1073741824-1073741839 -D kopf.txt -o stueck.bin "$URL"
+          grep -i -E '^(HTTP|content-range|content-length)' kopf.txt
+          echo "== Kennung am Dateianfang"
+          curl -sS -L -r 0-7 "$URL"; echo
+
+      - name: Modell laden
+        run: |
+          curl -sSfL "$URL" -o modell.litertlm
+          stat -c 'Bytes %s' modell.litertlm
+          sha256sum modell.litertlm
+          free -m | head -2
+
+      - name: Fragen stellen
+        run: |
+          pip install -q litert-lm==0.21.0
+          python3 scripts/modelltest.py modell.litertlm 2> laufzeit.log || { tail -30 laufzeit.log; exit 1; }
+
+      - name: Prüfsumme mit der App vergleichen
+        if: always()
+        run: echo "$SUMME  modell.litertlm" | sha256sum -c -
