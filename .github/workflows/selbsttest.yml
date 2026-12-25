@@ -11,13 +11,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: selbsttest-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   selbsttest:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[selbsttest]')
+    # Hier und nicht oben, sonst bricht jeder andere Push einen laufenden Test ab.
+    concurrency:
+      group: selbsttest-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: xcode-27
     timeout-minutes: 30
     env:

@@ -32,7 +32,8 @@ jobs:
       - name: Kerntests
         run: |
           apt-get update -qq
-          apt-get install -y -qq libopenblas-dev liblapacke-dev gfortran >/dev/null
+          # python3 für Tests/testserver.py
+          apt-get install -y -qq libopenblas-dev liblapacke-dev gfortran python3 >/dev/null
           swift test
 
       - uses: actions/cache@v4
