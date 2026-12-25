@@ -12,6 +12,8 @@ import MLX
 // Pruefung ram ORDNER            lädt und entlädt mehrmals und prüft, ob RAM hängen bleibt
 // Pruefung werkzeug ORDNER       ruft die KI ein Werkzeug auf und versteht sie das Ergebnis? Dazu Denken
 // Pruefung suche ORDNER VON BIS  entscheidet die KI bei den 20 Testfragen richtig, ob sie sucht?
+//                                Dahinter geht der Name einer Fassung aus Anweisungen/
+// Pruefung vorlage ORDNER        zeigt, was die KI wirklich zu lesen bekommt
 // Pruefung fragen ORDNER [ZUFALL]  zeigt Antworten auf ein paar Fragen, zum Durchlesen
 
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -39,7 +41,7 @@ final class Gespraech {
   var ergebnis: @Sendable (Werkzeugaufruf) -> String = { _ in "Kein Ergebnis." }
 
   /// `kurz` nimmt eine winzige Anweisung. Auf dem Prozessor dauert jedes Token fast eine Sekunde.
-  init(_ ki: any Antrieb, kurz: Bool = false, werkzeuge: [Werkzeug] = []) throws {
+  init(_ ki: any Antrieb, kurz: Bool = false, werkzeuge: [Werkzeug] = [], fassung: String? = nil) throws {
     self.ki = ki
     self.werkzeuge = werkzeuge
     if kurz {
@@ -47,7 +49,8 @@ final class Gespraech {
       return
     }
     let datei = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent("../../../App/Texte/Anweisung.txt").standardized
+      .appendingPathComponent(fassung.map { "../../Anweisungen/\($0).txt" } ?? "../../../App/Texte/Anweisung.txt")
+      .standardized
     anweisung = Anweisung.ausfuellen(
       try String(contentsOf: datei, encoding: .utf8), appName: "Test", heute: Date(),
       werkzeuge: werkzeuge)
@@ -90,7 +93,10 @@ final class Gespraech {
       }
       switch art {
       case .stopp: pruefen("Stopp wird angenommen", await ki.stoppen())
-      case .abbruch, .beiEntscheidung: aufgabe.cancel()
+      case .abbruch: aufgabe.cancel()
+      case .beiEntscheidung:
+        // Anhalten behält das Gelesene, die nächste Frage geht dann viel schneller.
+        if benutzt.alle.count > vorher { aufgabe.cancel() } else if await !ki.stoppen() { aufgabe.cancel() }
       }
     }
     let ergebnisDerKI = try await aufgabe.value
@@ -233,6 +239,35 @@ case "werkzeug":
   pruefen("denkt nach dem Ausschalten nicht mehr", gespraech.gedanken.isEmpty)
   pruefen("kennt den Verlauf noch", antwort.contains("12"))
 
+case "vorlage":
+  let zerleger = try await Tokenlader().load(from: URL(fileURLWithPath: CommandLine.arguments[2]))
+  let gespraech = try Gespraech(MLXAntrieb(), werkzeuge: ueblicheWerkzeuge)
+  func zeigen(_ name: String, _ nachrichten: [[String: any Sendable]]) throws {
+    let token = try zerleger.applyChatTemplate(
+      messages: nachrichten, tools: ueblicheWerkzeuge.map(\.schema), additionalContext: ["enable_thinking": false])
+    print("\n== \(name), \(token.count) Token\n\(zerleger.decode(tokenIds: token, skipSpecialTokens: false))")
+  }
+  func teile(_ text: String) -> [[String: String]] { [["type": "text", "text": text]] }
+  let vorn: [String: any Sendable] = ["role": "system", "content": gespraech.anweisung]
+  let aufruf: [[String: any Sendable]] = [
+    ["type": "function", "function": ["name": "wetter", "arguments": ["ort": "Köln"] as [String: any Sendable]] as [String: any Sendable]]
+  ]
+  let frage = "Wie wird morgen das Wetter in Köln?"
+  try zeigen("Frage", [vorn, ["role": "user", "content": frage]])
+  try zeigen(
+    "Ergebnis, wie auf Linux",
+    [
+      vorn, ["role": "user", "content": frage], ["role": "assistant", "content": "", "tool_calls": aufruf],
+      ["role": "tool", "content": "7 Grad, Regen", "name": "wetter"],
+    ])
+  try zeigen(
+    "Ergebnis, wie auf dem iPhone",
+    [
+      vorn, ["role": "user", "content": teile(frage)],
+      ["role": "assistant", "content": [[String: String]](), "tool_calls": aufruf],
+      ["role": "tool", "content": teile("7 Grad, Regen"), "name": "wetter"],
+    ])
+
 case "suche":
   let ki = MLXAntrieb()
   try await laden(ki)
@@ -240,7 +275,8 @@ case "suche":
   var richtig = 0
   for frage in Testfrage.alle[von..<bis] {
     // Nach ein paar Wörtern ohne Aufruf steht fest, dass die KI selbst antwortet.
-    let gespraech = try Gespraech(ki, werkzeuge: ueblicheWerkzeuge)
+    let gespraech = try Gespraech(
+      ki, werkzeuge: ueblicheWerkzeuge, fassung: CommandLine.arguments.dropFirst(5).first)
     try await gespraech.fragen(frage.text, .beiEntscheidung, nachZeichen: 40)
     let gesucht = !gespraech.benutzt.alle.isEmpty
     if gesucht == frage.brauchtSuche { richtig += 1 }

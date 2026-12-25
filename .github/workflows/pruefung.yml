@@ -14,6 +14,10 @@ on:
       - "App/KI/Tokenlader.swift"
       - "App/Texte/Anweisung.txt"
   workflow_dispatch:
+    inputs:
+      befehle:
+        description: Was geprüft wird, als JSON-Liste. Leer heißt alles.
+        default: ""
 
 concurrency:
   group: pruefung-${{ github.ref }}
@@ -61,15 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        befehl:
-          - chat modell
-          - ram modell
-          - werkzeug modell
-          - fragen modell
-          - suche modell 0 5
-          - suche modell 5 10
-          - suche modell 10 15
-          - suche modell 15 20
+        befehl: ${{ fromJSON(inputs.befehle || '["chat modell", "ram modell", "werkzeug modell", "fragen modell", "suche modell 0 5", "suche modell 5 10", "suche modell 10 15", "suche modell 15 20"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
