@@ -1,6 +1,7 @@
 import Foundation
 
-/// Ersatz für App/Diagnose/Geraet.swift, das nur auf dem iPhone läuft.
+// Ersatz für App/Diagnose, das nur auf dem iPhone läuft.
+
 enum Geraet {
   static func ram() -> (jetzt: Int64, spitze: Int64) {
     let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
@@ -10,4 +11,9 @@ enum Geraet {
     }
     return (wert("VmRSS"), wert("VmHWM"))
   }
+}
+
+struct Protokoll {
+  static let gemeinsam = Protokoll()
+  func schreiben(_ text: String) { print("  [Protokoll] \(text)") }
 }

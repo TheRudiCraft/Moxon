@@ -10,6 +10,7 @@ on:
       - "Pruefung/**"
       - "App/Kern/**"
       - "App/KI/MLXAntrieb.swift"
+      - "App/KI/Bildteil.swift"
       - "App/KI/Tokenlader.swift"
       - "App/Texte/Anweisung.txt"
   workflow_dispatch:
@@ -56,11 +57,19 @@ jobs:
     needs: bauen
     runs-on: ubuntu-latest
     container: swift:6.4-noble
-    timeout-minutes: 35
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        befehl: ["chat", "ram", "fragen"]
+        befehl:
+          - chat modell
+          - ram modell
+          - werkzeug modell
+          - fragen modell
+          - suche modell 0 5
+          - suche modell 5 10
+          - suche modell 10 15
+          - suche modell 15 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -81,4 +90,4 @@ jobs:
           sha256sum -c summen.txt
 
       - name: ${{ matrix.befehl }}
-        run: werkzeug/Pruefung ${{ matrix.befehl }} modell
+        run: werkzeug/Pruefung ${{ matrix.befehl }}

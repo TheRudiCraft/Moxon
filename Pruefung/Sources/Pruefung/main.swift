@@ -10,6 +10,8 @@ import MLX
 // Pruefung liste                 gibt aus, was geladen werden muss: Prüfsumme, Name, Adresse
 // Pruefung chat ORDNER           chattet mit dem Modell in ORDNER und prüft das Verhalten
 // Pruefung ram ORDNER            lädt und entlädt mehrmals und prüft, ob RAM hängen bleibt
+// Pruefung werkzeug ORDNER       ruft die KI ein Werkzeug auf und versteht sie das Ergebnis? Dazu Denken
+// Pruefung suche ORDNER VON BIS  entscheidet die KI bei den 20 Testfragen richtig, ob sie sucht?
 // Pruefung fragen ORDNER [ZUFALL]  zeigt Antworten auf ein paar Fragen, zum Durchlesen
 
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -22,17 +24,24 @@ func pruefen(_ was: String, _ stimmt: Bool) {
   print(stimmt ? "ok      \(was)" : "FEHLER  \(was)")
 }
 
-/// Führt einen Chat so, wie es App/Chat.swift tut.
+/// Führt einen Chat so, wie es App/Zustand/Gespraech.swift tut.
 final class Gespraech {
   let ki: any Antrieb
   let anweisung: String
+  let werkzeuge: [Werkzeug]
+  var denken = false
   var chat = UUID()
   var verlauf: [Nachricht] = []
   var messung: Antwortmessung?
+  var gedanken = ""
+  /// Was die KI aufgerufen hat, und was sie zurückbekommt.
+  let benutzt = Liste()
+  var ergebnis: @Sendable (Werkzeugaufruf) -> String = { _ in "Kein Ergebnis." }
 
   /// `kurz` nimmt eine winzige Anweisung. Auf dem Prozessor dauert jedes Token fast eine Sekunde.
-  init(_ ki: any Antrieb, kurz: Bool = false) throws {
+  init(_ ki: any Antrieb, kurz: Bool = false, werkzeuge: [Werkzeug] = []) throws {
     self.ki = ki
+    self.werkzeuge = werkzeuge
     if kurz {
       anweisung = "Antworte kurz auf Deutsch."
       return
@@ -40,36 +49,60 @@ final class Gespraech {
     let datei = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .appendingPathComponent("../../../App/Texte/Anweisung.txt").standardized
     anweisung = Anweisung.ausfuellen(
-      try String(contentsOf: datei, encoding: .utf8), appName: "Test", heute: Date())
+      try String(contentsOf: datei, encoding: .utf8), appName: "Test", heute: Date(),
+      werkzeuge: werkzeuge)
   }
 
-  enum Unterbrechung { case stopp, abbruch }
+  enum Unterbrechung { case stopp, abbruch, beiEntscheidung }
 
   /// `nachZeichen` unterbricht die Antwort, sobald so viel Text da ist.
   @discardableResult
   func fragen(_ frage: String, _ art: Unterbrechung? = nil, nachZeichen: Int = 0) async throws -> String {
     print("\n> \(frage)")
-    let text = Text()
-    let (ki, chat, verlauf, anweisung) = (ki, chat, verlauf, anweisung)
+    let (text, gedacht, ende) = (Text(), Text(), Text())
+    let nachricht = Nachricht(rolle: .ich, text: frage)
+    let auftrag = Auftrag(
+      chat: chat, verlauf: verlauf, frage: nachricht, anweisung: anweisung, denken: denken,
+      werkzeuge: werkzeuge)
+    let (ki, benutzt, ergebnis) = (ki, benutzt, ergebnis)
     let aufgabe = Task {
-      try await ki.antworten(auf: frage, chat: chat, verlauf: verlauf, anweisung: anweisung) {
-        text.anhaengen($0)
-        print($0, terminator: "")
+      defer { ende.anhaengen("da") }
+      return try await ki.antworten(auftrag) { aufruf in
+        print("  [\(aufruf.werkzeug) \(aufruf.angaben)]")
+        benutzt.dazu(aufruf)
+        // Eine Weile beschäftigt, wie ein echtes Werkzeug.
+        try? await Task.sleep(for: .milliseconds(300))
+        return ergebnis(aufruf)
+      } ereignis: {
+        switch $0 {
+        case .text(let stueck):
+          text.anhaengen(stueck)
+          print(stueck, terminator: "")
+        case .gedanke(let stueck): gedacht.anhaengen(stueck)
+        case .vonVorn: print("\n  [noch einmal von vorn]")
+        }
       }
     }
     if let art {
-      while text.inhalt.count < nachZeichen { try await Task.sleep(for: .milliseconds(20)) }
+      let vorher = benutzt.alle.count
+      while ende.inhalt.isEmpty, text.inhalt.count < nachZeichen, art != .beiEntscheidung || benutzt.alle.count == vorher {
+        try await Task.sleep(for: .milliseconds(20))
+      }
       switch art {
       case .stopp: pruefen("Stopp wird angenommen", await ki.stoppen())
-      case .abbruch: aufgabe.cancel()
+      case .abbruch, .beiEntscheidung: aufgabe.cancel()
       }
     }
-    let ergebnis = try await aufgabe.value
-    messung = ergebnis.messung
-    print("\n  [\(ergebnis.ende)] \(ergebnis.messung?.zeile ?? "ohne Messwerte")")
-    pruefen("endet wie erwartet", ergebnis.ende == (art == nil ? .fertig : .gestoppt))
+    let ergebnisDerKI = try await aufgabe.value
+    messung = ergebnisDerKI.messung
+    gedanken = gedacht.inhalt
+    if !gedanken.isEmpty { print("\n  [gedacht: \(gedanken.replacingOccurrences(of: "\n", with: " "))]") }
+    print("\n  [\(ergebnisDerKI.ende)] \(ergebnisDerKI.messung?.zeile ?? "ohne Messwerte")")
+    if art != .beiEntscheidung {
+      pruefen("endet wie erwartet", ergebnisDerKI.ende == (art == nil ? .fertig : .gestoppt))
+    }
     self.verlauf += [
-      Nachricht(rolle: .ich, text: frage),
+      nachricht,
       Nachricht(
         rolle: .ki, text: text.inhalt.trimmingCharacters(in: .whitespacesAndNewlines),
         stand: art == nil ? .fertig : .gestoppt),
@@ -84,6 +117,18 @@ final class Text: @unchecked Sendable {
   var inhalt: String { sperre.withLock { gesammelt } }
   func anhaengen(_ stueck: String) { sperre.withLock { gesammelt += stueck } }
 }
+
+final class Liste: @unchecked Sendable {
+  private let sperre = NSLock()
+  private var aufrufe: [Werkzeugaufruf] = []
+  var alle: [Werkzeugaufruf] { sperre.withLock { aufrufe } }
+  func dazu(_ aufruf: Werkzeugaufruf) { sperre.withLock { aufrufe.append(aufruf) } }
+}
+
+/// Was in der App von Anfang an eingeschaltet ist.
+let ueblicheWerkzeuge = [
+  Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter,
+]
 
 /// Speicher, den MLX selbst belegt. Unabhängig davon, was Linux mit freigegebenem RAM macht.
 func entladen(_ ki: any Antrieb) async {
@@ -143,6 +188,66 @@ case "chat":
   antwort = try await gespraech.fragen("Wie heißt mein Hund? Antworte in einem Satz.")
   pruefen("neuer Chat weiß nichts vom alten", !antwort.contains("Balu"))
 
+  // Wie beim Bearbeiten einer eigenen Nachricht: Ab da ist der Verlauf ein anderer.
+  gespraech.verlauf = []
+  try await gespraech.fragen("Mein Hund heißt Rex. Sag nur: verstanden.")
+  antwort = try await gespraech.fragen("Wie heißt mein Hund? Nur der Name.")
+  pruefen("nach dem Bearbeiten zählt nur das Neue", antwort.contains("Rex"))
+
+  // Die Überschrift entsteht nebenbei und darf den Chat nicht stören.
+  let titel = Titel.saeubern(
+    try await ki.nebenbei(
+      Titel.auftrag(frage: "Wie bringe ich einem Welpen Sitz bei?", antwort: "Mit Leckerli und Geduld."),
+      hoechstens: 16))
+  print("\nÜberschrift: \(titel ?? "keine")")
+  pruefen("findet eine Überschrift", titel != nil)
+  antwort = try await gespraech.fragen("Und wie heißt mein Hund? Nur der Name.")
+  pruefen("Überschrift stört den Chat nicht", antwort.contains("Rex") && (gespraech.messung?.gelesen ?? 999) < 60)
+
+case "werkzeug":
+  let ki = MLXAntrieb()
+  try await laden(ki)
+  let gespraech = try Gespraech(ki, kurz: true, werkzeuge: [Werkzeugliste.wetter, Werkzeugliste.websuche])
+  gespraech.ergebnis = { aufruf in
+    aufruf.werkzeug == "wetter" ? "Köln, morgen: 7 Grad, Regen, Wind 20 km/h." : "Keine Treffer."
+  }
+  var antwort = try await gespraech.fragen("Wie wird morgen das Wetter in Köln?")
+  let aufruf = gespraech.benutzt.alle.first
+  pruefen("ruft das richtige Werkzeug auf", aufruf?.werkzeug == "wetter")
+  pruefen("gibt den Ort richtig an", aufruf?.text("ort")?.contains("Köln") == true)
+  pruefen("benutzt das Ergebnis", antwort.contains("7") || antwort.lowercased().contains("regen"))
+  pruefen("zeigt keine Steuerzeichen", !antwort.contains("<") && !antwort.contains("|"))
+  let bisher = gespraech.benutzt.alle.count
+  antwort = try await gespraech.fragen("Danke! Was ist 3 mal 4?")
+  pruefen("rechnet ohne Werkzeug", gespraech.benutzt.alle.count == bisher && antwort.contains("12"))
+
+  gespraech.chat = UUID()
+  gespraech.verlauf = []
+  gespraech.denken = true
+  antwort = try await gespraech.fragen("Anna ist 3 Jahre älter als Ben, zusammen sind sie 21. Wie alt ist Ben?")
+  pruefen("denkt vorher nach", !gespraech.gedanken.isEmpty)
+  pruefen("Gedanken stehen nicht in der Antwort", !antwort.contains("<") && !antwort.contains("|"))
+  pruefen("rechnet richtig", antwort.contains("9"))
+  gespraech.denken = false
+  antwort = try await gespraech.fragen("Und Anna? Nur die Zahl.")
+  pruefen("denkt nach dem Ausschalten nicht mehr", gespraech.gedanken.isEmpty)
+  pruefen("kennt den Verlauf noch", antwort.contains("12"))
+
+case "suche":
+  let ki = MLXAntrieb()
+  try await laden(ki)
+  let (von, bis) = (Int(CommandLine.arguments[3])!, Int(CommandLine.arguments[4])!)
+  var richtig = 0
+  for frage in Testfrage.alle[von..<bis] {
+    // Nach ein paar Wörtern ohne Aufruf steht fest, dass die KI selbst antwortet.
+    let gespraech = try Gespraech(ki, werkzeuge: ueblicheWerkzeuge)
+    try await gespraech.fragen(frage.text, .beiEntscheidung, nachZeichen: 40)
+    let gesucht = !gespraech.benutzt.alle.isEmpty
+    if gesucht == frage.brauchtSuche { richtig += 1 }
+    print(gesucht == frage.brauchtSuche ? "richtig" : "FALSCH", gesucht ? "gesucht" : "nicht gesucht")
+  }
+  print("\n\(richtig) von \(bis - von) richtig entschieden")
+
 case "ram":
   let ki = MLXAntrieb()
   var staende: [Int64] = []
@@ -178,7 +283,7 @@ case "fragen":
   }
 
 default:
-  print("Aufruf: Pruefung liste | chat ORDNER | ram ORDNER | fragen ORDNER [ZUFALL]")
+  print("Aufruf: Pruefung liste | chat ORDNER | ram ORDNER | werkzeug ORDNER | suche ORDNER VON BIS | fragen ORDNER [ZUFALL]")
 }
 if fehler > 0 { print("\nPRÜFUNG MIT \(fehler) FEHLERN") }
 exit(fehler == 0 ? 0 : 1)
