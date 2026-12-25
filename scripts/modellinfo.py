@@ -4,6 +4,7 @@ Aufruf: modellinfo.py ABLAGE [ABLAGE ...]. Lädt keine ganzen Gewichte.
 """
 
 import collections
+import hashlib
 import json
 import struct
 import sys
@@ -45,11 +46,19 @@ for ablage in sys.argv[1:]:
         continue
     print("  Commit", info["sha"], "geändert", info["lastModified"], "gesperrt", info["gated"],
           "Lizenz", info.get("cardData", {}).get("license"), "Basis", info.get("cardData", {}).get("base_model"))
+    adresse = f"{HF}/{ablage}/resolve/{info['sha']}/"
     dateien = json.loads(holen(f"{HF}/api/models/{ablage}/tree/{info['sha']}?recursive=true")[1])
     for datei in dateien:
         if datei["type"] == "file":
-            print(f"  {datei['size']:>11}  {datei.get('lfs', {}).get('oid', '-'):64}  {datei['path']}")
-    adresse = f"{HF}/{ablage}/resolve/{info['sha']}/"
+            summe = datei.get("lfs", {}).get("oid")
+            if not summe:
+                # Kleine Dateien haben auf Hugging Face keine SHA-256, also selbst rechnen.
+                status, inhalt = holen(adresse + datei["path"], f"0-{datei['size'] - 1}")
+                summe = hashlib.sha256(inhalt).hexdigest()
+                if len(inhalt) != datei["size"]:
+                    summe = f"falsche Länge {len(inhalt)}"
+                summe += f" ({status})"
+            print(f"  {datei['size']:>11}  {summe:70}  {datei['path']}")
     for datei in dateien:
         if datei["path"].endswith(".safetensors"):
             print("  Teilstück aus der Mitte:", holen(adresse + datei["path"], "1000-1015")[0])
