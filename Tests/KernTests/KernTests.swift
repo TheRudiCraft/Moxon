@@ -82,27 +82,44 @@ final class GedaechtnisTests: XCTestCase {
     XCTAssertTrue(Gedaechtnis.letztePaare([ich("a"), ki("b")], platz: 5).isEmpty)
   }
 
+  private func auftrag(_ frage: String, _ verlauf: [Nachricht] = [], anweisung: String = "y") -> Auftrag {
+    Auftrag(chat: UUID(), verlauf: verlauf, frage: ich(frage), anweisung: anweisung)
+  }
+
   func testKurzerVerlaufBleibtGanz() {
     let verlauf = (1...20).flatMap { [ich("Frage \($0)"), ki("Antwort \($0)")] }
-    XCTAssertEqual(
-      Gedaechtnis.behalten(verlauf, frage: "x", anweisung: "y", kontext: Modell.klein.kontext), verlauf)
+    XCTAssertEqual(Gedaechtnis.behalten(auftrag("x", verlauf), kontext: Modell.klein.kontext), verlauf)
   }
 
   func testNachDemKuerzenIstNichtSofortWiederVoll() {
     let kontext = Modell.klein.kontext
     let anweisung = String(repeating: "x", count: 1100)
     let verlauf = (1...200).flatMap { _ in [ich("Wort"), ki(String(repeating: "Wort ", count: 60))] }
-    let rest = Gedaechtnis.behalten(verlauf, frage: "Wort", anweisung: anweisung, kontext: kontext)
+    let rest = Gedaechtnis.behalten(auftrag("Wort", verlauf, anweisung: anweisung), kontext: kontext)
     XCTAssertGreaterThan(rest.count, 10)
     XCTAssertLessThan(rest.count, verlauf.count)
-    let belegt = (rest.map(\.text) + [anweisung]).reduce(0) { $0 + Gedaechtnis.schaetzung($1) }
-    XCTAssertFalse(Gedaechtnis.istVoll(belegt: belegt, frage: "Wort", kontext: kontext))
+    let belegt = rest.reduce(Gedaechtnis.schaetzung(anweisung)) { $0 + Gedaechtnis.schaetzung($1) }
+    XCTAssertFalse(Gedaechtnis.istVoll(belegt: belegt, frage: ich("Wort"), kontext: kontext))
   }
 
   func testZuLangeFrage() {
-    XCTAssertTrue(Gedaechtnis.fragePasst("Hallo", anweisung: "x", kontext: 6000))
-    XCTAssertFalse(
-      Gedaechtnis.fragePasst(String(repeating: "Wort ", count: 2000), anweisung: "x", kontext: 6000))
+    XCTAssertTrue(Gedaechtnis.fragePasst(auftrag("Hallo"), kontext: 6000))
+    XCTAssertFalse(Gedaechtnis.fragePasst(auftrag(String(repeating: "Wort ", count: 2100)), kontext: 6000))
+  }
+
+  func testBilderUndDateienZaehlenMit() {
+    var frage = ich("Was ist das?")
+    let ohne = Gedaechtnis.schaetzung(frage)
+    frage.anhaenge = [Anhang(art: .bild, name: "", ablage: "a.jpg")]
+    XCTAssertEqual(Gedaechtnis.schaetzung(frage), ohne + Gedaechtnis.jeBild)
+    frage.anhaenge[0].auszug = "Ein Hund"
+    XCTAssertLessThan(Gedaechtnis.schaetzung(frage), ohne + Gedaechtnis.jeBild)
+    XCTAssertTrue(frage.fuerKI.contains("Ein Hund"))
+  }
+
+  func testPlatzFuerWerkzeugWirdKleinerAberNieNull() {
+    XCTAssertEqual(Gedaechtnis.platzFuerWerkzeug(belegt: 900, kontext: 8192), 9000)
+    XCTAssertEqual(Gedaechtnis.platzFuerWerkzeug(belegt: 8000, kontext: 8192), 1200)
   }
 }
 
@@ -114,7 +131,14 @@ final class SonstigeTests: XCTestCase {
     let fertig = Anweisung.ausfuellen(
       vorlage, appName: "Testname", heute: Date(timeIntervalSince1970: 1_798_185_600),
       zeitzone: TimeZone(identifier: "Europe/Berlin")!)
-    XCTAssertFalse(fertig.contains("{"))
+    XCTAssertFalse(fertig.contains("{"), fertig)
+    XCTAssertFalse(fertig.contains("Werkzeug"))
+    let mit = Anweisung.ausfuellen(
+      vorlage, appName: "Testname", heute: Date(), werkzeuge: [Werkzeug(name: "a", erklaerung: "b")],
+      eigene: " Nenn mich Leon. ")
+    XCTAssertFalse(mit.contains("{"), mit)
+    XCTAssertTrue(mit.contains("Werkzeug"))
+    XCTAssertTrue(mit.hasSuffix("Nenn mich Leon."))
     XCTAssertTrue(fertig.hasPrefix("Du bist Testname,"))
     XCTAssertTrue(fertig.contains("Freitag, 25. Dezember 2026"), fertig)
   }
@@ -129,12 +153,16 @@ final class SonstigeTests: XCTestCase {
   }
 
   func testAngabenZumModell() {
-    let modell = Modell.klein
+    for modell in Modell.Stufe.allCases.compactMap(\.modell) {
     XCTAssertEqual(Set(modell.dateien.map(\.name)).count, modell.dateien.count)
     for datei in modell.dateien {
       XCTAssertEqual(modell.adresse(datei).host, "huggingface.co")
       XCTAssertEqual(modell.adresse(datei).lastPathComponent, datei.name)
       XCTAssertEqual(datei.sha256.count, 64)
     }
+    }
+    XCTAssertNil(Modell.Stufe.gross.modell)
+    // Hängt an diesem Ordnernamen: das schon geladene Modell auf Leons iPhone.
+    XCTAssertEqual(Modell.klein.kennung, "klein-238767527555")
   }
 }

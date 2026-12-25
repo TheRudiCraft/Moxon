@@ -7,7 +7,8 @@ import Foundation
 /// anbinden und ihn in App/KI/KI.swift eintragen. Download, Import, Chat und Testseite bleiben gleich.
 protocol Antrieb: Sendable {
   /// Ist besetzt, solange gerechnet wird. Beim Verlassen der App wartet der Hauptfaden darauf,
-  /// weil iOS Apps beendet, die im Hintergrund die Grafikeinheit benutzen.
+  /// weil iOS Apps beendet, die im Hintergrund die Grafikeinheit benutzen. Während ein Werkzeug
+  /// arbeitet, wird nicht gerechnet.
   var rechnet: DispatchGroup { get }
 
   /// Lädt das Modell aus `ordner` in den RAM. Ein vorher geladenes verschwindet zuerst.
@@ -17,17 +18,44 @@ protocol Antrieb: Sendable {
   /// er ist klein.
   func entladen() async
 
-  /// Schreibt eine Antwort und meldet jedes Textstück an `stueck`. `chat` unterscheidet Chats,
-  /// `verlauf` ist alles vor der Frage. Wird die umgebende Aufgabe abgebrochen, endet die Antwort
-  /// sofort mit `.gestoppt`.
+  /// Schreibt eine Antwort und meldet dabei alles an `ereignis`. Ruft die KI ein Werkzeug auf,
+  /// läuft `ausfuehren` und die KI liest das Ergebnis. Wird die umgebende Aufgabe abgebrochen,
+  /// endet die Antwort sofort mit `.gestoppt`.
   func antworten(
-    auf frage: String, chat: UUID, verlauf: [Nachricht], anweisung: String,
-    stueck: @escaping @Sendable (String) -> Void
+    _ auftrag: Auftrag,
+    ausfuehren: @escaping @Sendable (Werkzeugaufruf) async -> String,
+    ereignis: @escaping @Sendable (Ereignis) -> Void
   ) async throws -> Antwortergebnis
+
+  /// Beantwortet eine kleine Frage neben dem Chat her, etwa für die Überschrift. Der Chat und
+  /// sein berechneter Verlauf merken davon nichts.
+  func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String
 
   /// Beendet die laufende Antwort sauber, der berechnete Verlauf bleibt erhalten. `false`, wenn
   /// noch kein Text da ist, dann muss die Aufgabe abgebrochen werden.
   func stoppen() async -> Bool
+}
+
+struct Auftrag: Sendable {
+  /// Unterscheidet Chats.
+  var chat: UUID
+  /// Alles vor der Frage.
+  var verlauf: [Nachricht] = []
+  var frage: Nachricht
+  var anweisung: String
+  var denken = false
+  var werkzeuge: [Werkzeug] = []
+  /// Wo die Bilder liegen.
+  var anhaenge = URL(fileURLWithPath: "/")
+  /// Höchstens so viele Werkzeugaufrufe je Antwort.
+  var aufrufe = 4
+}
+
+enum Ereignis: Sendable, Equatable {
+  case text(String)
+  case gedanke(String)
+  /// Alles Bisherige verwerfen, die Antwort beginnt noch einmal.
+  case vonVorn
 }
 
 enum Antwortende: Sendable { case fertig, gestoppt, abgeschnitten }
