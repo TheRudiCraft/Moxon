@@ -121,7 +121,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls bilder/* >/dev/null 2>&1 || exit 0
+          [ -f build.log ] || exit 0; mkdir -p bilder
           for bild in bilder/*.png; do
             [ -f "$bild" ] && sips -s format jpeg -s formatOptions 85 "$bild" --out "${bild%.png}.jpg" >/dev/null && rm "$bild"
           done

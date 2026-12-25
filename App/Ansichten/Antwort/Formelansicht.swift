@@ -27,53 +27,6 @@ struct Formelzeile: View {
   }
 }
 
-/// Seitlich wischbar, sobald der Inhalt breiter ist als der Platz. Wo es weitergeht, läuft er aus.
-struct Seitlich<Inhalt: View>: View {
-  @ViewBuilder let inhalt: Inhalt
-
-  var body: some View {
-    ScrollView(.horizontal) { inhalt }
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .scrollIndicators(.hidden)
-      .modifier(Auslauf())
-      // Formeln, Tabellen und Code laufen immer von links nach rechts.
-      .environment(\.layoutDirection, .leftToRight)
-  }
-}
-
-private struct Auslauf: ViewModifier {
-  @State private var links = false
-  @State private var rechts = false
-
-  func body(content: Content) -> some View {
-    content
-      .onScrollGeometryChange(for: Bool.self) { mass in
-        mass.contentOffset.x > 4
-      } action: { _, neu in
-        links = neu
-      }
-      .onScrollGeometryChange(for: Bool.self) { mass in
-        mass.contentSize.width - mass.contentOffset.x - mass.containerSize.width > 4
-      } action: { _, neu in
-        rechts = neu
-      }
-      .mask {
-        HStack(spacing: 0) {
-          rand(links, .leading, .trailing)
-          Color.black
-          rand(rechts, .trailing, .leading)
-        }
-      }
-  }
-
-  private func rand(_ blass: Bool, _ aussen: UnitPoint, _ innen: UnitPoint) -> some View {
-    LinearGradient(
-      colors: [Color.black.opacity(blass ? 0 : 1), Color.black], startPoint: aussen, endPoint: innen
-    )
-    .frame(width: 26)
-  }
-}
-
 /// Formeln mitten im Text sind Bilder, die SwiftUI wie einen Buchstaben setzt.
 @MainActor
 enum Formelbild {
