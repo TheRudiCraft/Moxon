@@ -5,6 +5,7 @@ struct Seitenleiste: View {
   let schliessen: () -> Void
 
   @Environment(Zentrale.self) private var zentrale
+  @Environment(\.dynamicTypeSize) private var schriftgroesse
   @State private var suche = ""
   @State private var offeneOrdner: Set<UUID> = []
   @State private var benannt: Benannt?
@@ -137,7 +138,7 @@ struct Seitenleiste: View {
         schliessen()
       } label: {
         VStack(alignment: .leading, spacing: 3) {
-          Text(fund.chat.anzeigetitel).font(Gestalt.Schrift.text).foregroundStyle(Gestalt.Farbe.text).lineLimit(1)
+          Text(fund.chat.anzeigetitel).font(Gestalt.Schrift.text).foregroundStyle(Gestalt.Farbe.text).lineLimit(zeilen).multilineTextAlignment(.leading)
           if let ausschnitt = fund.ausschnitt {
             Text(ausschnitt).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).lineLimit(2)
           }
@@ -152,6 +153,9 @@ struct Seitenleiste: View {
   }
 
   // MARK: Zeilen
+
+  /// Bei sehr großer Schrift wäre von einem langen Namen sonst kaum etwas zu lesen.
+  private var zeilen: Int { schriftgroesse.isAccessibilitySize ? 2 : 1 }
 
   private func ueberschrift(_ text: String) -> some View {
     Text(text).font(Gestalt.Schrift.abschnitt).foregroundStyle(Gestalt.Farbe.nebentext)
@@ -178,7 +182,7 @@ struct Seitenleiste: View {
       schliessen()
     } label: {
       HStack(spacing: 8) {
-        Text(chat.anzeigetitel).font(Gestalt.Schrift.text).foregroundStyle(Gestalt.Farbe.text).lineLimit(1)
+        Text(chat.anzeigetitel).font(Gestalt.Schrift.text).foregroundStyle(Gestalt.Farbe.text).lineLimit(zeilen).multilineTextAlignment(.leading)
         Spacer(minLength: 0)
         if zentrale.istAmAntworten(chat.id) { Moxonzeichen(regung: .schreibt, groesse: 20) }
       }
@@ -209,7 +213,7 @@ struct Seitenleiste: View {
       }
     } label: {
       HStack(spacing: 8) {
-        Text(ordner.name).foregroundStyle(Gestalt.Farbe.text).lineLimit(1)
+        Text(ordner.name).foregroundStyle(Gestalt.Farbe.text).lineLimit(zeilen).multilineTextAlignment(.leading)
         Spacer(minLength: 0)
         Text(anzahl, format: .number).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
         Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
