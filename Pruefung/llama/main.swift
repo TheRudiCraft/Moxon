@@ -8,7 +8,11 @@ import Foundation
 
 final class Protokoll: @unchecked Sendable {
   static let gemeinsam = Protokoll()
-  func schreiben(_ text: String) { sagen("  [Protokoll] \(text.trimmingCharacters(in: .newlines))") }
+  private(set) var rechenfehler = 0
+  func schreiben(_ text: String) {
+    if text.contains("Rechnen fehlgeschlagen") { rechenfehler += 1 }
+    sagen("  [Protokoll] \(text.trimmingCharacters(in: .newlines))")
+  }
 }
 
 enum Geraet {
@@ -359,6 +363,7 @@ for zeichen in [9_000, 14_000] {
   let (w, m) = try await fragen(ki, a, werkzeugantwort: bitcoinergebnis(zeichen: zeichen))
   sagen("  MESSUNG \(zeichen) Zeichen: \(Int(-beginn.timeIntervalSinceNow)) s, \(m.messung?.zeile ?? "")")
   pruefen(w.text.contains("46.123"), "nennt den Kurs genau bei \(zeichen) Zeichen")
+  pruefen(Protokoll.gemeinsam.rechenfehler == 0, "langes Suchergebnis ohne Rechenfehler")
 }
 
 sagen("\n== Rechner")

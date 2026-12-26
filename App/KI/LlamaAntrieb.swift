@@ -643,15 +643,19 @@
 
     private func rechnen(_ token: [llama_token]) throws {
       var token = token
-      let status = token.withUnsafeMutableBufferPointer {
-        llama_decode(lauf, llama_batch_get_one($0.baseAddress, Int32($0.count)))
+      // llama.cpp nimmt höchstens 512 auf einmal. Ein Suchergebnis ist schnell länger.
+      for anfang in stride(from: 0, to: token.count, by: 512) {
+        let anzahl = min(512, token.count - anfang)
+        let status = token.withUnsafeMutableBufferPointer {
+          llama_decode(lauf, llama_batch_get_one($0.baseAddress! + anfang, Int32(anzahl)))
+        }
+        guard status == 0 else {
+          vergessen()
+          Protokoll.gemeinsam.schreiben("llama: Rechnen fehlgeschlagen, Status \(status), iPhone \(Geraet.waerme)")
+          throw Llamafehler.rechnen
+        }
+        imSpeicher += token[anfang..<(anfang + anzahl)]
       }
-      guard status == 0 else {
-        vergessen()
-        Protokoll.gemeinsam.schreiben("llama: Rechnen fehlgeschlagen, Status \(status), iPhone \(Geraet.waerme)")
-        throw Llamafehler.rechnen
-      }
-      imSpeicher += token
     }
 
     /// Nach einem Rechenfehler, etwa wenn die Grafikeinheit bei Hitze aussetzt: kurz warten und
