@@ -1,6 +1,6 @@
 name: MoE ausprobieren
 
-# Vorübergehend: Wie gut ist das Deutsch kleiner MoE- und Bonsai-Modelle? Rechnet auf dem Prozessor und sagt
+# Vorübergehend: Wie gut ist das Deutsch kleiner MoE-Modelle? Rechnet auf dem Prozessor und sagt
 # nichts über Tempo oder RAM auf dem iPhone. Läuft nur, wenn sich diese Datei ändert.
 on:
   push:
@@ -20,30 +20,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Bienenelfe-Mini
-            ablage: Aleph-Alpha/Bienenelfe-Mini-GGUF
-            datei: Bienenelfe-Mini-Q4_K_M.gguf
-          - name: Ternary-Bonsai-2-9B
-            ablage: prism-ml/Ternary-Bonsai-2-9B-gguf
-            datei: Ternary-Bonsai-2-9B-Q2_0.gguf
-          - name: Ternary-Bonsai-2-4B
-            ablage: prism-ml/Ternary-Bonsai-2-4B-gguf
-            datei: Ternary-Bonsai-2-4B-Q2_0.gguf
-          - name: MiniCPM5-15B-A2.5B
-            ablage: openbmb/MiniCPM5-15B-A2.5B-GGUF
-            datei: MiniCPM5-15B-A2.5B-Q4_K_M.gguf
-          - name: LFM2.5-8B-A1B
-            ablage: LiquidAI/LFM2.5-8B-A1B-GGUF
-            datei: LFM2.5-8B-A1B-Q4_K_M.gguf
-          - name: LFM2.5-24B-A2B
-            ablage: LiquidAI/LFM2.5-24B-A2B-GGUF
-            datei: LFM2.5-24B-A2B-Q4_K_M.gguf
-          - name: LFM3-1.7B
-            ablage: LiquidAI/LFM3-1.7B-GGUF
-            datei: LFM3-1.7B-Q4_K_M.gguf
-          # 0,6B rechnen je Wort. Welche GGUF-Fassung es gibt, sucht der Schritt unten selbst.
-          - name: Marco-Nano-Instruct
-            suche: Marco-Nano-Instruct
+          - name: Ling-3.0-tiny
+            ablage: bartowski/Ling-3.0-tiny-GGUF
+            datei: Ling-3.0-tiny-Q4_K_M.gguf
+            urmodell: inclusionAI/Ling-3.0-tiny
+          - name: Trinity-Nano
+            ablage: arcee-ai/Trinity-Nano-Preview-GGUF
+            datei: Trinity-Nano-Preview-Q4_K_M.gguf
+            urmodell: arcee-ai/Trinity-Nano-Preview
+          - name: Granite-4.0-H-Tiny
+            ablage: ibm-granite/granite-4.0-h-tiny-GGUF
+            datei: granite-4.0-h-tiny-Q4_K_M.gguf
+            urmodell: ibm-granite/granite-4.0-h-tiny
+          # Nur von Dritten als GGUF, der Dateiname wird unten gesucht.
+          - name: ZAYA1-8B
+            ablage: 1bit-MONSTER/ZAYA1-8B-GGUF
+            urmodell: Zyphra/ZAYA1-8B
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -60,19 +52,15 @@ jobs:
         run: |
           ablage="${{ matrix.ablage }}"
           datei="${{ matrix.datei }}"
-          if [ -n "${{ matrix.suche }}" ]; then
-            echo "--- Modellkarte"
-            curl -sSfL "https://huggingface.co/api/models/ATH-MaaS/${{ matrix.suche }}" \
-              | jq -c '{lizenz: .cardData.license, sprachen: .cardData.language, bauart: .config.model_type}'
-            echo "--- Fassungen als GGUF"
-            curl -sSfL "https://huggingface.co/api/models?search=${{ matrix.suche }}&filter=gguf&sort=downloads&limit=20" \
-              | jq -r '.[] | "\(.id)  \(.downloads) Downloads"' | tee /tmp/ablagen
-            for a in $(cut -d' ' -f1 /tmp/ablagen); do
-              datei=$(curl -sSfL "https://huggingface.co/api/models/$a" | jq -r '[.siblings[].rfilename | select(test("q4_k_m\\.gguf$"; "i"))][0] // empty')
-              [ -n "$datei" ] && { ablage="$a"; break; }
-            done
+          if [ -z "$datei" ]; then
+            curl -sSfL "https://huggingface.co/api/models/$ablage" | jq -r '.siblings[].rfilename' | tee /tmp/dateien
+            datei=$(grep -iE 'q4_k_m\.gguf$' /tmp/dateien | head -1)
             test -n "$datei" || { echo "Keine GGUF-Datei in Q4_K_M gefunden"; exit 1; }
           fi
+          echo "--- Empfohlene Einstellungen"
+          curl -sSfL "https://huggingface.co/${{ matrix.urmodell }}/resolve/main/generation_config.json" \
+            | tee /tmp/einstellungen.json || echo '{}' > /tmp/einstellungen.json
+          echo
           echo "Genommen: $ablage / $datei"
           curl -sSfL --retry 3 -o /tmp/modell.gguf "https://huggingface.co/$ablage/resolve/main/$datei"
           ls -l /tmp/modell.gguf
@@ -100,9 +88,10 @@ jobs:
               'Zwei Städte liegen 420 km auseinander. Um 8:00 Uhr fährt in A ein Zug los, mit 90 km/h Richtung B. Um 8:30 Uhr fährt in B ein Zug los, mit 120 km/h Richtung A. Um wie viel Uhr treffen sie sich und wie weit von A entfernt?',
               'Was bedeutet das Sprichwort: Morgenstund hat Gold im Mund?',
           ]
+          werte = json.load(open('/tmp/einstellungen.json'))
           for nummer, frage in enumerate(fragen, 1):
               daten = json.dumps({'messages': [{'role': 'system', 'content': anweisung}, {'role': 'user', 'content': frage}],
-                                  'temperature': 1.0, 'top_p': 0.95, 'top_k': 64, 'max_tokens': 1500,
+                                  'temperature': werte.get('temperature', 0.7), 'top_p': werte.get('top_p', 0.95), 'top_k': werte.get('top_k', 64), 'max_tokens': 1500,
                                   'chat_template_kwargs': {'enable_thinking': False}}).encode()
               anfrage = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', daten, {'Content-Type': 'application/json'})
               antwort = json.load(urllib.request.urlopen(anfrage, timeout=1200))
