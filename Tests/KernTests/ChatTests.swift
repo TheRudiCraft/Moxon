@@ -745,12 +745,12 @@ final class ChatmlTests: XCTestCase {
 }
 
 final class RechenwerkTests: XCTestCase {
-  /// Auto heißt nur dort „alles Prozessor mit allen Kernen“, wo es gemessen ist.
-  func testAutoNurBeiBienenelfeAufDemProzessor() {
+  /// Auto heißt bei MoE „alles Prozessor mit allen Kernen“, sonst bleibt alles wie es ist.
+  func testAutoBeiMoEAufDemProzessor() {
     for var modell in Modell.versuche {
-      let bienenelfe = modell.zweck.hasPrefix("bienenelfe")
-      XCTAssertEqual(modell.rechnetAuf, bienenelfe ? .cpu : .auto, modell.zweck)
-      XCTAssertEqual(modell.rechnetMitKernen(von: 6), bienenelfe ? 6 : nil, modell.zweck)
+      let moe = modell.expertenAufSpeicher
+      XCTAssertEqual(modell.rechnetAuf, moe ? .cpu : .auto, modell.zweck)
+      XCTAssertEqual(modell.rechnetMitKernen(von: 6), moe ? 6 : nil, modell.zweck)
       (modell.rechenwerk, modell.kerne) = (.gpu, 2)
       XCTAssertEqual(modell.rechnetAuf, .gpu)
       XCTAssertEqual(modell.rechnetMitKernen(von: 6), 2)

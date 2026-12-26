@@ -404,9 +404,9 @@ private struct Technikabschnitt: View {
       titel: "Versuchsmodelle",
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
         + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind. "
-        + "Kerne und Rechenwerk gelten ab dem nächsten Öffnen eines Testchats. Auto rechnet auf der "
-        + "Grafikeinheit mit 4 Kernen, bei MoE die Experten auf dem Prozessor. Nur Bienenelfe rechnet bei Auto "
-        + "ganz auf dem Prozessor mit allen Kernen, das ist dort gemessen schneller. Bei GPU müssen auch die Experten in den RAM, "
+        + "Kerne und Rechenwerk gelten ab dem nächsten Öffnen eines Testchats. Auto rechnet bei MoE-Modellen "
+        + "auf dem Prozessor mit allen Kernen, das ist gemessen schneller. Sonst auf der Grafikeinheit mit "
+        + "4 Kernen. Bei GPU müssen auch die Experten in den RAM, "
         + "bei den großen Modellen lädt es dann wohl nicht oder die App stürzt ab."
     ) {
       HStack {
