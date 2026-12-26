@@ -8,7 +8,7 @@ import UIKit
 
 /// Führt den Tempo-Vergleich aus: beide Fassungen von Schnell, abwechselnd, jeder Lauf dreimal.
 extension Pruefstand {
-  static func temponame(_ aufgabe: Tempotest.Aufgabe, _ aufGrafik: Bool) -> String {
+  nonisolated static func temponame(_ aufgabe: Tempotest.Aufgabe, _ aufGrafik: Bool) -> String {
     "tempo." + aufgabe.rawValue + (aufGrafik ? ".grafik" : "")
   }
 

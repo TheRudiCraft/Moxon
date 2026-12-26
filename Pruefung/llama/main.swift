@@ -191,6 +191,13 @@ if was == "fragen" {
   }
   let richtig = ergebnisse.filter(\.richtigEntschieden).count
   sagen("\n\(modell.name): \(richtig) von \(ergebnisse.count) richtig entschieden")
+  // Außerhalb der 20: Die anderen Werkzeuge müssen weiter drankommen.
+  for (frage, erwartet) in [("Wie wird das Wetter morgen in Köln?", "wetter"), ("Was sind 19 Prozent von 1234,50 Euro?", "rechner")] {
+    var a = auftrag(frage, anweisung: mitAllem)
+    a.werkzeuge = ueblich
+    let (puffer, _) = try await fragen(ki, a, werkzeugantwort: "Morgen 3 Grad und trocken.", zeigen: false)
+    pruefen(puffer.aufrufe.first?.hasPrefix(erwartet) == true, "\(frage) -> \(puffer.aufrufe.first ?? String(puffer.text.prefix(80)))")
+  }
   exit(0)
 }
 

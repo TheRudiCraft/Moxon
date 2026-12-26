@@ -715,26 +715,37 @@
       werkzeuge: [String], temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
       bisher: inout [Eingabe], versuche: inout Int, hoechstens: Int = .max, ereignis: (Ereignis) -> Void
     ) throws -> Ausbeute {
-      guard let modell, let wahl = llama_sampler_chain_init(llama_sampler_chain_default_params()) else {
-        throw Antriebsfehler.nichtGeladen
+      guard let modell else { throw Antriebsfehler.nichtGeladen }
+      /// Eine Auswahlkette mit den Einstellungen der Stufe.
+      func kette() throws -> UnsafeMutablePointer<llama_sampler> {
+        guard let wahl = llama_sampler_chain_init(llama_sampler_chain_default_params()) else {
+          throw Antriebsfehler.nichtGeladen
+        }
+        if temperatur > 0 {
+          // Nach einer Schleife mit etwas anderen Einstellungen.
+          if waechter.anders { llama_sampler_chain_add(wahl, llama_sampler_init_penalties(llama_vocab_n_tokens(woerter), 256, 1.1, 0, 0)) }
+          llama_sampler_chain_add(wahl, llama_sampler_init_top_k(Int32(modell.topK)))
+          llama_sampler_chain_add(wahl, llama_sampler_init_top_p(modell.topP, 1))
+          llama_sampler_chain_add(wahl, llama_sampler_init_temp(waechter.anders ? temperatur * 1.2 : temperatur))
+          llama_sampler_chain_add(wahl, llama_sampler_init_dist(UInt32.random(in: 0..<UInt32.max)))
+        } else {
+          llama_sampler_chain_add(wahl, llama_sampler_init_greedy())
+        }
+        return wahl
       }
+      let wahl = try kette()
       defer { llama_sampler_free(wahl) }
-      if temperatur > 0 {
-        // Nach einer Schleife mit etwas anderen Einstellungen.
-        if waechter.anders { llama_sampler_chain_add(wahl, llama_sampler_init_penalties(llama_vocab_n_tokens(woerter), 256, 1.1, 0, 0)) }
-        llama_sampler_chain_add(wahl, llama_sampler_init_top_k(Int32(modell.topK)))
-        llama_sampler_chain_add(wahl, llama_sampler_init_top_p(modell.topP, 1))
-        llama_sampler_chain_add(wahl, llama_sampler_init_temp(waechter.anders ? temperatur * 1.2 : temperatur))
-        llama_sampler_chain_add(wahl, llama_sampler_init_dist(UInt32.random(in: 0..<UInt32.max)))
-      } else {
-        llama_sampler_chain_add(wahl, llama_sampler_init_greedy())
-      }
-      // Versuch: dieselben Einstellungen, aber ausgewählt wird gleich im Rechengang. Nach dem
-      // Vergrößern des Gesprächsspeichers wählt wieder der Prozessor.
+      // Versuch: dieselben Einstellungen, aber ausgewählt wird gleich im Rechengang. Das braucht
+      // eine zweite Kette: Sobald eine am Rechengang hängt, lässt llama.cpp auf dem Prozessor die
+      // dort erledigten Schritte aus, und das erste Wort käme ohne Auswahl (Absturz).
+      // Nach dem Vergrößern des Gesprächsspeichers wählt wieder der Prozessor.
+      var rechengang = wahlAufGrafik && temperatur > 0 && !waechter.anders ? try kette() : nil
       var angehaengt: OpaquePointer?
-      if wahlAufGrafik, temperatur > 0, !waechter.anders, llama_set_sampler(lauf, 0, wahl) { angehaengt = lauf }
-      // Muss vor dem Freigeben oben laufen, `defer` kommt in umgekehrter Reihenfolge dran.
-      defer { if let angehaengt, angehaengt == lauf { _ = llama_set_sampler(lauf, 0, nil) } }
+      defer {
+        // Erst abhängen, dann freigeben.
+        if let angehaengt, angehaengt == lauf { _ = llama_set_sampler(lauf, 0, nil) }
+        if let rechengang { llama_sampler_free(rechengang) }
+      }
       // Das Lesen der Frage darf nicht beim ersten Token mitzählen.
       if messen { llama_synchronize(lauf) }
 
@@ -786,11 +797,21 @@
           }
         }
         let vorWahl = ContinuousClock.now
-        let naechstes = llama_sampler_sample(wahl, lauf, -1)
+        let vorab = angehaengt != nil && llama_get_sampled_token_ith(lauf, -1) >= 0
+        let naechstes = llama_sampler_sample(vorab ? rechengang : wahl, lauf, -1)
+        // Nach dem ersten Wort: ab dem nächsten Rechengang wird dort gewählt.
+        if angehaengt == nil, let kette = rechengang {
+          if llama_set_sampler(lauf, 0, kette) {
+            angehaengt = lauf
+          } else {
+            llama_sampler_free(kette)
+            rechengang = nil
+          }
+        }
         let nachWahl = ContinuousClock.now
         if messen {
           ausbeute.zeiten.wahl += vorWahl.duration(to: nachWahl) / .seconds(1)
-          if angehaengt != nil, llama_get_sampled_token_ith(lauf, -1) >= 0 { ausbeute.zeiten.grafikwahl += 1 }
+          if vorab { ausbeute.zeiten.grafikwahl += 1 }
         }
         if naechstes == rundeZu || (naechstes != aufrufZu && naechstes == antwortAuf)
           || llama_vocab_is_eog(woerter, naechstes) && naechstes != aufrufZu
