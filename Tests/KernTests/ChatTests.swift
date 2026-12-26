@@ -566,7 +566,7 @@ final class SchritteTests: XCTestCase {
     XCTAssertTrue(ergebnis.text.contains("## Zuletzt\nNicht geprüft"))
     XCTAssertTrue(ergebnis.text.contains("Schon benutzt: Lumora"))
     XCTAssertTrue(ergebnis.text.contains("Kein Treffer mit genau diesem Namen: Veyra"))
-    XCTAssertTrue(ergebnis.text.contains("Nicht geprüft: Kaputt, Auch, Zuletzt."))
+    XCTAssertTrue(ergebnis.text.contains("Nicht geprüft: Kaputt, Auch, Zuletzt"))
     XCTAssertEqual(merker.anzahl, 2)
 
     let nochmal = await Schritte.pruefen(
@@ -576,9 +576,28 @@ final class SchritteTests: XCTestCase {
   }
 
   func testSindAlleVergebenSollNeuGeprueftWerden() {
-    let alle = Schritte.uebersicht(ohneTreffer: [], benutzt: ["A"], offen: [])
-    XCTAssertTrue(alle.contains("ruf pruefen noch einmal auf"))
-    XCTAssertFalse(Schritte.uebersicht(ohneTreffer: [], benutzt: ["A"], offen: ["B"]).contains("noch einmal"))
+    let alle = Schritte.uebersicht(ohneTreffer: [], benutzt: ["A"], offen: [], weiter: true)
+    XCTAssertTrue(alle.contains("call pruefen again"))
+    XCTAssertFalse(Schritte.uebersicht(ohneTreffer: [], benutzt: ["A"], offen: ["B"], weiter: true).contains("again"))
+    let schluss = Schritte.uebersicht(ohneTreffer: [], benutzt: ["A"], offen: [], weiter: false)
+    XCTAssertFalse(schluss.contains("again"))
+    XCTAssertTrue(schluss.contains("last check"))
+  }
+
+  func testNachZwoelfNamenIstSchluss() async {
+    let merker = Suchmerker()
+    for nummer in 1...11 { merker.merken("pruefen", "name\(nummer)") }
+    merker.merken("websuche", "etwas")
+    var gesucht = 0
+    let ergebnis = await Schritte.pruefen(
+      ["Eins", "Zwei"], wozu: "", zeichen: 6000, merker: merker, stand: { _, _ in },
+      suchen: { _ in
+        gesucht += 1
+        return []
+      })
+    XCTAssertEqual(gesucht, 1)
+    XCTAssertTrue(ergebnis.text.contains("Nicht geprüft: Zwei"))
+    XCTAssertTrue(ergebnis.text.contains("last check"))
   }
 
   func testAnweisungNenntSchritteNurMitPruefen() throws {

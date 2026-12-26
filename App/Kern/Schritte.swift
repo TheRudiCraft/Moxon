@@ -13,6 +13,11 @@ final class Suchmerker: @unchecked Sendable {
   /// Wie oft in dieser Antwort schon etwas nachgesehen wurde.
   var anzahl: Int { sperre.withLock { nachgesehen } }
 
+  /// Wie oft davon auf diese Art.
+  func anzahl(_ art: String) -> Int {
+    sperre.withLock { schon.count { $0.hasPrefix(art + " ") } }
+  }
+
   /// Wurde nach genau diesen Wörtern schon nachgesehen? Die Reihenfolge ist egal.
   func kennt(_ art: String, _ worte: String) -> Bool {
     let schluessel = Self.schluessel(art, worte)
@@ -46,6 +51,9 @@ enum Schritte {
   static let aufrufe = 8
   static let aufrufeSonst = 4
   static let hoechstensJeListe = 6
+  /// Mehr Namen werden in einer Antwort nicht geprüft. Sonst dauert es ewig, und DuckDuckGo
+  /// hält die vielen Suchen für einen Automaten.
+  static let namenJeAntwort = 12
   /// Ab dem zweiten Nachsehen bringt jedes weniger mit, sonst ist der Speicher nach ein paar
   /// Suchen voll.
   static let folgesuche = 6000
@@ -143,6 +151,11 @@ enum Schritte {
         abschnitte.append("## \(name)\nSchon nachgesehen, siehe oben.")
         continue
       }
+      if let merker, merker.anzahl("pruefen") >= namenJeAntwort {
+        abschnitte.append("## \(name)\nNicht geprüft, für diese Antwort sind es genug.")
+        offen.append(name)
+        continue
+      }
       // Antwortet die Suche zweimal nicht, hat es keinen Sinn, weiter anzuklopfen.
       guard gescheitert < 2 else {
         abschnitte.append("## \(name)\nNicht geprüft, die Suche antwortet nicht.")
@@ -164,29 +177,31 @@ enum Schritte {
         abschnitte.append("## \(name)\nNicht geprüft, die Suche antwortet nicht.")
       }
     }
-    let schluss = uebersicht(ohneTreffer: ohneTreffer, benutzt: benutzt, offen: offen)
+    let schluss = uebersicht(
+      ohneTreffer: ohneTreffer, benutzt: benutzt, offen: offen,
+      weiter: (merker?.anzahl("pruefen") ?? 0) < namenJeAntwort)
     return (ergebnis(abschnitte + [schluss]), gefunden, geprueft)
   }
 
   /// Steht am Ende, dort liest ein kleines Modell am genauesten. Ohne diese Liste hat es schon
-  /// einen Namen empfohlen, bei dem die Suche ausgefallen war.
-  static func uebersicht(ohneTreffer: [String], benutzt: [String], offen: [String]) -> String {
+  /// einen Namen empfohlen, bei dem die Suche ausgefallen war. Die Anweisungen sind auf Englisch,
+  /// deutsche hat es wörtlich in die Antwort abgeschrieben.
+  static func uebersicht(ohneTreffer: [String], benutzt: [String], offen: [String], weiter: Bool) -> String {
     var zeilen = ["## Übersicht"]
     if !ohneTreffer.isEmpty { zeilen.append("Kein Treffer mit genau diesem Namen: " + ohneTreffer.joined(separator: ", ")) }
     if !benutzt.isEmpty { zeilen.append("Schon benutzt: " + benutzt.joined(separator: ", ")) }
-    if !offen.isEmpty {
-      zeilen.append(
-        "Nicht geprüft: " + offen.joined(separator: ", ")
-          + ". Über diese weißt du nichts. Nenn sie nicht frei und empfiehl sie nicht.")
+    if !offen.isEmpty { zeilen.append("Nicht geprüft: " + offen.joined(separator: ", ")) }
+    var hinweis = ["Notes for you, do not repeat them:"]
+    if !offen.isEmpty { hinweis.append("You know nothing about the names that were not checked, do not recommend them.") }
+    if !weiter {
+      hinweis.append("That was the last check for this answer. Answer now with what you found, even if nothing is free.")
+    } else if ohneTreffer.isEmpty, !benutzt.isEmpty, offen.isEmpty {
+      hinweis.append(
+        "If the person wants free names: none of these is free. Write nothing yet, call pruefen again now with six new invented words.")
     }
-    if ohneTreffer.isEmpty, !benutzt.isEmpty, offen.isEmpty {
-      zeilen.append(
-        "Falls nach freien Namen gefragt war: Keiner davon ist frei. Erfinde sechs neue, ungewöhnliche Kunstwörter und ruf pruefen noch einmal auf, bevor du antwortest.")
-    } else if !ohneTreffer.isEmpty {
-      zeilen.append(
-        "Falls nach freien Namen gefragt war: Empfiehl nur Namen ohne Treffer, und keinen, den du als bekannte Firma kennst. Schlag nichts vor, das nicht geprüft ist.")
-    }
-    return zeilen.joined(separator: "\n")
+    hinweis.append(
+      "Say you checked a name only if it is listed in an Übersicht. To check another name you must call pruefen.")
+    return zeilen.joined(separator: "\n") + "\n\n" + hinweis.joined(separator: " ")
   }
 
   /// Das ganze Ergebnis einer Einzelprüfung.
