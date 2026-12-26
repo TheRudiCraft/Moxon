@@ -20,22 +20,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Ling-3.0-tiny
-            ablage: bartowski/Ling-3.0-tiny-GGUF
-            datei: Ling-3.0-tiny-Q4_K_M.gguf
-            urmodell: inclusionAI/Ling-3.0-tiny
-          - name: Trinity-Nano
-            ablage: arcee-ai/Trinity-Nano-Preview-GGUF
-            datei: Trinity-Nano-Preview-Q4_K_M.gguf
-            urmodell: arcee-ai/Trinity-Nano-Preview
-          - name: Granite-4.0-H-Tiny
-            ablage: ibm-granite/granite-4.0-h-tiny-GGUF
-            datei: granite-4.0-h-tiny-Q4_K_M.gguf
-            urmodell: ibm-granite/granite-4.0-h-tiny
-          # Nur von Dritten als GGUF, der Dateiname wird unten gesucht.
-          - name: ZAYA1-8B
-            ablage: 1bit-MONSTER/ZAYA1-8B-GGUF
-            urmodell: Zyphra/ZAYA1-8B
+          - name: Marco-Mini-Instruct
+            ablage: mradermacher/Marco-Mini-Instruct-i1-GGUF
+            datei: Marco-Mini-Instruct.i1-Q4_K_M.gguf
+            urmodell: AIDC-AI/Marco-Mini-Instruct
+          - name: Ling-mini-2.0
+            ablage: inclusionAI/Ling-mini-2.0-GGUF
+            datei: Ling-mini-2.0-Q4_K_M.gguf
+            urmodell: inclusionAI/Ling-mini-2.0
+          - name: Ring-mini-2.0
+            ablage: bartowski/inclusionAI_Ring-mini-2.0-GGUF
+            datei: inclusionAI_Ring-mini-2.0-Q4_K_M.gguf
+            urmodell: inclusionAI/Ring-mini-2.0
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
