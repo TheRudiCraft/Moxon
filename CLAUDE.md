@@ -86,6 +86,8 @@ Danach (Reihenfolge mit Leon abstimmen):
 - Die Testseite zeigt die Grenze (belegt plus `os_proc_available_memory`) und ob die Freigabe im Profil steht.
 
 ## Gut zu wissen
+- Tempo-Vergleich (Testseite, vorübergehend): Schnell mit der jetzigen Datei gegen die QAT-Fassung (`Modell.kleinQAT`), dazu als Versuch die Wortauswahl im Rechengang. Nichts davon fest in die App, bevor Leon die Ergebnisse gesehen hat. Messpunkte laufen nur mit `Auftrag.messen`.
+- Kein Monat und Jahr an Suchbegriffe hängen: im Vergleich mit echten Treffern (26.12.2026) kamen dadurch ältere Artikel nach oben.
 - llama.cpp ist der normale Weg (`App/KI/LlamaAntrieb.swift`, fertige Bibliothek über `Pakete/llama`). Text, Denken, Werkzeuge und Bilder. `App/Kern/Gemmaformat.swift` baut das Gespräch genau wie die Vorlage aus der GGUF-Datei, `llama.yml` vergleicht das. Umschalter zu MLX auf der Testseite. Im Simulator fehlt llama.cpp.
 - Beim Sliding Window kann llama.cpp nur kurz zurückspulen. Deshalb merkt sich der Antrieb den Ring am Ende der letzten Frage (`zwischenstand`).
 - Die Regeln zum Suchen stehen in `Anweisung.txt` mit Absicht auf Englisch. Am 25.12.2026 mit dem echten E2B verglichen: so 10 von 10 richtig entschieden, auf Deutsch suchte es fast nie. Nach jeder Änderung daran `suche` in `KI prüfen` laufen lassen.

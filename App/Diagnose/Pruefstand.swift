@@ -12,7 +12,11 @@ import UIKit
 @Observable
 final class Pruefstand {
   /// Was gerade läuft, zum Beispiel "16K, liest". `nil`, wenn nichts läuft.
-  private(set) var laeuft: String?
+  var laeuft: String?
+  /// Die Antwort, die beim Tempo-Vergleich gerade mit Anzeige entsteht.
+  var zeigt: Laufend?
+  /// Ergebnisse des Tempo-Vergleichs, siehe Tempolauf.swift.
+  var tempolaeufe: [String: [Tempotest.Lauf]] = [:]
   /// Ergebnisse je Stufe und Technik, damit MLX und llama.cpp nebeneinander stehen bleiben.
   private var kontexte: [String: [Kontexttest.Ergebnis]] = [:]
   private var antworten: [String: [Testfrage.Ergebnis]] = [:]
@@ -20,9 +24,9 @@ final class Pruefstand {
   /// Bei welcher Größe die App beim letzten Mal abgestürzt ist.
   private(set) var abgestuerztBei: String?
 
-  @ObservationIgnored private let betrieb: KIBetrieb
-  @ObservationIgnored private let plugins: Pluginverwaltung
-  @ObservationIgnored private var aufgabe: Task<Void, Never>?
+  @ObservationIgnored let betrieb: KIBetrieb
+  @ObservationIgnored let plugins: Pluginverwaltung
+  @ObservationIgnored var aufgabe: Task<Void, Never>?
   @ObservationIgnored private let ablage = UserDefaults.standard
 
   private static let merker = "kontexttest.laeuft"
@@ -39,6 +43,12 @@ final class Pruefstand {
         }
         antworten[schluessel] = lesen(Self.fragenname(schluessel)) ?? []
         vergleiche[schluessel] = lesen("vergleich." + schluessel)
+      }
+    }
+    for aufgabe in Tempotest.Aufgabe.allCases {
+      for aufGrafik in [false, true] {
+        let name = Self.temponame(aufgabe, aufGrafik)
+        tempolaeufe[name] = lesen(name) ?? []
       }
     }
     nachAbsturz()
@@ -74,7 +84,7 @@ final class Pruefstand {
   }
 
   /// Rechnet mit der gewählten Technik und stellt danach die alte wieder ein.
-  private func mit(_ technik: Modell.Technik, _ stufe: Modell.Stufe, _ arbeit: () async -> Void) async {
+  func mit(_ technik: Modell.Technik, _ stufe: Modell.Stufe, _ arbeit: () async -> Void) async {
     let vorher = betrieb.wahl[stufe]
     await betrieb.waehlen(technik, fuer: stufe, merken: false)
     await arbeit()
@@ -157,7 +167,10 @@ final class Pruefstand {
     return auftrag
   }
 
-  private func messen(_ ergebnis: inout Kontexttest.Ergebnis, _ stufe: Modell.Stufe) async {
+  func messen(
+    _ ergebnis: inout Kontexttest.Ergebnis, _ stufe: Modell.Stufe, einstellen: (inout Auftrag) -> Void = { _ in },
+    gemessen: (Antwortmessung) -> Void = { _ in }
+  ) async {
     // Der Höchstwert beim Lesen zählt, nicht nur der am Ende.
     let spitze = Spitzenmesser()
     let messer = Task.detached {
@@ -181,7 +194,9 @@ final class Pruefstand {
         return (absaetze, await ki.zaehlen(Self.auftrag(absaetze: absaetze)))
       }
       ergebnis.testtext = token
-      let erste = Self.auftrag(absaetze: absaetze)
+      var vorbereitet = Self.auftrag(absaetze: absaetze)
+      einstellen(&vorbereitet)
+      let erste = vorbereitet
       let antwort = try await betrieb.dran("Kontext-Test \(name)", stufe) {
         beginn = .now
         laeuft = "\(name), liest und antwortet"
@@ -197,6 +212,7 @@ final class Pruefstand {
         ergebnis.tokenProSekunde = messung.tokenProSekunde
         ergebnis.kv = messung.kv
         betrieb.merken(messung, art: "Kontext-Test \(name)", ende: antwort.ende)
+        gemessen(messung)
       } else {
         ergebnis.fehler = "Abgebrochen, bevor die Antwort fertig war"
       }
@@ -214,6 +230,7 @@ final class Pruefstand {
         }
         if let messung = zweite.messung {
           ergebnis.folgeRichtig = Kontexttest.gefunden(folgetext.text)[0]
+          ergebnis.folgeAntwort = Reintext.kopieren(folgetext.text)
           ergebnis.folgeGelesen = messung.gelesen
           ergebnis.folgeBehalten = messung.wiederverwendet
           ergebnis.folgeErstesWort = messung.bisErstesWort
@@ -229,7 +246,7 @@ final class Pruefstand {
   }
 
   /// Kurze Pause, bei Hitze länger. Sonst misst man nur noch, wie stark iOS bremst.
-  private func abkuehlen() async throws {
+  func abkuehlen() async throws {
     for sekunde in 0..<120 {
       let heiss = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
       if sekunde >= 15, !heiss { return }
@@ -364,7 +381,7 @@ final class Pruefstand {
       await mit(technik, stufe) {
         for (nummer, frage) in auswahl.enumerated() where !Task.isCancelled {
           laeuft = "Frage \(nummer + 1) von \(auswahl.count)"
-          antworten[schluessel]?.append(await stellen(frage, stufe))
+          antworten[schluessel]?.append(await stellen(frage, stufe).ergebnis)
           sichern(fragen(stufe, technik), Self.fragenname(schluessel))
         }
       }
@@ -372,12 +389,18 @@ final class Pruefstand {
     }
   }
 
-  private func stellen(_ frage: Testfrage, _ stufe: Modell.Stufe) async -> Testfrage.Ergebnis {
+  /// Mit `vorrat` bekommt jede Frage beim zweiten Mal dieselben Suchergebnisse wie beim ersten.
+  func stellen(
+    _ frage: Testfrage, _ stufe: Modell.Stufe, einstellen: (inout Auftrag) -> Void = { _ in },
+    vorrat: Suchvorrat? = nil
+  ) async -> (ergebnis: Testfrage.Ergebnis, messung: Antwortmessung?) {
     let (laufend, plugins) = (Laufend(UUID()), plugins)
     let werkzeuge = plugins.werkzeuge(dateien: [])
     let nachricht = Nachricht(rolle: .ich, text: frage.text)
-    let auftrag = Auftrag(
+    var vorbereitet = Auftrag(
       chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge)
+    einstellen(&vorbereitet)
+    let auftrag = vorbereitet
     // So viel Platz wie in einem neuen Chat.
     let modell = betrieb.lager[stufe]?.modell ?? stufe.modell
     let lage = Pluginlage(
@@ -388,39 +411,50 @@ final class Pruefstand {
       dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false })
     let benutzt = Merkliste()
     var (beginn, fehler) = (ContinuousClock.now, String?.none)
+    var messung: Antwortmessung?
     do {
       let ergebnis = try await betrieb.dran("Testfrage", stufe) { beginn = .now } _: { ki in
         try await ki.antworten(auftrag) { aufruf in
-          let ergebnis = await laufend.ausfuehren(aufruf, plugins, lage)
+          // Rechnen nie aus dem Vorrat, die Rechnung kann jedes Mal eine andere sein.
+          let platz = aufruf.werkzeug == "rechner" ? nil : "\(frage.text)|\(aufruf.werkzeug)|\(benutzt.alle.count)"
+          let ergebnis: String
+          if let platz, let alt = vorrat?[platz] {
+            ergebnis = alt
+          } else {
+            ergebnis = await laufend.ausfuehren(aufruf, plugins, lage)
+            if let platz { vorrat?[platz] = ergebnis }
+          }
           benutzt.dazu(.init(werkzeug: aufruf.werkzeug, angaben: aufruf.angaben, ergebnis: ergebnis))
           return ergebnis
         } ereignis: { laufend.puffer.annehmen($0) }
       }
       if ergebnis.ende == .gestoppt { fehler = "abgebrochen" }
-      if let messung = ergebnis.messung { betrieb.merken(messung, art: "Testfrage", ende: ergebnis.ende) }
+      messung = ergebnis.messung
+      if let messung { betrieb.merken(messung, art: "Testfrage", ende: ergebnis.ende) }
     } catch {
       fehler = error is CancellationError ? "abgebrochen" : error.localizedDescription
     }
-    return Testfrage.Ergebnis(
+    let ergebnis = Testfrage.Ergebnis(
       frage: frage.text, brauchtSuche: frage.brauchtSuche, werkzeuge: benutzt.alle.map(\.werkzeug),
       sekunden: beginn.duration(to: .now) / .seconds(1),
       suchzeit: laufend.schritte.compactMap(\.dauer).reduce(0, +),
       antwort: laufend.puffer.text.trimmingCharacters(in: .whitespacesAndNewlines), fehler: fehler,
       aufrufe: benutzt.alle)
+    return (ergebnis, messung)
   }
 
   // MARK: Speichern
 
-  private func lesen<Wert: Decodable>(_ name: String) -> Wert? {
+  func lesen<Wert: Decodable>(_ name: String) -> Wert? {
     ablage.data(forKey: name).flatMap { try? JSONDecoder().decode(Wert.self, from: $0) }
   }
 
-  private func sichern(_ wert: some Encodable, _ name: String) {
+  func sichern(_ wert: some Encodable, _ name: String) {
     ablage.set(try? JSONEncoder().encode(wert), forKey: name)
   }
 }
 
-private final class Spitzenmesser: @unchecked Sendable {
+final class Spitzenmesser: @unchecked Sendable {
   private let sperre = NSLock()
   private var wert = Int64.min
   private let lesen: () -> Int64
@@ -432,9 +466,20 @@ private final class Spitzenmesser: @unchecked Sendable {
   }
 }
 
-private final class Merkliste: @unchecked Sendable {
+final class Merkliste: @unchecked Sendable {
   private let sperre = NSLock()
   private var liste: [Testfrage.Aufruf] = []
   var alle: [Testfrage.Aufruf] { sperre.withLock { liste } }
   func dazu(_ aufruf: Testfrage.Aufruf) { sperre.withLock { liste.append(aufruf) } }
+}
+
+/// Suchergebnisse, die sich beide Fassungen beim Tempo-Vergleich teilen.
+final class Suchvorrat: @unchecked Sendable {
+  private let sperre = NSLock()
+  private var inhalt: [String: String] = [:]
+
+  subscript(_ name: String) -> String? {
+    get { sperre.withLock { inhalt[name] } }
+    set { sperre.withLock { inhalt[name] = newValue } }
+  }
 }

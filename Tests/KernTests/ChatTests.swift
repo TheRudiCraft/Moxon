@@ -297,15 +297,27 @@ final class WebtextTests: XCTestCase {
       Webtext.reihen(liste, frage: "Was ist aktuell los?", heute: heute).map(\.treffer.seite),
       ["neu.de", "ohne.de", "alt.de", "kurz.de"])
     XCTAssertEqual(Webtext.reihen(liste, frage: "Wer war Goethe?", heute: heute), liste)
+    // Eine Seite ohne Datum rutscht nicht hinter eine zehn Tage alte.
+    let aelter = Webtext.Eintrag(treffer: treffer("https://zehn.de"), text: "d", datum: heute.addingTimeInterval(-10 * 86_400))
+    XCTAssertEqual(
+      Webtext.reihen([ohne, aelter], frage: "Wie steht der Kurs gerade?", heute: heute).map(\.treffer.seite),
+      ["ohne.de", "zehn.de"])
   }
 
-  func testMonatUndJahrAnDieSuche() {
-    func mit(_ suche: String, _ frage: String) -> String { Webtext.mitMonat(suche, frage: frage, heute: heute) }
-    XCTAssertEqual(mit("Benzinpreis", "Was kostet gerade Super?"), "Benzinpreis Dezember 2026")
-    XCTAssertEqual(mit("neueste iPhone", "Welches?"), "neueste iPhone Dezember 2026")
-    XCTAssertEqual(mit("Kinostarts Dezember", "Was läuft heute?"), "Kinostarts Dezember 2026")
-    XCTAssertEqual(mit("Wahl 2021", "Wer regiert gerade?"), "Wahl 2021")
-    XCTAssertEqual(mit("Goethe Geburtstag", "Wann?"), "Goethe Geburtstag")
+  func testKurztextVonDuckDuckGo() {
+    func stand(_ auszug: String) -> String { Webtext.datumstext(Webtext.datumAusKurztext(auszug, heute: heute)) }
+    // So kommen die Kurztexte wirklich an, ohne Abstand nach dem Datum.
+    XCTAssertEqual(stand("vor 1 TagDie Echtzeit-Konversionsrate"), "Stand 24. Dezember 2026")
+    XCTAssertEqual(stand("17. Dez. 202617.12.2026 EZB-Zinsentscheid"), "Stand 17. Dezember 2026")
+    XCTAssertEqual(Webtext.abgesetzt("vor 1 TagDie Rate"), "vor 1 Tag: Die Rate")
+    XCTAssertEqual(Webtext.abgesetzt("5. Dez. 2026Krypto"), "5. Dez. 2026: Krypto")
+    XCTAssertEqual(Webtext.abgesetzt("Heute ist es kalt."), "Heute ist es kalt.")
+  }
+
+  func testPassendsteFiliale() {
+    let orte = ["IKEA Planungsstudio Kalker Hauptstraße 55, Köln", "IKEA Godorfer Hauptstraße 171, Köln"]
+    XCTAssertEqual(Webtext.passendster("IKEA Godorf Köln", orte), 1)
+    XCTAssertEqual(Webtext.passendster("IKEA Köln", orte), 0)
   }
 
   func testBrauchbarUndOeffnungszeiten() {
@@ -453,5 +465,53 @@ final class WetterTests: XCTestCase {
     // Was schon vorbei ist, interessiert keinen mehr.
     XCTAssertFalse(text.contains("Dezember: leichter Schneefall, -4 bis 2 Grad, Regenrisiko 80 Prozent, 2,5 mm Niederschlag, Wind bis 20 km/h, Sonne 08:34 bis 16:29\n  08:00"), text)
     XCTAssertEqual(Wetterbericht.suchname("Köln, Deutschland"), "Köln")
+  }
+}
+
+final class TempotestTests: XCTestCase {
+  func testAbwechselnd() {
+    XCTAssertEqual(
+      Tempotest.reihenfolge().map { "\($0.variante.rawValue)\($0.nummer)" },
+      ["jetzt1", "qat1", "qat2", "jetzt2", "jetzt3", "qat3"])
+  }
+
+  func testMittlererWert() {
+    XCTAssertEqual(Tempotest.mitte([30, 10, 20]), 20)
+    XCTAssertEqual(Tempotest.mitte([10, 20]), 15)
+    XCTAssertNil(Tempotest.mitte([]))
+  }
+
+  func testZugAufgabe() {
+    XCTAssertTrue(Tempotest.zugRichtig("Sie treffen sich um 10:17 Uhr, rund 206 km von A."))
+    XCTAssertFalse(Tempotest.zugRichtig("Um 10:00 Uhr, 180 km von A."))
+  }
+
+  func testTabelle() {
+    var laeufe: [Tempotest.Lauf] = []
+    for (nummer, tempo) in [20.0, 22, 30].enumerated() {
+      var lauf = Tempotest.Lauf(variante: .jetzt, teil: "Mit Anzeige", nummer: nummer + 1)
+      lauf[.tempo] = tempo
+      lauf[.richtig] = nummer == 0 ? 0 : 1
+      lauf.waermeStart = nummer == 2 ? "leicht warm" : "normal"
+      laeufe.append(lauf)
+    }
+    let zeilen = Tempotest.zeilen(laeufe, teil: "Mit Anzeige")
+    XCTAssertEqual(zeilen.first, .init(name: "Token pro s", werte: ["22,0", "-"]))
+    XCTAssertTrue(zeilen.contains(.init(name: "Antwort richtig", werte: ["2 von 3", "-"])))
+    XCTAssertEqual(zeilen.last, .init(name: "Warm gestartet", werte: ["1 von 3", "-"]))
+    XCTAssertTrue(Tempotest.bericht(laeufe).contains("Jetzt, Lauf 3, iPhone vorher leicht warm"))
+  }
+
+  func testZeitenJeToken() {
+    var lauf = Tempotest.Lauf(variante: .qat, teil: "8K", nummer: 1)
+    var messung = Antwortmessung(bisErstesWort: 1, schreibdauer: 1, token: 10, gelesen: 0, wiederverwendet: 0)
+    messung.zeiten = .init(rechnen: 0.3, wahl: 0.02, uebergabe: 0.001, token: 10, grafikwahl: 0)
+    lauf.dazu(messung)
+    messung.zeiten = .init(rechnen: 0.5, wahl: 0.06, uebergabe: 0.003, token: 10, grafikwahl: 10)
+    lauf.dazu(messung)
+    XCTAssertEqual(lauf[.rechnen] ?? 0, 40, accuracy: 0.001)
+    XCTAssertEqual(lauf[.wahl] ?? 0, 4, accuracy: 0.001)
+    XCTAssertEqual(lauf[.grafikwahl] ?? 0, 50, accuracy: 0.001)
+    XCTAssertEqual(lauf[.token], 20)
   }
 }

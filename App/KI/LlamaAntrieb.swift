@@ -81,6 +81,7 @@
       try Task.checkCancellation()
       await entladen()
       _ = Self.einmal
+      Speicherbericht.gemeinsam.grafikLeeren()
 
       var angaben = llama_model_default_params()
       angaben.n_gpu_layers = -1
@@ -204,6 +205,10 @@
 
     nonisolated func jetztAntworten() { sofort.setzen(true) }
 
+    /// Nur für den Tempo-Vergleich, gilt für die laufende Antwort.
+    private var messen = false
+    private var wahlAufGrafik = false
+
     // MARK: Antworten
 
     func zaehlen(_ auftrag: Auftrag) async -> Int? {
@@ -222,7 +227,9 @@
       rechnet.enter()
       var drin = true
       var chunks: [OpaquePointer] = []
+      (messen, wahlAufGrafik) = (auftrag.messen, auftrag.wahlAufGrafik)
       defer {
+        (messen, wahlAufGrafik) = (false, false)
         halt.fertig()
         for stueck in chunks { mtmd_input_chunks_free(stueck) }
         bildteilFreigeben()
@@ -374,6 +381,8 @@
           token: gesamt.token, gelesen: gelesen, wiederverwendet: wiederverwendet, gedacht: gesamt.gedacht,
           denkende: denkende, ramSpitze: gesamt.ramSpitze)
         werte.kv = Speicherbericht.gemeinsam.bytes
+        werte.zeiten = auftrag.messen ? gesamt.zeiten : nil
+        werte.geraet = Speicherbericht.gemeinsam.grafikbericht
         messung = werte
       }
       return Antwortergebnis(ende: gesamt.ende, messung: messung, denkende: denkende)
@@ -688,6 +697,7 @@
       /// Was zwischen den Zeichen für einen Werkzeugaufruf stand.
       var aufruf: String?
       var schrieb = false
+      var zeiten = Antwortmessung.Tokenzeiten()
 
       mutating func dazu(_ runde: Ausbeute) {
         ende = runde.ende
@@ -697,6 +707,7 @@
         erstesWortUm = erstesWortUm ?? runde.erstesWortUm
         ramSpitze = max(ramSpitze, runde.ramSpitze)
         schrieb = schrieb || runde.schrieb
+        zeiten.dazu(runde.zeiten)
       }
     }
 
@@ -718,6 +729,14 @@
       } else {
         llama_sampler_chain_add(wahl, llama_sampler_init_greedy())
       }
+      // Versuch: dieselben Einstellungen, aber ausgewählt wird gleich im Rechengang. Nach dem
+      // Vergrößern des Gesprächsspeichers wählt wieder der Prozessor.
+      var angehaengt: OpaquePointer?
+      if wahlAufGrafik, temperatur > 0, !waechter.anders, llama_set_sampler(lauf, 0, wahl) { angehaengt = lauf }
+      // Muss vor dem Freigeben oben laufen, `defer` kommt in umgekehrter Reihenfolge dran.
+      defer { if let angehaengt, angehaengt == lauf { _ = llama_set_sampler(lauf, 0, nil) } }
+      // Das Lesen der Frage darf nicht beim ersten Token mitzählen.
+      if messen { llama_synchronize(lauf) }
 
       let (kanalAuf, kanalZu, rundeZu) = (zeichen("<|channel>"), zeichen("<channel|>"), zeichen("<turn|>"))
       let (aufrufAuf, aufrufZu, antwortAuf) = (zeichen("<|tool_call>"), zeichen("<tool_call|>"), zeichen("<|tool_response>"))
@@ -766,7 +785,13 @@
             }
           }
         }
+        let vorWahl = ContinuousClock.now
         let naechstes = llama_sampler_sample(wahl, lauf, -1)
+        let nachWahl = ContinuousClock.now
+        if messen {
+          ausbeute.zeiten.wahl += vorWahl.duration(to: nachWahl) / .seconds(1)
+          if angehaengt != nil, llama_get_sampled_token_ith(lauf, -1) >= 0 { ausbeute.zeiten.grafikwahl += 1 }
+        }
         if naechstes == rundeZu || (naechstes != aufrufZu && naechstes == antwortAuf)
           || llama_vocab_is_eog(woerter, naechstes) && naechstes != aufrufZu
         {
@@ -828,6 +853,8 @@
           }
         }
         if ausbeute.token % 16 == 1 { ausbeute.ramSpitze = max(ausbeute.ramSpitze, Geraet.ram().jetzt) }
+        let vorRechnen = ContinuousClock.now
+        if messen { ausbeute.zeiten.uebergabe += nachWahl.duration(to: vorRechnen) / .seconds(1) }
         do {
           try rechnen([naechstes])
           bisher.append(.token([naechstes]))
@@ -836,6 +863,12 @@
           try neuAufbauen()
           bisher.append(.token([naechstes]))
           _ = try einlesen(bisher, marke: 0)
+        }
+        if messen {
+          // Warten, bis die Grafikeinheit fertig ist, sonst landet die Zeit bei der Wortauswahl.
+          llama_synchronize(lauf)
+          ausbeute.zeiten.rechnen += vorRechnen.duration(to: .now) / .seconds(1)
+          ausbeute.zeiten.token += 1
         }
         if fertig { break }
         // Nur bei sehr langen Antworten: dreht sich die KI im Kreis, ist Schluss.
@@ -901,9 +934,21 @@
     private let sperre = NSLock()
     private var mib = 0.0
 
+    private var grafik: [String] = []
+
     var bytes: Int64 { sperre.withLock { Int64(mib * 1_048_576) } }
+    var grafikbericht: String { sperre.withLock { grafik.joined(separator: "\n") } }
     func leeren() { sperre.withLock { mib = 0 } }
+    // Den Namen meldet Metal nur einmal beim Start, der bleibt.
+    func grafikLeeren() { sperre.withLock { grafik.removeAll { !$0.contains("GPU name") } } }
     func lesen(_ zeile: String) {
+      // Womit wirklich gerechnet wird: Gerät, Schichten auf der Grafikeinheit und wo die Gewichte liegen.
+      if zeile.contains("GPU name") || zeile.contains("offloaded") && zeile.contains("layers")
+        || zeile.contains("model buffer size")
+      {
+        let text = zeile.trimmingCharacters(in: .whitespacesAndNewlines)
+        sperre.withLock { if grafik.count < 12, !grafik.contains(text) { grafik.append(text) } }
+      }
       guard zeile.contains("KV buffer size"), let gleich = zeile.lastIndex(of: "=") else { return }
       let zahl = zeile[zeile.index(after: gleich)...].split(separator: " ").first
       if let wert = zahl.flatMap({ Double($0) }) { sperre.withLock { mib += wert } }

@@ -25,10 +25,9 @@ final class Websuche: Plugin {
   func ausfuehren(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
     if Netz.gemeinsam.stand == .keins { return Abruf.gescheitert(Abruf.Fehler.offline, name) }
     if aufruf.werkzeug == Werkzeugliste.webseite.name { return await lesen(aufruf, lage) }
-    guard let gefragt = aufruf.text("suche") else { return .fehler("Es fehlen die Suchbegriffe.") }
+    guard let begriffe = aufruf.text("suche") else { return .fehler("Es fehlen die Suchbegriffe.") }
 
     let heute = Date()
-    let begriffe = Webtext.mitMonat(gefragt, frage: lage.frage, heute: heute)
     lage.melden("Sucht nach \(begriffe)")
     var treffer: [Suchtreffer] = []
     var fehler: Error = Suchfehler.nichts

@@ -89,23 +89,6 @@ enum Webtext {
       }
   }
 
-  /// Hängt an die Suche den Monat und das Jahr an, wenn nach etwas von jetzt gefragt wird und
-  /// noch keine Zeit dabeisteht.
-  static func mitMonat(_ begriffe: String, frage: String, heute: Date) -> String {
-    let alle = woerter(begriffe + " " + frage)
-    let jetzt = alle.contains { wort in
-      ["aktuell", "neueste", "neuste"].contains { wort.hasPrefix($0) } || ["gerade", "heute"].contains(wort)
-    }
-    guard jetzt else { return begriffe }
-    let teile = kalender.dateComponents([.year, .month], from: heute)
-    let (jahr, monat) = (teile.year ?? 0, monate[(teile.month ?? 1) - 1])
-    let schon = woerter(begriffe)
-    // Ein anderes Jahr in der Suche heißt, es geht um damals.
-    if schon.contains(where: { $0.count == 4 && Int($0).map { (1900...2100).contains($0) } == true }) { return begriffe }
-    if schon.contains(where: monate.contains) { return begriffe + " \(jahr)" }
-    return begriffe + " \(monat.capitalized) \(jahr)"
-  }
-
   static func fragtOeffnungszeiten(_ frage: String) -> Bool {
     let klein = frage.lowercased()
     let teile = woerter(frage)
@@ -197,8 +180,12 @@ enum Webtext {
   /// Das Datum aus dem Kurztext der Suchmaschine, dort steht oft auch "vor 3 Tagen".
   static func datumAusKurztext(_ auszug: String, heute: Date) -> Date? {
     let anfang = String(auszug.prefix(60))
+    // DuckDuckGo klebt das Datum ohne Abstand an den Text: "17. Dez. 202617.12.2026 ...".
+    if let teile = treffer(#"^\s*(\d{1,2})\.? ("# + monatsnamen + #")\.? ((?:19|20)\d\d)"#, in: anfang).first {
+      return tag(Int(teile[3]) ?? 0, monat(teile[2]) ?? 0, Int(teile[1]) ?? 0, heute: heute)
+    }
     let davor: [String: Double] = ["min": 60, "stu": 3600, "hou": 3600, "tag": 86_400, "day": 86_400, "woc": 604_800, "wee": 604_800]
-    for muster in [#"vor (\d+) (minuten?|stunden?|tagen?|wochen?)"#, #"(\d+) (minutes?|hours?|days?|weeks?) ago"#] {
+    for muster in [#"vor (\d+) (minuten?|stunden?|tag(?:en)?|wochen?)"#, #"(\d+) (minutes?|hours?|days?|weeks?) ago"#] {
       if let teile = treffer(muster, in: anfang).first, let anzahl = Double(teile[1]),
         let einheit = davor[String(teile[2].lowercased().prefix(3))]
       {
@@ -232,16 +219,37 @@ enum Webtext {
   /// wie eine drei Monate alte: Preisseiten haben oft keins.
   static func reihen(_ eintraege: [Eintrag], frage: String, heute: Date) -> [Eintrag] {
     guard fragtAktuelles(frage) else { return eintraege }
-    func alter(_ eintrag: Eintrag) -> Double {
-      eintrag.datum.map { max(0, heute.timeIntervalSince($0) / 86_400).rounded() } ?? 90
+    // Ganz Frisches nach vorn, sichtbar Altes nach hinten. Ohne Datum bleibt die Seite da, wo die
+    // Suchmaschine sie hatte: oft ist das gerade die Seite mit dem Wert von jetzt.
+    func rang(_ eintrag: Eintrag) -> Int {
+      guard let datum = eintrag.datum else { return 1 }
+      let tage = heute.timeIntervalSince(datum) / 86_400
+      return tage < 3.5 ? 0 : tage > 14 ? 2 : 1
     }
     // Gelesene Seiten bleiben vor den bloßen Kurztexten.
     return eintraege.enumerated().sorted { a, b in
       let (ga, gb) = (a.element.text != nil, b.element.text != nil)
       if ga != gb { return ga }
-      let (x, y) = (alter(a.element), alter(b.element))
+      let (x, y) = (rang(a.element), rang(b.element))
       return x == y ? a.offset < b.offset : x < y
     }.map(\.element)
+  }
+
+  /// Setzt das angeklebte Datum vom Kurztext ab, damit die KI es lesen kann.
+  static func abgesetzt(_ auszug: String) -> String {
+    auszug.replacingOccurrences(
+      of: #"^(vor \d+ (?:Minuten?|Stunden?|Tag(?:en)?|Wochen?)|Heute|Gestern|\d{1,2}\. \p{L}{3,9}\.? (?:19|20)\d\d)(?=[\p{Lu}\d])"#,
+      with: "$1: ", options: .regularExpression)
+  }
+
+  /// Welcher Eintrag passt am besten zu dem, wonach gefragt wurde? Bei Gleichstand der erste.
+  static func passendster(_ suche: String, _ eintraege: [String]) -> Int {
+    let gesucht = woerter(suche)
+    let punkte = eintraege.map { eintrag in
+      let klein = eintrag.lowercased()
+      return gesucht.filter { klein.contains($0) }.count
+    }
+    return punkte.indices.max { punkte[$0] < punkte[$1] || punkte[$0] == punkte[$1] && $0 > $1 } ?? 0
   }
 
   // MARK: Kürzen
@@ -332,7 +340,7 @@ enum Webtext {
         "[\(nummer + 1)] \(abschneiden(eintrag.treffer.titel, 120)) (\(eintrag.treffer.adresse.host() ?? "")), "
         + datumstext(eintrag.datum)
       let auszug = eintrag.treffer.auszug.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-      if !auszug.isEmpty { kopf += "\nKurztext: " + abschneiden(auszug, kurzlaenge) }
+      if !auszug.isEmpty { kopf += "\nKurztext: " + abschneiden(abgesetzt(auszug), kurzlaenge) }
       return kopf
     }
     let ganz = liste.filter { $0.text != nil }.count

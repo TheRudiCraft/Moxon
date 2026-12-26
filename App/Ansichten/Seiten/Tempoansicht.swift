@@ -1,0 +1,153 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
+import SwiftUI
+import UIKit
+
+/// Schnell mit der jetzigen Datei gegen die QAT-Fassung, auf der versteckten Testseite.
+struct Temposeite: View {
+  @Environment(Zentrale.self) private var zentrale
+  @State private var aufGrafik = false
+  @State private var frage = Tempotest.zugfrage
+  @State private var lauf = 1
+
+  private struct Block: Identifiable {
+    let aufgabe: Tempotest.Aufgabe
+    let aufGrafik: Bool
+    let laeufe: [Tempotest.Lauf]
+    var id: String { Pruefstand.temponame(aufgabe, aufGrafik) }
+    var titel: String { aufgabe.name + (aufGrafik ? ", Auswahl auf der Grafikeinheit" : "") }
+  }
+
+  private var bloecke: [Block] {
+    Tempotest.Aufgabe.allCases.flatMap { aufgabe in
+      [false, true].map { Block(aufgabe: aufgabe, aufGrafik: $0, laeufe: zentrale.pruefstand.tempo(aufgabe, $0)) }
+    }.filter { !$0.laeufe.isEmpty }
+  }
+
+  private var fehlt: [Tempotest.Variante] {
+    Tempotest.Variante.allCases.filter { lager($0)?.stand != .bereit }
+  }
+
+  private func lager(_ variante: Tempotest.Variante) -> Modelllager? {
+    variante == .qat ? zentrale.betrieb.vergleichslager : zentrale.betrieb.dateien(.klein, .llama)
+  }
+
+  var body: some View {
+    let stand = zentrale.pruefstand
+    Abschnittsseite(titel: "Tempo-Vergleich") {
+      Text(
+        "Vergleicht Schnell, wie es jetzt ist, mit der QAT-Datei, mit denselben Einstellungen. Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis das iPhone wieder normal warm ist. Lass die Seite offen und lade das iPhone dabei nicht, das Laden macht es warm."
+      )
+      .foregroundStyle(Gestalt.Farbe.nebentext)
+      .padding(.bottom, 18)
+      Abschnitt(titel: "Dateien") {
+        ForEach(Tempotest.Variante.allCases) { variante in
+          if let lager = lager(variante) { Dateizeile(name: variante.name, lager: lager) }
+        }
+      }
+      Abschnitt(
+        titel: "Versuch",
+        fuss: "Gleiche Top K, Top P und Temperature, nur wählt die Grafikeinheit das nächste Wort aus. Lohnt sich nur, wenn die Wortauswahl je Token spürbar Zeit kostet."
+      ) {
+        Toggle("Wortauswahl auf der Grafikeinheit", isOn: $aufGrafik).disabled(stand.laeuft != nil)
+      }
+      Text("Zug-Aufgabe").font(Gestalt.Schrift.betont).padding(.bottom, 8)
+      TextField("Aufgabe", text: $frage, axis: .vertical)
+        .lineLimit(3...8)
+        .padding(Gestalt.Mass.innen)
+        .flaeche()
+        .padding(.bottom, 18)
+      if let laeuft = stand.laeuft {
+        Button("Abbrechen") { stand.abbrechen() }.buttonStyle(Hauptknopf()).padding(.bottom, 10)
+        // Ohne bewegtes Zeichen, sonst rechnet die Grafikeinheit beim Messen für die Animation mit.
+        Text(laeuft).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
+          .padding(.bottom, 18)
+      } else {
+        ForEach(Tempotest.Aufgabe.allCases) { aufgabe in
+          Button("\(aufgabe.name) starten") { stand.tempoTesten(aufgabe, aufGrafik: aufGrafik, frage: frage) }
+            .buttonStyle(Hauptknopf())
+            .disabled(!fehlt.isEmpty)
+            .padding(.bottom, 10)
+        }
+        Text("Kontext-Test und 20 Fragen dauern viel länger als die Zug-Aufgabe.")
+          .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).padding(.bottom, 18)
+      }
+      if let laufend = stand.zeigt { LaufendeAntwort(laufend: laufend).padding(.bottom, 18) }
+      if stand.laeuft == nil {
+        if !bloecke.isEmpty {
+          Picker("Antworten von Lauf", selection: $lauf) {
+            ForEach(1...Tempotest.laeufe, id: \.self) { Text("Antworten: Lauf \($0)").tag($0) }
+          }
+          .pickerStyle(.segmented)
+          .padding(.bottom, 18)
+        }
+        ForEach(bloecke) { block in ergebnis(block) }
+      }
+    }
+    .toolbar {
+      if !bloecke.isEmpty {
+        ToolbarItem(placement: .topBarTrailing) {
+          Kopierknopf(name: "Ergebnis kopieren") {
+            (["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), iOS \(UIDevice.current.systemVersion)"]
+              + bloecke.map { "# \($0.titel)\n" + Tempotest.bericht($0.laeufe) })
+              .joined(separator: "\n\n")
+          }
+        }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func ergebnis(_ block: Block) -> some View {
+    Text(block.titel).font(Gestalt.Schrift.abschnitt).padding(.bottom, 8)
+    ForEach(Tempotest.teile(block.laeufe), id: \.self) { teil in
+      Text(teil).font(Gestalt.Schrift.betont).padding(.bottom, 6)
+      Tabellenansicht(tabelle: Self.tabelle(block.laeufe, teil)).messeBreite().padding(.bottom, 12)
+      ForEach(Array(block.laeufe.filter { $0.teil == teil && $0.fehler != nil }.enumerated()), id: \.offset) { _, l in
+        Text("\(l.variante.name), Lauf \(l.nummer): \(l.fehler ?? "")").foregroundStyle(Gestalt.Farbe.warnung)
+      }
+      antworten(block.laeufe.filter { $0.teil == teil && $0.nummer == lauf })
+    }
+    if let geraet = block.laeufe.last(where: { !$0.geraet.isEmpty })?.geraet {
+      Text(geraet).font(.caption2.monospaced()).foregroundStyle(Gestalt.Farbe.nebentext).textSelection(.enabled)
+        .padding(.bottom, 24)
+    }
+  }
+
+  /// Die Antworten beider Fassungen nebeneinander, Frage für Frage.
+  private func antworten(_ laeufe: [Tempotest.Lauf]) -> some View {
+    let spalten = Tempotest.Variante.allCases.map { variante in
+      laeufe.first { $0.variante == variante }?.antworten ?? []
+    }
+    let anzahl = spalten.map(\.count).max() ?? 0
+    return VStack(alignment: .leading, spacing: 14) {
+      ForEach(0..<anzahl, id: \.self) { stelle in
+        if let frage = spalten.compactMap({ $0.indices.contains(stelle) ? $0[stelle].frage : nil }).first {
+          Text(frage).font(Gestalt.Schrift.winzig)
+        }
+        HStack(alignment: .top, spacing: 10) {
+          ForEach(Array(Tempotest.Variante.allCases.enumerated()), id: \.element) { nummer, variante in
+            VStack(alignment: .leading, spacing: 4) {
+              Text(variante.name).font(Gestalt.Schrift.betont)
+              Text(spalten[nummer].indices.contains(stelle) ? spalten[nummer][stelle].text : "-")
+                .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+          }
+        }
+      }
+    }
+    .padding(.bottom, 24)
+  }
+
+  private static func tabelle(_ laeufe: [Tempotest.Lauf], _ teil: String) -> Textaufbau.Tabelle {
+    Textaufbau.Tabelle(
+      kopf: [[]] + Tempotest.Variante.allCases.map { [Textaufbau.Lauf(text: $0.name)] },
+      seiten: [.links] + Tempotest.Variante.allCases.map { _ in .rechts },
+      zeilen: Tempotest.zeilen(laeufe, teil: teil).map { zeile in
+        ([zeile.name] + zeile.werte).map { [Textaufbau.Lauf(text: $0)] }
+      })
+  }
+}

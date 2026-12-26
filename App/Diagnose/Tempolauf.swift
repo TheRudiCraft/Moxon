@@ -1,0 +1,240 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
+import Foundation
+import Metal
+import UIKit
+
+/// Führt den Tempo-Vergleich aus: beide Fassungen von Schnell, abwechselnd, jeder Lauf dreimal.
+extension Pruefstand {
+  static func temponame(_ aufgabe: Tempotest.Aufgabe, _ aufGrafik: Bool) -> String {
+    "tempo." + aufgabe.rawValue + (aufGrafik ? ".grafik" : "")
+  }
+
+  func tempo(_ aufgabe: Tempotest.Aufgabe, _ aufGrafik: Bool) -> [Tempotest.Lauf] {
+    tempolaeufe[Self.temponame(aufgabe, aufGrafik)] ?? []
+  }
+
+  func tempoTesten(_ art: Tempotest.Aufgabe, aufGrafik: Bool, frage: String) {
+    guard laeuft == nil else { return }
+    laeuft = "Bereitet vor"
+    let name = Self.temponame(art, aufGrafik)
+    tempolaeufe[name] = []
+    aufgabe = Task {
+      UIApplication.shared.isIdleTimerDisabled = true
+      await mit(.llama, .klein) {
+        do {
+          switch art {
+          case .zug: try await zugLaeufe(name, aufGrafik, frage)
+          case .kontext: try await kontextLaeufe(name, aufGrafik)
+          case .fragen: try await fragenLaeufe(name, aufGrafik)
+          }
+        } catch {
+          Protokoll.gemeinsam.schreiben("Tempo-Vergleich abgebrochen: \(error)")
+        }
+        betrieb.vergleicht = false
+        betrieb.messvorgabe = nil
+        zeigt = nil
+        await betrieb.entladen(alles: true)
+      }
+      UIApplication.shared.isIdleTimerDisabled = false
+      laeuft = nil
+      betrieb.vorladen()
+    }
+  }
+
+  private func eintragen(_ lauf: Tempotest.Lauf, _ name: String) {
+    tempolaeufe[name, default: []].append(lauf)
+    sichern(tempolaeufe[name] ?? [], name)
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+  }
+
+  /// Wartet, bis das iPhone wieder normal warm ist, höchstens vier Minuten. Ob es geklappt hat,
+  /// steht bei jedem Lauf dabei.
+  private func kaltWerden() async throws {
+    await betrieb.entladen(alles: true)
+    for sekunde in 0..<240 {
+      let kalt = ProcessInfo.processInfo.thermalState == .nominal
+      if sekunde >= 10, kalt { break }
+      laeuft = kalt ? "Pause, noch \(10 - sekunde) s" : "Wartet, bis das iPhone abgekühlt ist"
+      UIApplication.shared.isIdleTimerDisabled = true
+      try await Task.sleep(for: .seconds(1))
+    }
+    try Task.checkCancellation()
+  }
+
+  /// Lädt die Fassung frisch und lässt sie kurz warm laufen, ungemessen. Beim ersten Mal baut die
+  /// Grafikeinheit sonst noch ihre Programme.
+  private func bereitmachen(_ variante: Tempotest.Variante, _ was: String) async throws {
+    betrieb.vergleicht = variante == .qat
+    _ = try await betrieb.dran("Tempo, lädt", .klein) {
+      laeuft = "\(was), läuft sich warm"
+    } _: { ki in
+      try await ki.nebenbei("Sag nur: Hallo", hoechstens: 8)
+    }
+  }
+
+  private nonisolated static func grafikspeicher() -> Int64 {
+    Int64(MTLCreateSystemDefaultDevice()?.currentAllocatedSize ?? 0)
+  }
+
+  private func zugLaeufe(_ name: String, _ aufGrafik: Bool, _ frage: String) async throws {
+    for (variante, nummer) in Tempotest.reihenfolge() {
+      let was = "\(variante.name), Lauf \(nummer) von \(Tempotest.laeufe)"
+      try await kaltWerden()
+      try await bereitmachen(variante, was)
+      let ladezeit = betrieb.ladezeit
+      // Mit und ohne Anzeige abwechselnd zuerst.
+      for anzeige in nummer % 2 == 1 ? [true, false] : [false, true] {
+        var lauf = Tempotest.Lauf(variante: variante, teil: anzeige ? "Mit Anzeige" : "Ohne Anzeige", nummer: nummer)
+        lauf[.laden] = ladezeit
+        lauf.waermeStart = Geraet.waerme
+        var auftrag = Auftrag(
+          chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: Anweisungstext.fertig([], eigene: ""))
+        (auftrag.messen, auftrag.wahlAufGrafik) = (true, aufGrafik)
+        let laufend = Laufend(UUID())
+        let (puffer, fertig) = (laufend.puffer, auftrag)
+        zeigt = anzeige ? laufend : nil
+        let zeigen = anzeige ? Task { await laufend.anzeigen() } : nil
+        defer { zeigen?.cancel() }
+        let spitzen = messer()
+        defer { spitzen.aufgabe.cancel() }
+        do {
+          var beginn = ContinuousClock.now
+          let antwort = try await betrieb.dran("Tempo, Zug-Aufgabe", .klein) {
+            beginn = .now
+            laeuft = "\(was), \(anzeige ? "mit" : "ohne") Anzeige"
+          } _: { ki in
+            await ki.verwerfen()
+            return try await ki.antworten(fertig) { _ in "" } ereignis: { puffer.annehmen($0) }
+          }
+          lauf[.dauer] = beginn.duration(to: .now) / .seconds(1)
+          if anzeige { await laufend.ausschreiben() }
+          if let messung = antwort.messung {
+            lauf.dazu(messung)
+            lauf[.tempo] = messung.tokenProSekunde
+            lauf[.erstesWort] = messung.bisErstesWort
+            lauf[.gespraech] = messung.kv > 0 ? Double(messung.kv) : nil
+            lauf.geraet = messung.geraet
+            if anzeige, messung.token > 0 { lauf[.aufbereiten] = laufend.aufbereitet * 1000 / Double(messung.token) }
+          }
+          if antwort.ende != .fertig { lauf.fehler = "Die Antwort ist unvollständig" }
+        } catch {
+          try Task.checkCancellation()
+          lauf.fehler = error.localizedDescription
+        }
+        lauf[.ram] = Double(spitzen.ram.hoechster)
+        lauf[.grafik] = Double(spitzen.grafik.hoechster)
+        lauf.waermeEnde = Geraet.waerme
+        lauf.antworten = [.init(frage: frage, text: Reintext.kopieren(puffer.text))]
+        if frage == Tempotest.zugfrage, lauf.fehler == nil {
+          lauf[.richtig] = Tempotest.zugRichtig(puffer.text) ? 1 : 0
+        }
+        try Task.checkCancellation()
+        eintragen(lauf, name)
+        zeigt = nil
+      }
+    }
+  }
+
+  private func messer() -> (ram: Spitzenmesser, grafik: Spitzenmesser, aufgabe: Task<Void, Never>) {
+    let (ram, grafik) = (Spitzenmesser(), Spitzenmesser { Self.grafikspeicher() })
+    let aufgabe = Task.detached {
+      while !Task.isCancelled {
+        ram.messen()
+        grafik.messen()
+        try? await Task.sleep(for: .milliseconds(50))
+      }
+    }
+    return (ram, grafik, aufgabe)
+  }
+
+  private func kontextLaeufe(_ name: String, _ aufGrafik: Bool) async throws {
+    for groesse in Kontexttest.groessen {
+      for (variante, nummer) in Tempotest.reihenfolge() {
+        try await kaltWerden()
+        betrieb.vergleicht = variante == .qat
+        betrieb.messvorgabe = .init(kontext: groesse, genauigkeit: .voll)
+        var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
+        var lauf = Tempotest.Lauf(variante: variante, teil: ergebnis.name, nummer: nummer)
+        lauf.waermeStart = Geraet.waerme
+        let spitzen = messer()
+        defer { spitzen.aufgabe.cancel() }
+        var messung: Antwortmessung?
+        await messen(&ergebnis, .klein) {
+          ($0.messen, $0.wahlAufGrafik) = (true, aufGrafik)
+        } gemessen: {
+          messung = $0
+        }
+        betrieb.messvorgabe = nil
+        try Task.checkCancellation()
+        lauf.waermeEnde = Geraet.waerme
+        lauf.fehler = ergebnis.fehler
+        if let messung {
+          lauf.dazu(messung)
+          lauf.geraet = messung.geraet
+        }
+        lauf[.tempo] = ergebnis.tokenProSekunde
+        if ergebnis.fehler == nil {
+          lauf[.erstesWort] = ergebnis.bisErstesWort
+          lauf[.dauer] = ergebnis.antwortzeit
+          lauf[.gespraech] = (ergebnis.kv ?? 0) > 0 ? Double(ergebnis.kv ?? 0) : nil
+          for (wert, gefunden) in zip([Tempotest.Wert.anfang, .mitte, .ende], ergebnis.gefunden) {
+            lauf[wert] = gefunden ? 1 : 0
+          }
+          lauf[.notizen] = ergebnis.notizen.map(Double.init)
+          lauf[.folge] = ergebnis.folgeRichtig.map { $0 ? 1 : 0 }
+        }
+        lauf[.laden] = ergebnis.ladezeit
+        lauf[.ram] = Double(ergebnis.ramSpitze)
+        lauf[.grafik] = Double(spitzen.grafik.hoechster)
+        lauf.antworten = [.init(frage: "Fragen zum Text", text: ergebnis.antwort ?? "")]
+        if let folge = ergebnis.folgeAntwort { lauf.antworten.append(.init(frage: Kontexttest.folgefrage, text: folge)) }
+        eintragen(lauf, name)
+      }
+    }
+  }
+
+  private func fragenLaeufe(_ name: String, _ aufGrafik: Bool) async throws {
+    let vorrat = Suchvorrat()
+    for (variante, nummer) in Tempotest.reihenfolge() {
+      let was = "\(variante.name), Lauf \(nummer) von \(Tempotest.laeufe)"
+      try await kaltWerden()
+      try await bereitmachen(variante, was)
+      var lauf = Tempotest.Lauf(variante: variante, teil: "20 Fragen", nummer: nummer)
+      lauf[.laden] = betrieb.ladezeit
+      lauf.waermeStart = Geraet.waerme
+      let spitzen = messer()
+      defer { spitzen.aufgabe.cancel() }
+      var (token, schreibdauer, dauer, entschieden) = (0, 0.0, 0.0, 0)
+      for (stelle, frage) in Testfrage.alle.enumerated() {
+        laeuft = "\(was), Frage \(stelle + 1) von \(Testfrage.alle.count)"
+        let (ergebnis, messung) = await stellen(
+          frage, .klein, einstellen: { ($0.messen, $0.wahlAufGrafik) = (true, aufGrafik) }, vorrat: vorrat)
+        try Task.checkCancellation()
+        if let messung {
+          lauf.dazu(messung)
+          if messung.tokenProSekunde != nil {
+            token += messung.token
+            schreibdauer += messung.schreibdauer
+          }
+          lauf.geraet = messung.geraet
+          if let kv = messung.kv > 0 ? Double(messung.kv) : nil { lauf[.gespraech] = kv }
+        }
+        dauer += ergebnis.sekunden
+        if ergebnis.richtigEntschieden { entschieden += 1 }
+        let gesucht = (ergebnis.aufrufe ?? []).map { "[\($0.zeile)]\n" }.joined()
+        lauf.antworten.append(
+          .init(frage: frage.text, text: gesucht + Reintext.kopieren(ergebnis.antwort) + (ergebnis.fehler.map { " (\($0))" } ?? "")))
+      }
+      lauf[.tempo] = schreibdauer > 0 ? Double(token) / schreibdauer : nil
+      lauf[.dauer] = dauer
+      lauf[.entschieden] = Double(entschieden)
+      lauf[.ram] = Double(spitzen.ram.hoechster)
+      lauf[.grafik] = Double(spitzen.grafik.hoechster)
+      lauf.waermeEnde = Geraet.waerme
+      eintragen(lauf, name)
+    }
+  }
+}

@@ -6,6 +6,28 @@ import Foundation
 
 /// Messwerte einer Antwort für die Testseite.
 struct Antwortmessung: Equatable, Sendable {
+  /// Wohin beim Schreiben die Zeit geht, in Sekunden über alle Token. Nur der Tempo-Vergleich
+  /// misst das.
+  struct Tokenzeiten: Equatable, Sendable {
+    /// Das Modell rechnet, auf dem iPhone auf der Grafikeinheit.
+    var rechnen = 0.0
+    /// Aus den Wahrscheinlichkeiten das nächste Wort ziehen.
+    var wahl = 0.0
+    /// Das Wort zerlegen, prüfen und an die Anzeige geben.
+    var uebergabe = 0.0
+    var token = 0
+    /// Bei so vielen Token hat schon die Grafikeinheit ausgewählt.
+    var grafikwahl = 0
+
+    mutating func dazu(_ andere: Tokenzeiten) {
+      rechnen += andere.rechnen
+      wahl += andere.wahl
+      uebergabe += andere.uebergabe
+      token += andere.token
+      grafikwahl += andere.grafikwahl
+    }
+  }
+
   /// Von "Senden" bis zum ersten sichtbaren Text.
   var bisErstesWort: Double
   /// Reine Rechenzeit fürs Schreiben.
@@ -23,6 +45,9 @@ struct Antwortmessung: Equatable, Sendable {
   var ramSpitze: Int64 = 0
   /// Größe des Gesprächsspeichers bei llama.cpp in Bytes, 0 wenn unbekannt.
   var kv: Int64 = 0
+  var zeiten: Tokenzeiten?
+  /// Was llama.cpp beim Laden über die Grafikeinheit gemeldet hat.
+  var geraet = ""
 
   /// Länge des ganzen Gesprächs nach der Antwort.
   var gespraech: Int { wiederverwendet + gelesen + token }

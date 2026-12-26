@@ -205,6 +205,7 @@ enum Kontexttest {
     var waerme = ""
     /// Warum es nicht geklappt hat, zum Beispiel ein Absturz.
     var fehler: String?
+    var folgeAntwort: String? = nil
     /// Genauigkeit des Gesprächsspeichers, nur bei llama.cpp.
     var genauigkeit: String?
     /// Größe des Gesprächsspeichers in Bytes.

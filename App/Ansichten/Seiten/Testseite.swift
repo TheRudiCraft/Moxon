@@ -18,6 +18,7 @@ struct Testseite: View {
       Abschnittsseite(titel: "Testseite") {
         Technikabschnitt()
         Abschnitt(titel: "Tests", fuss: "Stufe und Technik wählst du im jeweiligen Test.") {
+          Weiter(titel: "Tempo-Vergleich (QAT)") { Temposeite() }
           Weiter(titel: "Vergleichstest") { Vergleichsseite() }
           Weiter(titel: "Kontext-Test") { Kontexttestseite(stufe: stufe) }
           Weiter(titel: "20 Fragen") { Fragenseite(stufe: stufe) }
@@ -37,6 +38,10 @@ struct Testseite: View {
             if letzte.werte.kv > 0 { Wertzeile("Gesprächsspeicher", letzte.werte.kv.alsGroesse) }
             Wertzeile("RAM dabei", letzte.werte.ramSpitze.alsGroesse)
             Wertzeile("Gemessen bei", letzte.art)
+            // Was llama.cpp selbst meldet: ob wirklich die Grafikeinheit rechnet.
+            if !letzte.werte.geraet.isEmpty {
+              Text(letzte.werte.geraet).font(.caption2.monospaced()).textSelection(.enabled).padding(.vertical, 8)
+            }
           } else {
             Text("Noch keine Messung").foregroundStyle(Gestalt.Farbe.nebentext)
           }
@@ -94,6 +99,7 @@ struct Testseite: View {
       "", "Messungen:",
     ]
     zeilen += betrieb.messungen.suffix(20).map { "\($0.art): \($0.werte.zeile)" }
+    if let geraet = betrieb.messungen.last?.werte.geraet, !geraet.isEmpty { zeilen += ["", "Grafikeinheit:", geraet] }
     for stufe in Modell.Stufe.allCases {
       for technik in Modell.Technik.allCases {
         for genauigkeit in Modell.Genauigkeit.allCases {
@@ -361,8 +367,6 @@ struct Fragenseite: View {
 /// MLX oder llama.cpp je Stufe, dazu die GGUF-Dateien.
 private struct Technikabschnitt: View {
   @Environment(Zentrale.self) private var zentrale
-  @State private var mobil: Modelllager?
-  @State private var loescht: Modelllager?
 
   private var stufen: [Modell.Stufe] { Modell.Stufe.allCases }
 
@@ -388,51 +392,61 @@ private struct Technikabschnitt: View {
     }
     Abschnitt(titel: "GGUF-Dateien für llama.cpp") {
       ForEach(stufen) { stufe in
-        if let lager = betrieb.dateien(stufe, .llama) { zeile(stufe.name, lager) }
-        if let lager = betrieb.bildlager(stufe) { zeile("\(stufe.name), Bildteil", lager) }
+        if let lager = betrieb.dateien(stufe, .llama) { Dateizeile(name: stufe.name, lager: lager) }
+        if let lager = betrieb.bildlager(stufe) { Dateizeile(name: "\(stufe.name), Bildteil", lager: lager) }
       }
-    }
-    .confirmationDialog(
-      "Du bist nicht im WLAN. Das Laden braucht viel Datenvolumen.",
-      isPresented: Binding(get: { mobil != nil }, set: { if !$0 { mobil = nil } }), titleVisibility: .visible
-    ) {
-      Button("Trotzdem laden") { mobil?.laden(mobilErlaubt: true) }
-      Button("Auf WLAN warten") { mobil?.laden(mobilErlaubt: false) }
-    }
-    .alert("GGUF-Datei löschen?", isPresented: Binding(get: { loescht != nil }, set: { if !$0 { loescht = nil } })) {
-      Button("Löschen", role: .destructive) { loescht.map(loeschen) }
-      Button("Abbrechen", role: .cancel) {}
-    } message: {
-      Text("Du musst sie danach neu laden.")
+      Dateizeile(name: "Schnell zum Vergleich (QAT)", lager: betrieb.vergleichslager)
     }
   }
+}
 
-  private func zeile(_ name: String, _ lager: Modelllager) -> some View {
+/// Eine Datei mit ihrem Stand, zum Laden und Löschen.
+struct Dateizeile: View {
+  let name: String
+  let lager: Modelllager
+  @Environment(Zentrale.self) private var zentrale
+  @State private var fragtMobil = false
+  @State private var fragtLoeschen = false
+
+  var body: some View {
     HStack {
       VStack(alignment: .leading, spacing: 2) {
         Text("\(name), \(lager.modell.bytes.alsGroesse)")
-        Text(lager.fehler ?? stand(lager))
+        Text(lager.fehler ?? stand)
           .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
       }
       Spacer()
       switch lager.stand {
       case .fehlt, .pausiert:
         if lager.stand == .pausiert {
-          Button("Löschen") { loescht = lager }.foregroundStyle(Gestalt.Farbe.warnung).padding(.trailing, 14)
+          Button("Löschen") { fragtLoeschen = true }.foregroundStyle(Gestalt.Farbe.warnung).padding(.trailing, 14)
         }
         Button(lager.stand == .fehlt ? "Laden" : "Weiter") {
-          if Netz.gemeinsam.stand == .mobil { mobil = lager } else { lager.laden(mobilErlaubt: false) }
+          if Netz.gemeinsam.stand == .mobil { fragtMobil = true } else { lager.laden(mobilErlaubt: false) }
         }
       case .laedt: Button("Pause") { lager.pausieren() }
-      case .bereit: Button("Löschen") { loescht = lager }.foregroundStyle(Gestalt.Farbe.warnung)
+      case .bereit: Button("Löschen") { fragtLoeschen = true }.foregroundStyle(Gestalt.Farbe.warnung)
       case .prueft, .importiert: EmptyView()
       }
     }
     .buttonStyle(.borderless)
     .padding(.vertical, 8)
+    .confirmationDialog(
+      "Du bist nicht im WLAN. Das Laden braucht viel Datenvolumen.", isPresented: $fragtMobil,
+      titleVisibility: .visible
+    ) {
+      Button("Trotzdem laden") { lager.laden(mobilErlaubt: true) }
+      Button("Auf WLAN warten") { lager.laden(mobilErlaubt: false) }
+    }
+    .alert("GGUF-Datei löschen?", isPresented: $fragtLoeschen) {
+      Button("Löschen", role: .destructive) { loeschen() }
+      Button("Abbrechen", role: .cancel) {}
+    } message: {
+      Text("Du musst sie danach neu laden.")
+    }
   }
 
-  private func stand(_ lager: Modelllager) -> String {
+  private var stand: String {
     let prozent = lager.anteil.formatted(.percent.precision(.fractionLength(0)))
     return switch lager.stand {
     case .fehlt: "Nicht geladen"
@@ -444,7 +458,7 @@ private struct Technikabschnitt: View {
     }
   }
 
-  private func loeschen(_ lager: Modelllager) {
+  private func loeschen() {
     let betrieb = zentrale.betrieb
     zentrale.gespraech.stoppen()
     Task {

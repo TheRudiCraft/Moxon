@@ -72,6 +72,10 @@ struct Auftrag: Sendable {
   var aufrufe = 4
   /// So viel Platz bleibt für die Antwort frei, bevor alter Verlauf wegfällt.
   var reserve = Gedaechtnis.reserve
+  /// Für den Tempo-Vergleich: die Zeiten je Token messen.
+  var messen = false
+  /// Versuch auf der Testseite, nur llama.cpp: das nächste Wort auf der Grafikeinheit auswählen.
+  var wahlAufGrafik = false
 }
 
 enum Ereignis: Sendable, Equatable {

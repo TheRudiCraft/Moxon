@@ -222,6 +222,33 @@ struct Modell: Identifiable, Equatable, Sendable {
     bildBedarf: 1_200_000_000
   )
 
+  /// Nur zum Vergleich auf der Testseite: dasselbe E2B, das Google schon mit Blick auf 4 Bit
+  /// trainiert hat (QAT). Standard bleibt `kleinLlama`, bis Leon beide getestet hat.
+  static let kleinQAT: Modell = {
+    var modell = Modell(
+      stufe: .klein,
+      technik: .llama,
+      name: "Gemma 4 E2B",
+      anbieter: "Google",
+      lizenz: "Apache License 2.0",
+      ablage: "unsloth/gemma-4-E2B-it-qat-GGUF",
+      fassung: "66a399f68ddd113b06dff02fca9523e55465d11d",
+      dateien: [
+        Datei(
+          name: "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf", bytes: 2_620_370_976,
+          sha256: "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889")
+      ],
+      kontext: kleinLlama.kontext,
+      temperatur: kleinLlama.temperatur,
+      topP: kleinLlama.topP,
+      topK: kleinLlama.topK,
+      ramBedarf: kleinLlama.ramBedarf,
+      bildBedarf: kleinLlama.bildBedarf
+    )
+    modell.zweck = "qat"
+    return modell
+  }()
+
   static let mittelLlama = Modell(
     stufe: .mittel,
     technik: .llama,

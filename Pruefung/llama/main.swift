@@ -3,7 +3,7 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
-// Aufruf: llamapruefung ORDNER [form | e2b | fragen STUFE | groesse STUFE]
+// Aufruf: llamapruefung ORDNER [form | e2b | fragen STUFE | groesse STUFE | tempo FASSUNG]
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
@@ -158,7 +158,8 @@ if was == "groesse" {
 // MARK: 20 Fragen
 
 if was == "fragen" {
-  var modell = CommandLine.arguments[3] == "mittel" ? Modell.mittelLlama : Modell.kleinLlama
+  let wahl = CommandLine.arguments[3]
+  var modell = wahl == "mittel" ? Modell.mittelLlama : wahl == "qat" ? Modell.kleinQAT : Modell.kleinLlama
   modell.kontext = 8192
   sagen("== 20 Fragen, \(modell.name)")
   let ki = try await laden(modell)
@@ -189,6 +190,40 @@ if was == "fragen" {
   let richtig = ergebnisse.filter(\.richtigEntschieden).count
   sagen("\n\(modell.name): \(richtig) von \(ergebnisse.count) richtig entschieden")
   exit(0)
+}
+
+// MARK: Tempo
+
+// Die Zug-Aufgabe mit den Zeiten je Token, einmal mit der gewohnten Wortauswahl und einmal mit
+// der Auswahl im Rechengang. Rechnet hier auf dem Prozessor, also nur die Wortauswahl zählt.
+if was == "tempo" {
+  var modell = CommandLine.arguments[3] == "qat" ? Modell.kleinQAT : Modell.kleinLlama
+  modell.kontext = 8192
+  sagen("== Tempo, \(modell.dateien[0].name)")
+  let ki = try await laden(modell)
+  _ = try await ki.nebenbei("Sag nur: Hallo", hoechstens: 8)
+  for aufGrafik in [false, true] {
+    var a = auftrag(Tempotest.zugfrage, anweisung: Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: []))
+    (a.messen, a.wahlAufGrafik) = (true, aufGrafik)
+    await ki.verwerfen()
+    let (puffer, ergebnis) = try await fragen(ki, a, zeigen: false)
+    let name = aufGrafik ? "Wortauswahl im Rechengang" : "Wortauswahl wie bisher"
+    sagen("\n-- \(name)\n\(puffer.text)")
+    if let messung = ergebnis.messung, let z = messung.zeiten, z.token > 0 {
+      let je = { (sekunden: Double) in sekunden * 1000 / Double(z.token) }
+      sagen(
+        String(
+          format: "MESSUNG %@: %.1f Token/s, %d Token, rechnen %.1f ms, Wortauswahl %.2f ms, Übergabe %.3f ms je Token, im Rechengang gewählt %d",
+          name, messung.tokenProSekunde ?? 0, z.token, je(z.rechnen), je(z.wahl), je(z.uebergabe), z.grafikwahl))
+      sagen(messung.geraet)
+      if aufGrafik { pruefen(z.grafikwahl > z.token / 2, "die Auswahl im Rechengang läuft wirklich") }
+    } else {
+      pruefen(false, "keine Zeiten gemessen")
+    }
+    sagen("  Zug-Aufgabe \(Tempotest.zugRichtig(puffer.text) ? "richtig gelöst" : "NICHT richtig gelöst")")
+  }
+  sagen(fehler == 0 ? "\nalles in Ordnung" : "\n\(fehler) Fehler")
+  exit(fehler == 0 ? 0 : 1)
 }
 
 var modell = Modell.kleinLlama

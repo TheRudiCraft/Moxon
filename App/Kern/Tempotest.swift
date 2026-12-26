@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
+import Foundation
+
+/// Vergleicht zwei Fassungen von Schnell unter denselben Bedingungen: Tempo, Speicher und
+/// Antworten. Jeder Lauf dreimal, gezeigt wird der mittlere Wert.
+enum Tempotest {
+  enum Variante: String, CaseIterable, Codable, Sendable, Identifiable {
+    case jetzt, qat
+
+    var id: String { rawValue }
+    var name: String { self == .jetzt ? "Jetzt" : "QAT" }
+    var modell: Modell { self == .jetzt ? .kleinLlama : .kleinQAT }
+  }
+
+  enum Aufgabe: String, CaseIterable, Codable, Sendable, Identifiable {
+    case zug, kontext, fragen
+
+    var id: String { rawValue }
+    var name: String {
+      switch self {
+      case .zug: "Zug-Aufgabe"
+      case .kontext: "Kontext-Test"
+      case .fragen: "20 Fragen"
+      }
+    }
+  }
+
+  static let laeufe = 3
+
+  static let zugfrage =
+    "Zwei Städte liegen 420 km auseinander. Um 8:00 Uhr fährt in A ein Zug los, mit 90 km/h Richtung B. Um 8:30 Uhr fährt in B ein Zug los, mit 120 km/h Richtung A. Um wie viel Uhr treffen sie sich und wie weit von A entfernt? Erklär den Rechenweg."
+
+  /// Nur für die mitgelieferte Frage: gegen 10:17 Uhr, rund 206 km von A.
+  static func zugRichtig(_ antwort: String) -> Bool {
+    antwort.contains("10:17") && ["205,7", "205.7", "206", "205,71"].contains { antwort.contains($0) }
+  }
+
+  /// Abwechselnd in beide Richtungen, damit keine Fassung immer auf dem wärmeren iPhone läuft.
+  static func reihenfolge(laeufe: Int = laeufe) -> [(variante: Variante, nummer: Int)] {
+    (1...laeufe).flatMap { nummer in
+      (nummer % 2 == 1 ? [Variante.jetzt, .qat] : [.qat, .jetzt]).map { (variante: $0, nummer: nummer) }
+    }
+  }
+
+  /// Der mittlere Wert, bei zwei Werten die Mitte dazwischen.
+  static func mitte(_ werte: [Double]) -> Double? {
+    let sortiert = werte.sorted()
+    guard !sortiert.isEmpty else { return nil }
+    let stelle = sortiert.count / 2
+    return sortiert.count % 2 == 1 ? sortiert[stelle] : (sortiert[stelle - 1] + sortiert[stelle]) / 2
+  }
+
+  enum Wert: String, CaseIterable, Codable, Sendable {
+    case tempo, rechnen, wahl, uebergabe, aufbereiten, grafikwahl, erstesWort, dauer, laden, token
+    case ram, gespraech, grafik
+    case richtig, entschieden, anfang, mitte, ende, notizen, folge
+
+    var name: String {
+      switch self {
+      case .tempo: "Token pro s"
+      case .rechnen: "Rechnen je Token"
+      case .wahl: "Wortauswahl je Token"
+      case .uebergabe: "Übergabe je Token"
+      case .aufbereiten: "Anzeige aufbereiten je Token"
+      case .grafikwahl: "Auswahl auf der Grafikeinheit"
+      case .erstesWort: "Erstes Wort"
+      case .dauer: "Ganze Antwort"
+      case .laden: "Laden"
+      case .token: "Länge"
+      case .ram: "RAM der App, Spitze"
+      case .gespraech: "Gesprächsspeicher"
+      case .grafik: "Grafikspeicher, Spitze"
+      case .richtig: "Antwort richtig"
+      case .entschieden: "Richtig entschieden"
+      case .anfang: "Anfang gefunden"
+      case .mitte: "Mitte gefunden"
+      case .ende: "Ende gefunden"
+      case .notizen: "Notizen richtig"
+      case .folge: "Folgefrage richtig"
+      }
+    }
+
+    /// Ja oder Nein je Lauf, zusammen "2 von 3" statt eines Mittelwerts.
+    var zaehlt: Bool { [.richtig, .anfang, .mitte, .ende, .folge].contains(self) }
+
+    func text(_ zahl: Double) -> String {
+      switch self {
+      case .tempo: Self.zahl(zahl, 1)
+      case .rechnen, .wahl, .uebergabe, .aufbereiten: Self.zahl(zahl, zahl < 10 ? 2 : 1) + " ms"
+      case .grafikwahl: Self.zahl(zahl, 0) + " %"
+      case .erstesWort, .dauer, .laden: Self.zahl(zahl, zahl < 10 ? 2 : 0) + " s"
+      case .token: Self.zahl(zahl, 0) + " Token"
+      case .ram, .gespraech, .grafik:
+        zahl >= 1_000_000_000 ? Self.zahl(zahl / 1_000_000_000, 2) + " GB" : Self.zahl(zahl / 1_000_000, 0) + " MB"
+      case .entschieden: Self.zahl(zahl, 0) + " von \(Testfrage.alle.count)"
+      case .notizen: Self.zahl(zahl, 0) + " von 3"
+      case .richtig, .anfang, .mitte, .ende, .folge: Self.zahl(zahl, 0)
+      }
+    }
+
+    private static func zahl(_ wert: Double, _ stellen: Int) -> String {
+      String(format: "%.\(stellen)f", wert).replacingOccurrences(of: ".", with: ",")
+    }
+  }
+
+  struct Antwort: Codable, Equatable, Sendable {
+    let frage: String
+    let text: String
+  }
+
+  struct Lauf: Codable, Equatable, Sendable {
+    var variante: Variante
+    /// Was in diesem Lauf gemessen wurde, zum Beispiel "Mit Anzeige" oder "8K".
+    var teil: String
+    var nummer: Int
+    var werte: [String: Double] = [:]
+    var antworten: [Antwort] = []
+    var waermeStart = ""
+    var waermeEnde = ""
+    /// Was llama.cpp über die Grafikeinheit gemeldet hat.
+    var geraet = ""
+    var fehler: String?
+
+    subscript(_ wert: Wert) -> Double? {
+      get { werte[wert.rawValue] }
+      set { werte[wert.rawValue] = newValue }
+    }
+
+    var warmGestartet: Bool { !waermeStart.isEmpty && waermeStart != "normal" }
+
+    /// Trägt ein, was beim Schreiben gemessen wurde. Mehrere Antworten werden zusammengezählt.
+    mutating func dazu(_ messung: Antwortmessung) {
+      guard let zeiten = messung.zeiten, zeiten.token > 0 else { return }
+      let anzahl = Double(zeiten.token)
+      let bisher = self[.token] ?? 0
+      for (wert, sekunden) in [(Wert.rechnen, zeiten.rechnen), (.wahl, zeiten.wahl), (.uebergabe, zeiten.uebergabe)] {
+        self[wert] = ((self[wert] ?? 0) * bisher + sekunden * 1000) / (bisher + anzahl)
+      }
+      let grafik = (self[.grafikwahl] ?? 0) / 100 * bisher + Double(zeiten.grafikwahl)
+      self[.grafikwahl] = grafik / (bisher + anzahl) * 100
+      self[.token] = bisher + anzahl
+    }
+  }
+
+  /// Die Teile in der Reihenfolge, in der sie gemessen wurden.
+  static func teile(_ laeufe: [Lauf]) -> [String] {
+    laeufe.reduce(into: []) { liste, lauf in if !liste.contains(lauf.teil) { liste.append(lauf.teil) } }
+  }
+
+  struct Zeile: Equatable {
+    let name: String
+    /// Je Fassung in der Reihenfolge von `Variante.allCases`.
+    let werte: [String]
+  }
+
+  /// Die Tabelle für einen Teil: je Wert der mittlere über alle Läufe ohne Fehler.
+  static func zeilen(_ laeufe: [Lauf], teil: String) -> [Zeile] {
+    let passend = laeufe.filter { $0.teil == teil }
+    var zeilen: [Zeile] = []
+    for wert in Wert.allCases {
+      let spalten = Variante.allCases.map { variante -> String in
+        let zahlen = passend.filter { $0.variante == variante && $0.fehler == nil }.compactMap { $0[wert] }
+        if wert.zaehlt { return zahlen.isEmpty ? "-" : "\(Int(zahlen.reduce(0, +))) von \(zahlen.count)" }
+        return mitte(zahlen).map(wert.text) ?? "-"
+      }
+      if spalten.contains(where: { $0 != "-" }) { zeilen.append(Zeile(name: wert.name, werte: spalten)) }
+    }
+    zeilen.append(
+      Zeile(
+        name: "Warm gestartet",
+        werte: Variante.allCases.map { variante in
+          let eigene = passend.filter { $0.variante == variante }
+          return eigene.isEmpty ? "-" : "\(eigene.filter(\.warmGestartet).count) von \(eigene.count)"
+        }))
+    return zeilen
+  }
+
+  /// Alles zum Kopieren, mit jedem Einzelwert und jeder Antwort ungekürzt.
+  static func bericht(_ laeufe: [Lauf]) -> String {
+    var zeilen: [String] = []
+    for teil in teile(laeufe) {
+      zeilen += ["", "== \(teil), mittlere Werte (\(Variante.allCases.map(\.name).joined(separator: " | ")))"]
+      zeilen += self.zeilen(laeufe, teil: teil).map { "\($0.name): \($0.werte.joined(separator: " | "))" }
+      for lauf in laeufe where lauf.teil == teil {
+        var kopf = "-- \(lauf.variante.name), Lauf \(lauf.nummer), iPhone vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)"
+        if let fehler = lauf.fehler { kopf += ", FEHLER: \(fehler)" }
+        zeilen.append(kopf)
+        zeilen.append(
+          Wert.allCases.compactMap { wert in lauf[wert].map { "\(wert.name) \(wert.text($0))" } }
+            .joined(separator: ", "))
+        for antwort in lauf.antworten {
+          zeilen += ["Frage: \(antwort.frage)", "Antwort: \(antwort.text)"]
+        }
+      }
+    }
+    if let geraet = laeufe.last(where: { !$0.geraet.isEmpty })?.geraet {
+      zeilen += ["", "Meldungen zur Grafikeinheit:", geraet]
+    }
+    return zeilen.joined(separator: "\n")
+  }
+}

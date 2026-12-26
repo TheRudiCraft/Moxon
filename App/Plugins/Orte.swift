@@ -79,10 +79,14 @@ final class Orte: NSObject, Plugin, CLLocationManagerDelegate {
           "Von Apple Karten, Entfernung als Luftlinie. Öffnungszeiten stehen hier nicht.\n"
             + zeilen.joined(separator: "\n")),
         quellen: treffer.compactMap { ziel, _ in Self.link(ziel).map { Quelle(titel: ziel.name ?? "Ort", adresse: $0) } })
-      // Apple Karten kennt keine Öffnungszeiten. Ist danach gefragt, wird für den nächsten
-      // Treffer im Web nachgesehen.
-      if Webtext.fragtOeffnungszeiten(lage.frage), let ziel = treffer.first?.0, let ladenname = ziel.name {
-        ergebnis.nachsuchen = [ladenname, ziel.placemark.thoroughfare, ziel.placemark.locality, "Öffnungszeiten"]
+      // Apple Karten kennt keine Öffnungszeiten. Ist danach gefragt, wird für den Treffer im Web
+      // nachgesehen, der zur Frage passt, nicht einfach für den nächsten.
+      if Webtext.fragtOeffnungszeiten(lage.frage) {
+        let ziele = treffer.map(\.0)
+        let ziel = ziele[
+          Webtext.passendster(
+            "\(suche) \(bei ?? "")", ziele.map { "\($0.name ?? "") \(Self.anschrift($0.placemark))" })]
+        ergebnis.nachsuchen = [ziel.name ?? suche, ziel.placemark.thoroughfare, ziel.placemark.locality, "Öffnungszeiten"]
           .compactMap { $0 }.joined(separator: " ")
       }
       return ergebnis

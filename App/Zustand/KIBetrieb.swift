@@ -49,6 +49,12 @@ final class KIBetrieb {
   private let ablagen: [Modell.Technik: [Modell.Stufe: Modelllager]]
   /// Die Bildteile für llama.cpp, eigene Dateien.
   private let bildablagen: [Modell.Stufe: Modelllager]
+  /// Die QAT-Fassung von Schnell, nur für den Vergleich auf der Testseite.
+  let vergleichslager = Modelllager(.kleinQAT)
+  /// Steht nur während eines Vergleichs: Schnell rechnet dann mit der QAT-Fassung.
+  @ObservationIgnored var vergleicht = false
+  /// Welche Datei gerade im RAM liegt.
+  @ObservationIgnored private var geladeneDatei = ""
   /// Womit jede Stufe rechnen soll, wenn man es auf der Testseite festgelegt hat.
   private(set) var wahl: [Modell.Stufe: Modell.Technik]
   /// Für Tests: so groß und so genau soll der Gesprächsspeicher beim nächsten Laden sein.
@@ -60,7 +66,11 @@ final class KIBetrieb {
         ablagen[technik(stufe)]?[stufe].map { (stufe, $0) }
       })
   }
-  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) + bildablagen.values }
+  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] }
+  /// Was für diese Stufe wirklich geladen wird.
+  private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
+    vergleicht && stufe == .klein && technik(stufe) == .llama ? vergleichslager : lager[stufe]
+  }
   func bildlager(_ stufe: Modell.Stufe) -> Modelllager? { bildablagen[stufe] }
   func dateien(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> Modelllager? { ablagen[technik]?[stufe] }
   /// llama.cpp, solange nichts anderes gewählt ist. Liegt nur das Modell für MLX auf dem iPhone,
@@ -134,8 +144,7 @@ final class KIBetrieb {
     if let stufe { gewuenscht = stufe }
     guard imVordergrund, !raeumtAuf, !belegt, lager[gewuenscht]?.stand == .bereit else { return }
     if case .fehler = stand, geladen == nil || geladen == gewuenscht { return }
-    guard stand != .laedt, stand != .bereit || geladen != gewuenscht || antriebTechnik != technik(gewuenscht)
-    else { return }
+    guard stand != .laedt, stand != .bereit || !passt(gewuenscht) else { return }
     belegt = true
     Task {
       await laden(gewuenscht)
@@ -163,15 +172,19 @@ final class KIBetrieb {
 
   private func laden(_ stufe: Modell.Stufe) async {
     await ladeaufgabe?.value
-    if stand == .bereit, geladen == stufe, antriebTechnik == technik(stufe) { return }
+    if stand == .bereit, passt(stufe) { return }
     let aufgabe = Task { await wirklichLaden(stufe) }
     ladeaufgabe = aufgabe
     await aufgabe.value
     ladeaufgabe = nil
   }
 
+  private func passt(_ stufe: Modell.Stufe) -> Bool {
+    geladen == stufe && antriebTechnik == technik(stufe) && geladeneDatei == ziel(stufe)?.modell.kennung
+  }
+
   private func wirklichLaden(_ stufe: Modell.Stufe) async {
-    guard let lager = lager[stufe], lager.stand == .bereit else {
+    guard let lager = ziel(stufe), lager.stand == .bereit else {
       stand = .fehler(.nichtGeladen)
       return
     }
@@ -182,13 +195,14 @@ final class KIBetrieb {
       (modell.temperatur, modell.waechst) = (0, false)
     }
     // Immer nur ein Modell im RAM.
-    if geladen != nil, geladen != stufe { await ki.entladen() }
+    if geladen != nil, geladen != stufe || geladeneDatei != modell.kennung { await ki.entladen() }
     if modell.technik != antriebTechnik {
       await ki.entladen()
       ki = KI.antrieb(fuer: modell)
       antriebTechnik = modell.technik
     }
     geladen = stufe
+    geladeneDatei = modell.kennung
     let grenze = Geraet.ramGrenze
     if Geraet.ramFrei > 0, grenze < modell.ramBedarf {
       protokoll.schreiben(
@@ -252,7 +266,7 @@ final class KIBetrieb {
       while !imVordergrund || raeumtAuf { try await Task.sleep(for: .milliseconds(100)) }
       await laden(stufe)
       try Task.checkCancellation()
-      if stand == .bereit, geladen == stufe, antriebTechnik == technik(stufe) { break }
+      if stand == .bereit, passt(stufe) { break }
       if case .fehler(let fehler) = stand { throw fehler }
     }
 

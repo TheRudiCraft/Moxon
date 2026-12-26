@@ -443,24 +443,21 @@
       pruefen("Suche beginnt", true)
       let heute = Date()
       let duck = DuckDuckGo()
-      // Bringen Monat und Jahr bessere Treffer?
-      for begriffe in [
+      for suche in [
         "Benzinpreis Super Deutschland", "Bitcoin Kurs Euro", "Bundesliga Tabelle", "neuestes iPhone",
         "Leitzins EZB", "Kinostarts Deutschland diese Woche", "Nachrichten Deutschland",
       ] {
-        for suche in [begriffe, Webtext.mitMonat(begriffe, frage: "aktuell", heute: heute)] {
-          do {
-            let treffer = Webtext.auswahl(try await duck.suchen(suche), anzahl: 6)
-            print("TREFFER \(suche)")
-            for eintrag in treffer {
-              let datum = Webtext.datumstext(Webtext.datumAusKurztext(eintrag.auszug, heute: heute))
-              print("  \(eintrag.seite) | \(datum) | \(eintrag.titel.prefix(80)) | \(eintrag.auszug.prefix(200))")
-            }
-          } catch {
-            print("TREFFER \(suche): \(error)")
+        do {
+          let treffer = Webtext.auswahl(try await duck.suchen(suche), anzahl: 6)
+          print("TREFFER \(suche)")
+          for eintrag in treffer {
+            let datum = Webtext.datumstext(Webtext.datumAusKurztext(eintrag.auszug, heute: heute))
+            print("  \(eintrag.seite) | \(datum) | \(eintrag.titel.prefix(80)) | \(eintrag.auszug.prefix(200))")
           }
-          try? await Task.sleep(for: .seconds(2))
+        } catch {
+          print("TREFFER \(suche): \(error)")
         }
+        try? await Task.sleep(for: .seconds(2))
       }
 
       let orte = zentrale.plugins.plugin("orte")!
