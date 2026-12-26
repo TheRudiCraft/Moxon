@@ -28,8 +28,8 @@ enum Gestalt {
   /// Zur Auswahl in den Einstellungen. Messing ist der Standard.
   ///
   /// Die App hat drei Farbrollen: den ruhigen Grundton (oben in `Farbe`), eine Hauptfarbe für
-  /// alles, was man antippt (Senden, Knöpfe) und das Zeichen, und eine Zweitfarbe für das, was
-  /// die KI tut und zeigt (Denken, Plugins, Quellen, Links). Das Zeichen bleibt einfarbig (Leon).
+  /// alles, was man antippt (Senden, Knöpfe, außen am Zeichen), und eine Zweitfarbe für das, was
+  /// die KI tut und zeigt (Denken, Plugins, Quellen, Links, innen am Zeichen).
   enum Akzent: String, CaseIterable, Identifiable {
     case messing, koralle, moos, petrol, stahl
 
@@ -139,13 +139,15 @@ enum Gestalt {
     [(95, 95), (95, 5), (75, 25), (75, 95)],
   ].map { $0.map { CGPoint(x: $0.0, y: $0.1) } }
 
+  /// Die beiden mittleren Klingen tragen die Zweitfarbe.
+  static func istInnen(_ klinge: Int) -> Bool { klinge == 1 || klinge == 2 }
 
   /// Was das Zeichen gerade ausdrückt.
   enum Regung: Equatable { case ruhe, denkt, sucht, schreibt }
 
   /// Wohin eine Klinge zur Zeit `t` (Sekunden) wandert, auf dem Feld von 100 mal 100.
   static func versatz(_ klinge: Int, _ regung: Regung, t: Double) -> CGSize {
-    let innen = klinge == 1 || klinge == 2
+    let innen = istInnen(klinge)
     let seite: Double = klinge < 2 ? -1 : 1
     switch regung {
     case .ruhe:
