@@ -117,6 +117,11 @@ final class KIBetrieb {
   private static let ladeMerker = "KI laden"
 
   init() {
+    // Versuchsmodelle, die es nicht mehr gibt, sollen keinen Platz belegen.
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: Ordner.modelle.path)) ?? []
+    where Modell.entfernt.contains(where: { name.hasPrefix("klein-\($0)-") }) {
+      try? FileManager.default.removeItem(at: Ordner.modelle.appending(path: name))
+    }
     ablagen = Dictionary(
       uniqueKeysWithValues: Modell.Technik.allCases.map { technik in
         (technik, Dictionary(

@@ -29,25 +29,31 @@ jobs:
             unsloth/gemma-4-E4B-it-GGUF \
             unsloth/gemma-4-E2B-it-qat-GGUF
 
-      # Vorübergehend: was für die MoE-Versuche auf der Testseite gebraucht wird.
-      - name: Liquid Vorlagen und Empfehlungen
+      # Vorübergehend: MoE-Modelle, die kleiner sind als Bienenelfe (Leon, 26.12.2026).
+      - name: Kleine MoE-Kandidaten
         run: |
           python3 - <<'PY'
-          import json, re, urllib.request
+          import json, urllib.request
 
           def holen(url):
-              return urllib.request.urlopen(url, timeout=120).read().decode('utf-8', 'replace')
+              return json.load(urllib.request.urlopen(url, timeout=60))
 
-          for n in ('LFM2.5-8B-A1B', 'LFM2.5-24B-A2B', 'LFM3-1.7B'):
-              g = json.loads(holen(f'https://huggingface.co/api/models/LiquidAI/{n}-GGUF?expand[]=gguf')).get('gguf', {})
-              v = g.get('chat_template') or ''
-              print(f'KARTE ##### {n}: Vorlage {len(v)} Zeichen, Ende {g.get("eos_token")}')
-              for z in v.split('\n'):
-                  if re.search(r'think|add_generation|reasoning|_cfm|system', z, re.I):
-                      print('KARTE  V|', z[:300])
-              for ablage in (n, n + '-GGUF'):
-                  text = holen(f'https://huggingface.co/LiquidAI/{ablage}/raw/main/README.md')
-                  for z in text.split('\n'):
-                      if re.search(r'temp|top_p|top_k|top-p|top-k|min_p|min-p|repeat|repetition|think|reason|german|deutsch|languages|license', z, re.I):
-                          print('KARTE  R|', z[:250])
+          for suche, urheber in [('Ling-3.0-tiny', 'inclusionAI'), ('ZAYA1-8B', 'Zyphra'),
+                                 ('Trinity-Nano-Preview', 'arcee-ai'), ('granite-4.0-h-tiny', 'ibm-granite')]:
+              print('==========', suche)
+              try:
+                  karte = holen(f'https://huggingface.co/api/models/{urheber}/{suche}')
+                  daten = karte.get('cardData', {})
+                  print('Lizenz', daten.get('license'), daten.get('license_name'), '| Sprachen', daten.get('language'),
+                        '| Gewichte', karte.get('safetensors', {}).get('total'), '| Bauart', karte.get('config', {}).get('model_type'))
+              except Exception as fehler:
+                  print('Karte:', fehler)
+              for eintrag in holen(f'https://huggingface.co/api/models?search={suche}&filter=gguf&sort=downloads&limit=8'):
+                  ablage = eintrag['id']
+                  info = holen(f'https://huggingface.co/api/models/{ablage}')
+                  print('--', ablage, eintrag.get('downloads'), 'Downloads, Fassung', info.get('sha'))
+                  if ablage.split('/')[0] in (urheber, 'bartowski', 'unsloth'):
+                      for datei in holen(f'https://huggingface.co/api/models/{ablage}/tree/main'):
+                          if datei['path'].lower().endswith(('q4_k_m.gguf', 'iq4_xs.gguf')):
+                              print('   ', datei['path'], datei.get('size'), datei.get('lfs', {}).get('oid'))
           PY
