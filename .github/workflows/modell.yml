@@ -29,14 +29,30 @@ jobs:
             unsloth/gemma-4-E4B-it-GGUF \
             unsloth/gemma-4-E2B-it-qat-GGUF
 
-      # Vorübergehend: Gesprächsformat von Granite 4.0 H-Tiny, steht in der GGUF-Datei.
-      - name: Granite-Vorlage
+      # Vorübergehend: welche Versuchsmodelle Denkstufen haben, steht in ihrer Vorlage.
+      - name: Vorlagen und Denkstufen
         run: |
           python3 - <<'PY'
-          import json, urllib.request
-          info = json.load(urllib.request.urlopen('https://huggingface.co/api/models/ibm-granite/granite-4.0-h-tiny-GGUF', timeout=60))
-          gguf = info.get('gguf', {})
-          print('FASSUNG', info.get('sha'))
-          print('BOS', repr(gguf.get('bos_token')), 'EOS', repr(gguf.get('eos_token')))
-          print(gguf.get('chat_template'))
+          import json, re, urllib.request
+          text = open('App/Kern/Modelle.swift', encoding='utf-8').read()
+          block = text[text.index('static let versuche'):]
+          ablagen = dict.fromkeys(re.findall(r'"([\w.-]+/[\w.-]+)", "[0-9a-f]{40}"', block))
+          def holen(adresse):
+              return urllib.request.urlopen(adresse, timeout=60).read().decode('utf-8', 'replace')
+          for ablage in ablagen:
+              print('=== MODELL', ablage)
+              info = json.loads(holen('https://huggingface.co/api/models/' + ablage))
+              print((info.get('gguf') or {}).get('chat_template'))
+              grund = (info.get('cardData') or {}).get('base_model')
+              grund = grund[0] if isinstance(grund, list) else grund
+              for quelle in filter(None, [ablage, grund]):
+                  try:
+                      karte = holen(f'https://huggingface.co/{quelle}/raw/main/README.md')
+                  except Exception as fehler:
+                      print('--- KARTE', quelle, fehler)
+                      continue
+                  print('--- KARTE', quelle)
+                  for zeile in karte.splitlines():
+                      if re.search(r'(?i)reasoning|thinking|think_|effort|budget', zeile):
+                          print(zeile[:300])
           PY
