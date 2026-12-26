@@ -20,18 +20,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Marco-Mini-Instruct
-            ablage: mradermacher/Marco-Mini-Instruct-i1-GGUF
-            datei: Marco-Mini-Instruct.i1-Q4_K_M.gguf
-            urmodell: AIDC-AI/Marco-Mini-Instruct
-          - name: Ling-mini-2.0
-            ablage: inclusionAI/Ling-mini-2.0-GGUF
-            datei: Ling-mini-2.0-Q4_K_M.gguf
-            urmodell: inclusionAI/Ling-mini-2.0
-          - name: Ring-mini-2.0
-            ablage: bartowski/inclusionAI_Ring-mini-2.0-GGUF
-            datei: inclusionAI_Ring-mini-2.0-Q4_K_M.gguf
-            urmodell: inclusionAI/Ring-mini-2.0
+          - name: Maple-Preview
+            ablage: deepgrove/maple-preview-GGUF
+            datei: maple-preview-TQ1_0-head-Q4_K.gguf
+            urmodell: deepgrove/maple-preview
+          - name: GigaChat3.1-10B
+            ablage: ai-sage/GigaChat3.1-10B-A1.8B-GGUF
+            datei: GigaChat3.1-10B-A1.8B-q4_K_M.gguf
+            urmodell: ai-sage/GigaChat3.1-10B-A1.8B
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
