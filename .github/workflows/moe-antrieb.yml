@@ -1,0 +1,67 @@
+name: MoE im Antrieb
+
+# Vorübergehend: Lädt und beantwortet der Antrieb der App die MoE-Versuche, mit den Experten in
+# der Datei? Läuft, wenn sich diese Datei ändert, und von Hand.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/moe-antrieb.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chatten:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        modell: [lfm2, marco, minicpm]
+    name: ${{ matrix.modell }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl python3 python3-pip python3-pil >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
+            $kern App/KI/LlamaAntrieb.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Modell laden
+        shell: bash
+        run: |
+          mkdir /tmp/modell
+          block=$(awk '/"${{ matrix.modell }}", "/{f=1} f{print} f && /temperatur:/{exit}' App/Kern/Modelle.swift)
+          ablage=$(echo "$block" | grep -o '"[A-Za-z0-9._-]*/[A-Za-z0-9._-]*"' | tr -d '"' | head -1)
+          fassung=$(echo "$block" | grep -o '"[0-9a-f]\{40\}"' | tr -d '"' | head -1)
+          datei=$(echo "$block" | grep -o 'name: "[^"]*\.gguf"' | cut -d'"' -f2)
+          summe=$(echo "$block" | grep -o 'sha256: "[0-9a-f]*"' | cut -d'"' -f2)
+          echo "$ablage $fassung $datei"
+          curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
+          echo "$summe  /tmp/modell/$datei" | sha256sum -c
+
+      - name: Drei Fragen über den Antrieb der App
+        timeout-minutes: 60
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell versuch ${{ matrix.modell }}

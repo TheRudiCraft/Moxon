@@ -397,6 +397,34 @@ private struct Technikabschnitt: View {
       }
       Dateizeile(name: "Schnell zum Vergleich (QAT)", lager: betrieb.vergleichslager)
     }
+    Abschnitt(
+      titel: "MoE-Versuche",
+      fuss: "Nur ein Experiment, nur für Schnell, ohne Werkzeuge, Denken und Bilder. "
+        + "Die Auswahl gilt bis zum nächsten Start der App."
+    ) {
+      ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
+        Dateizeile(name: lager.modell.name, lager: lager)
+      }
+      HStack {
+        Text("Schnell rechnet mit")
+        Spacer()
+        Picker(
+          "Schnell rechnet mit",
+          selection: Binding(
+            get: { betrieb.versuch?.modell.zweck ?? "" },
+            set: { zweck in
+              Task { await betrieb.versuchen(betrieb.versuchslager.first { $0.modell.zweck == zweck }) }
+            })
+        ) {
+          Text("Wie immer").tag("")
+          ForEach(betrieb.versuchslager.filter { $0.stand == .bereit }, id: \.modell.zweck) {
+            Text($0.modell.name).tag($0.modell.zweck)
+          }
+        }
+        .disabled(zentrale.pruefstand.laeuft != nil || zentrale.gespraech.antwortet)
+      }
+      .padding(.vertical, 6)
+    }
   }
 }
 
@@ -462,6 +490,7 @@ struct Dateizeile: View {
     let betrieb = zentrale.betrieb
     zentrale.gespraech.stoppen()
     Task {
+      if betrieb.versuch === lager { await betrieb.versuchen(nil) }
       if betrieb.geladen == lager.modell.stufe { await betrieb.entladen() }
       lager.loeschen()
     }

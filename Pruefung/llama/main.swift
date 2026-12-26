@@ -177,6 +177,44 @@ if was == "groesse" {
   exit(0)
 }
 
+// MARK: MoE-Versuche
+
+// Lädt und beantwortet der Antrieb der App die Versuchsmodelle, mit den Experten auf dem Speicher?
+if was == "versuch" {
+  var modell = Modell.versuche.first { $0.zweck == CommandLine.arguments[3] }!
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  let system = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
+  let chat = UUID()
+  var verlauf: [Nachricht] = []
+  let fragen = [
+    "Ich habe Eier, Tomaten und Reis. Was kann ich heute Abend kochen?",
+    "Und wie lange dauert das erste davon?",
+    "Schreib mir eine kurze Nachricht an meinen Chef, dass ich morgen später komme.",
+  ]
+  for frage in fragen {
+    let a = auftrag(frage, chat: chat, verlauf: verlauf, anweisung: system)
+    let puffer = Puffer()
+    let beginn = Date()
+    let ergebnis = try await ki.antworten(a) { _ in "" } ereignis: {
+      if case .text(let stueck) = $0 { puffer.text += stueck }
+    }
+    let werte = ergebnis.messung
+    sagen(
+      "=== \(frage) | \(Int(-beginn.timeIntervalSinceNow)) s, \(werte?.token ?? 0) Token, "
+        + "gelesen \(werte?.gelesen ?? 0), wiederverwendet \(werte?.wiederverwendet ?? 0), \(ergebnis.ende)")
+    sagen(puffer.text)
+    sagen("=== ENDE")
+    verlauf += [a.frage, Nachricht(rolle: .ki, text: puffer.text)]
+  }
+  // RssAnon zählt bei iOS gegen die Grenze, RssFile darf iOS jederzeit wieder hinauswerfen.
+  let stand = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
+  for zeile in stand.split(separator: "\n") where zeile.hasPrefix("Vm") || zeile.hasPrefix("Rss") {
+    sagen(String(zeile))
+  }
+  exit(0)
+}
+
 // MARK: Inserat auf einem Bildschirmfoto
 
 // Liest die KI ein Inserat richtig, je nachdem, wie fein sie das Bild sieht?

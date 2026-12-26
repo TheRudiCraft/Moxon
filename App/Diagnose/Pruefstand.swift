@@ -86,6 +86,8 @@ final class Pruefstand {
   /// Rechnet mit der gewählten Technik und stellt danach die alte wieder ein.
   func mit(_ technik: Modell.Technik, _ stufe: Modell.Stufe, _ arbeit: () async -> Void) async {
     let vorher = betrieb.wahl[stufe]
+    // Tests laufen nie mit einem Versuchsmodell.
+    await betrieb.versuchen(nil)
     await betrieb.waehlen(technik, fuer: stufe, merken: false)
     await arbeit()
     await betrieb.waehlen(vorher, fuer: stufe, merken: false)

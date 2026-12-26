@@ -75,6 +75,16 @@
 
     // MARK: Laden
 
+    /// Die Liste für llama.cpp: Alles mit Experten im Namen bleibt beim Prozessor. Sie wird nie
+    /// freigegeben, weil llama.cpp den Zeiger behalten darf.
+    private nonisolated(unsafe) static let expertenAufProzessor = {
+      let liste = UnsafeMutablePointer<llama_model_tensor_buft_override>.allocate(capacity: 2)
+      liste[0] = llama_model_tensor_buft_override(
+        pattern: UnsafePointer(strdup("_exps\\.weight")), buft: ggml_backend_cpu_buffer_type())
+      liste[1] = llama_model_tensor_buft_override(pattern: nil, buft: nil)
+      return liste
+    }()
+
     func laden(_ modell: Modell, ordner: URL) async throws {
       rechnet.enter()
       defer { rechnet.leave() }
@@ -86,6 +96,12 @@
       var angaben = llama_model_default_params()
       angaben.n_gpu_layers = -1
       angaben.progress_callback = { _, _ in !Task.isCancelled }
+      if modell.expertenAufSpeicher {
+        // Eingeblendet und nicht umgepackt, sonst läge am Ende doch alles im RAM.
+        angaben.load_mode = LLAMA_LOAD_MODE_MMAP
+        angaben.use_extra_bufts = false
+        angaben.tensor_buft_overrides = UnsafePointer(Self.expertenAufProzessor)
+      }
       let pfad = ordner.appending(path: modell.dateien[0].name).path
       guard let daten = llama_model_load_from_file(pfad, angaben) else {
         try Task.checkCancellation()
@@ -93,11 +109,11 @@
       }
       // Reicht es nicht für die volle Größe, dann eben kleiner.
       var groesse = modell.kontext
-      var lauf = Self.rahmen(daten, groesse: groesse, genauigkeit: modell.genauigkeit)
+      var lauf = Self.rahmen(daten, groesse: groesse, modell: modell)
       while lauf == nil, groesse > 4096 {
         groesse /= 2
         Protokoll.gemeinsam.schreiben("llama: versuche es mit \(groesse) Token")
-        lauf = Self.rahmen(daten, groesse: groesse, genauigkeit: modell.genauigkeit)
+        lauf = Self.rahmen(daten, groesse: groesse, modell: modell)
       }
       guard let lauf else {
         llama_model_free(daten)
@@ -143,14 +159,16 @@
     }
 
     private static func rahmen(
-      _ daten: OpaquePointer, groesse: Int, genauigkeit: Modell.Genauigkeit
+      _ daten: OpaquePointer, groesse: Int, modell: Modell
     ) -> OpaquePointer? {
       var rahmen = llama_context_default_params()
       rahmen.n_ctx = UInt32(groesse)
       rahmen.n_batch = 512
       rahmen.n_ubatch = 512
       rahmen.swa_full = false
-      switch genauigkeit {
+      // Sonst kopiert llama.cpp die Experten zum Rechnen doch auf die Grafikeinheit.
+      if modell.expertenAufSpeicher { rahmen.op_offload = false }
+      switch modell.genauigkeit {
       case .voll: break
       case .acht: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q8_0, GGML_TYPE_Q8_0)
       case .fuenf: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q5_0, GGML_TYPE_Q5_0)
@@ -175,8 +193,7 @@
       let alt = platz
       llama_free(lauf)
       lauf =
-        Self.rahmen(daten, groesse: neu, genauigkeit: modell.genauigkeit)
-        ?? Self.rahmen(daten, groesse: alt, genauigkeit: modell.genauigkeit)
+        Self.rahmen(daten, groesse: neu, modell: modell) ?? Self.rahmen(daten, groesse: alt, modell: modell)
       imSpeicher = []
       guard lauf != nil else { throw Llamafehler.rechnen }
       if let inhalt, zustandSetzen(inhalt, flags: 0) {
@@ -219,7 +236,7 @@
       guard woerter != nil else { return nil }
       var chunks: [OpaquePointer] = []
       defer { for stueck in chunks { mtmd_input_chunks_free(stueck) } }
-      let gespraech = Gemmaformat.gespraech(auftrag, verlauf: auftrag.verlauf, mitBildern: false)
+      let gespraech = aufbauen(auftrag, verlauf: auftrag.verlauf, mitBildern: false)
       return (try? umsetzen(gespraech, &chunks)).map { laenge($0.0) }
     }
 
@@ -253,11 +270,11 @@
         try vergroessern(bisher: imSpeicherAlsEingabe, bis: max(modell.kontext, 32_768))
       {}
       var verlauf = Gedaechtnis.behalten(auftrag, kontext: platz) { zaehlen($0) }
-      var (frage, marke) = try umsetzen(Gemmaformat.gespraech(auftrag, verlauf: verlauf, mitBildern: sehen != nil), &chunks)
+      var (frage, marke) = try umsetzen(aufbauen(auftrag, verlauf: verlauf), &chunks)
       while laenge(frage) > platz - 512, try vergroessern(bisher: imSpeicherAlsEingabe) {}
       if laenge(frage) > platz - 512, !verlauf.isEmpty {
         verlauf = []
-        (frage, marke) = try umsetzen(Gemmaformat.gespraech(auftrag, verlauf: [], mitBildern: sehen != nil), &chunks)
+        (frage, marke) = try umsetzen(aufbauen(auftrag, verlauf: []), &chunks)
       }
       guard laenge(frage) <= platz - 64 else { throw Llamafehler.zuLang }
 
@@ -364,7 +381,7 @@
           var mit = auftrag
           mit.werkzeuge = []
           mit.frage.text += "\n\n[Ergebnisse der Plugins]\n" + ergebnisse.joined(separator: "\n\n")
-          (frage, marke) = try umsetzen(Gemmaformat.gespraech(mit, verlauf: verlauf, mitBildern: sehen != nil), &chunks)
+          (frage, marke) = try umsetzen(aufbauen(mit, verlauf: verlauf), &chunks)
           (gedanken, denkt, vorsatz) = ("", false, [])
           continue
         }
@@ -382,7 +399,7 @@
           verlauf = try zusammenfassen(verlauf)
           eingriff = .zurueck(String(stand.dropLast(Denkwaechter.schlussVoll.count)))
         }
-        (frage, marke) = try umsetzen(Gemmaformat.gespraech(mit, verlauf: verlauf, mitBildern: sehen != nil), &chunks)
+        (frage, marke) = try umsetzen(aufbauen(mit, verlauf: verlauf), &chunks)
         switch eingriff {
         case .zurueck(let stand):
           (gedanken, denkt) = (stand, true)
@@ -424,7 +441,7 @@
     private func kurzfragen(_ frage: String, hoechstens token: Int) throws -> String {
       let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: "")
       var chunks: [OpaquePointer] = []
-      let (gelesen, _) = try umsetzen(Gemmaformat.gespraech(auftrag, verlauf: [], mitBildern: false), &chunks)
+      let (gelesen, _) = try umsetzen(aufbauen(auftrag, verlauf: [], mitBildern: false), &chunks)
       guard laenge(gelesen) < platz - token else { return "" }
       let ids = imSpeicher
       let stand = zwischenstand
@@ -468,7 +485,7 @@
 
     private func bildteilLaden(_ auftrag: Auftrag) {
       let bilder = (auftrag.verlauf + [auftrag.frage]).flatMap(\.bilder).filter { $0.auszug == nil }
-      guard !bilder.isEmpty, let daten, let pfad = auftrag.bildteil?.path else { return }
+      guard !bilder.isEmpty, modell?.chatml == nil, let daten, let pfad = auftrag.bildteil?.path else { return }
       var angaben = mtmd_context_params_default()
       angaben.use_gpu = true
       angaben.print_timings = false
@@ -523,6 +540,17 @@
     }
 
     // MARK: Gespräch
+
+    /// Das Gespräch so, wie das geladene Modell es erwartet.
+    private func aufbauen(
+      _ auftrag: Auftrag, verlauf: [Nachricht], mitBildern: Bool? = nil
+    ) -> (teile: [Gemmaformat.Teil], marke: Int) {
+      if let art = modell?.chatml, let woerter {
+        let anfang = llama_vocab_get_text(woerter, llama_vocab_bos(woerter)).map { String(cString: $0) } ?? ""
+        return Chatml.gespraech(auftrag, verlauf: verlauf, art: art, anfang: anfang)
+      }
+      return Gemmaformat.gespraech(auftrag, verlauf: verlauf, mitBildern: mitBildern ?? (sehen != nil))
+    }
 
     private func umsetzen(
       _ gespraech: (teile: [Gemmaformat.Teil], marke: Int), _ chunks: inout [OpaquePointer]
@@ -694,7 +722,7 @@
       imSpeicher = []
       zwischenstand = nil
       Thread.sleep(forTimeInterval: 3)
-      lauf = Self.rahmen(daten, groesse: groesse, genauigkeit: modell.genauigkeit)
+      lauf = Self.rahmen(daten, groesse: groesse, modell: modell)
       guard lauf != nil else { throw Llamafehler.rechnen }
       Protokoll.gemeinsam.schreiben("llama: nach dem Fehler neu aufgebaut, iPhone \(Geraet.waerme)")
     }

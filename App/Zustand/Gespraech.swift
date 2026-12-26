@@ -194,12 +194,14 @@ final class Gespraech: Identifiable {
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
-    let werkzeuge = zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
-    let bild = zentrale.betrieb.bildlager(chat.stufe)
+    // Die MoE-Versuche können weder Werkzeuge noch Denken oder Bilder.
+    let versuch = chat.stufe == .klein && zentrale.betrieb.versuch != nil
+    let werkzeuge = versuch ? [] : zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
+    let bild = versuch ? nil : zentrale.betrieb.bildlager(chat.stufe)
     return Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
       anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
-      denken: chat.denken, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
+      denken: chat.denken && !versuch, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
       bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil,
       aufrufe: Schritte.aufrufe)
   }

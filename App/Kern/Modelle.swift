@@ -91,6 +91,11 @@ struct Modell: Identifiable, Equatable, Sendable {
   let bildBedarf: Int64
   /// Leer für das Modell selbst, "bild" für den Teil, mit dem llama.cpp Bilder ansieht.
   var zweck = ""
+  /// Sieht das Gespräch anders aus als bei Gemma 4? Nur bei den MoE-Versuchen.
+  var chatml: Chatml.Art? = nil
+  /// Bei MoE-Modellen bleiben die Experten in der Datei, iOS holt nur die gerade gebrauchten in
+  /// den RAM. Dafür rechnet sie der Prozessor, der Rest läuft auf der Grafikeinheit.
+  var expertenAufSpeicher = false
 
   var id: String { stufe.rawValue }
   var bytes: Int64 { dateien.reduce(0) { $0 + $1.bytes } }
@@ -251,6 +256,45 @@ struct Modell: Identifiable, Equatable, Sendable {
     modell.zweck = "qat"
     return modell
   }()
+
+  /// Nur zum Ausprobieren auf der Testseite: Modelle mit Experten (MoE). Je Wort rechnet nur ein
+  /// kleiner Teil davon. Temperatur wie vom Hersteller empfohlen, soweit bekannt.
+  static let versuche: [Modell] = [
+    versuch(
+      "lfm2", "LFM2 8B (1B aktiv)", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM2-8B-A1B-GGUF", "145e98524a2ed11d35a45e0080febcee063749b6",
+      Datei(
+        name: "LFM2-8B-A1B-Q4_K_M.gguf", bytes: 5_044_779_712,
+        sha256: "d2185b22630fc68043dac7182f12e86e5ad14990229a90b6c9ad3f4421ddaf82"),
+      temperatur: 0.3, chatml: .init(anfangszeichen: true)),
+    versuch(
+      "marco", "Marco-Nano 8B (0,6B aktiv)", "Alibaba", "Apache License 2.0",
+      "mradermacher/Marco-Nano-INSTRUCT-8B-A0.6B-V2-GGUF", "6e452f05fb3ff3b9b6135d0f458092e869637447",
+      Datei(
+        name: "Marco-Nano-INSTRUCT-8B-A0.6B-V2.Q4_K_M.gguf", bytes: 5_371_987_168,
+        sha256: "d5dbfc95663f10733f8c7562b73365952dd56af924fbcec27a2470473bc37863"),
+      temperatur: 0.7, chatml: .init()),
+    versuch(
+      "minicpm", "MiniCPM5 15B (2,5B aktiv)", "OpenBMB", "Apache License 2.0",
+      "openbmb/MiniCPM5-15B-A2.5B-GGUF", "b88a7997e986940c7c55bb6f584ff73d2322ae66",
+      Datei(
+        name: "MiniCPM5-15B-A2.5B-Q4_K_M.gguf", bytes: 9_115_883_936,
+        sha256: "658e7b698a9ad0a7bd061b9a676a48c5c6acc0cf8bb98e327d6b3c8b306cf523"),
+      temperatur: 0.7, chatml: .init(anfangszeichen: true, leererGedanke: true)),
+  ]
+
+  private static func versuch(
+    _ zweck: String, _ name: String, _ anbieter: String, _ lizenz: String, _ ablage: String,
+    _ fassung: String, _ datei: Datei, temperatur: Float, chatml: Chatml.Art
+  ) -> Modell {
+    var modell = Modell(
+      stufe: .klein, technik: .llama, name: name, anbieter: anbieter, lizenz: lizenz, ablage: ablage,
+      fassung: fassung, dateien: [datei], kontext: 16_384, temperatur: temperatur, topP: 0.95, topK: 64,
+      // Geschätzt ohne die Experten, die bleiben in der Datei. Auf dem iPhone noch nicht gemessen.
+      ramBedarf: 2_000_000_000, bildBedarf: 0)
+    (modell.zweck, modell.chatml, modell.expertenAufSpeicher) = (zweck, chatml, true)
+    return modell
+  }
 
   static let mittelLlama = Modell(
     stufe: .mittel,

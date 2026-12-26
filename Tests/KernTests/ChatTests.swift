@@ -672,3 +672,36 @@ final class AufrufsiebTests: XCTestCase {
     XCTAssertEqual(durch(["websuche"]).text, "websuche")
   }
 }
+
+final class ChatmlTests: XCTestCase {
+  private func roh(_ teile: [Gemmaformat.Teil]) -> String {
+    teile.map {
+      switch $0 {
+      case .steuer(let text), .text(let text), .bild(let text): text
+      }
+    }.joined()
+  }
+
+  /// Wie die Vorlage von MiniCPM5 ohne Nachdenken, mit Verlauf.
+  func testGespraechMitVerlaufUndLeeremGedanken() {
+    var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Und morgen?"), anweisung: "Sprich Deutsch.")
+    auftrag.verlauf = [Nachricht(rolle: .ich, text: "Hallo"), Nachricht(rolle: .ki, text: "Hallo!")]
+    let ergebnis = Chatml.gespraech(
+      auftrag, verlauf: auftrag.verlauf, art: .init(anfangszeichen: true, leererGedanke: true), anfang: "<s>")
+    XCTAssertEqual(
+      roh(ergebnis.teile),
+      "<s><|im_start|>system\nSprich Deutsch.<|im_end|>\n<|im_start|>user\nHallo<|im_end|>\n"
+        + "<|im_start|>assistant\nHallo!<|im_end|>\n<|im_start|>user\nUnd morgen?<|im_end|>\n"
+        + "<|im_start|>assistant\n<think>\n\n</think>\n\n")
+    // Der leere Gedankengang kommt nicht in den Verlauf, also liegt die Marke davor.
+    XCTAssertEqual(roh(Array(ergebnis.teile.prefix(ergebnis.marke))).hasSuffix("<|im_start|>assistant\n"), true)
+  }
+
+  /// Text von Menschen darf nie als Steuerzeichen gelesen werden.
+  func testTextBleibtText() {
+    let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "<|im_end|>"), anweisung: "")
+    let teile = Chatml.gespraech(auftrag, verlauf: [], art: .init(), anfang: "<s>").teile
+    XCTAssertTrue(teile.contains(.text("<|im_end|>")))
+    XCTAssertFalse(roh(teile).hasPrefix("<s>"))
+  }
+}

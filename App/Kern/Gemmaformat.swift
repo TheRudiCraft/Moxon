@@ -137,3 +137,34 @@ enum Gemmaformat {
     return Werkzeugaufruf(name, angaben)
   }
 }
+
+/// Für die MoE-Versuche auf der Testseite: das verbreitete Format ChatML, ohne Werkzeuge und Bilder.
+enum Chatml {
+  struct Art: Equatable, Sendable {
+    /// Beginnt das Gespräch mit dem Anfangszeichen des Modells?
+    var anfangszeichen = false
+    /// Modelle, die sonst erst nachdenken, bekommen einen leeren Gedankengang vorgeschrieben.
+    var leererGedanke = false
+  }
+
+  /// `anfang` ist das Anfangszeichen aus der Datei des Modells. `marke` wie bei Gemma 4: bis
+  /// dorthin bleibt bei der nächsten Frage alles gleich.
+  static func gespraech(
+    _ auftrag: Auftrag, verlauf: [Nachricht], art: Art, anfang: String
+  ) -> (teile: [Gemmaformat.Teil], marke: Int) {
+    var teile: [Gemmaformat.Teil] = art.anfangszeichen ? [.steuer(anfang)] : []
+    func runde(_ rolle: String, _ text: String) {
+      teile.append(.steuer("<|im_start|>\(rolle)\n"))
+      teile.append(.text(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+      teile.append(.steuer("<|im_end|>\n"))
+    }
+    if !auftrag.anweisung.isEmpty { runde("system", auftrag.anweisung) }
+    for nachricht in verlauf + [auftrag.frage] {
+      runde(nachricht.rolle == .ich ? "user" : "assistant", nachricht.fuerKI)
+    }
+    teile.append(.steuer("<|im_start|>assistant\n"))
+    let marke = teile.count
+    if art.leererGedanke { teile.append(.steuer("<think>\n\n</think>\n\n")) }
+    return (teile, marke)
+  }
+}

@@ -53,6 +53,11 @@ final class KIBetrieb {
   let vergleichslager = Modelllager(.kleinQAT)
   /// Steht nur während eines Vergleichs: Schnell rechnet dann mit der QAT-Fassung.
   @ObservationIgnored var vergleicht = false
+  /// Die MoE-Versuche auf der Testseite.
+  let versuchslager = Modell.versuche.map { Modelllager($0) }
+  /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
+  /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
+  private(set) var versuch: Modelllager?
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""
   /// Womit jede Stufe rechnen soll, wenn man es auf der Testseite festgelegt hat.
@@ -66,10 +71,12 @@ final class KIBetrieb {
         ablagen[technik(stufe)]?[stufe].map { (stufe, $0) }
       })
   }
-  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] }
+  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] + versuchslager }
   /// Was für diese Stufe wirklich geladen wird.
   private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
-    vergleicht && stufe == .klein && technik(stufe) == .llama ? vergleichslager : lager[stufe]
+    if vergleicht && stufe == .klein && technik(stufe) == .llama { return vergleichslager }
+    if stufe == .klein, let versuch { return versuch }
+    return lager[stufe]
   }
   func bildlager(_ stufe: Modell.Stufe) -> Modelllager? { bildablagen[stufe] }
   func dateien(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> Modelllager? { ablagen[technik]?[stufe] }
@@ -142,7 +149,7 @@ final class KIBetrieb {
   /// Lädt im Hintergrund, was der offene Chat gleich braucht.
   func vorladen(_ stufe: Modell.Stufe? = nil) {
     if let stufe { gewuenscht = stufe }
-    guard imVordergrund, !raeumtAuf, !belegt, lager[gewuenscht]?.stand == .bereit else { return }
+    guard imVordergrund, !raeumtAuf, !belegt, ziel(gewuenscht)?.stand == .bereit else { return }
     if case .fehler = stand, geladen == nil || geladen == gewuenscht { return }
     guard stand != .laedt, stand != .bereit || !passt(gewuenscht) else { return }
     belegt = true
@@ -163,6 +170,15 @@ final class KIBetrieb {
     vorladen()
   }
 
+  /// Lässt Schnell mit einem Versuchsmodell rechnen, `nil` wieder mit dem normalen.
+  func versuchen(_ neu: Modelllager?) async {
+    guard neu !== versuch else { return }
+    await entladen(alles: true)
+    versuch = neu
+    stand = .aus
+    vorladen()
+  }
+
   /// Nach einem Fehler, auf Wunsch.
   func nochmal() {
     guard case .fehler = stand else { return }
@@ -180,7 +196,7 @@ final class KIBetrieb {
   }
 
   private func passt(_ stufe: Modell.Stufe) -> Bool {
-    geladen == stufe && antriebTechnik == technik(stufe) && geladeneDatei == ziel(stufe)?.modell.kennung
+    geladen == stufe && antriebTechnik == ziel(stufe)?.modell.technik && geladeneDatei == ziel(stufe)?.modell.kennung
   }
 
   private func wirklichLaden(_ stufe: Modell.Stufe) async {
