@@ -177,6 +177,81 @@ if was == "groesse" {
   exit(0)
 }
 
+// MARK: Freiraum beim Suchen
+
+if was == "freiraum" {
+  let mittel = CommandLine.arguments[3] == "mittel"
+  var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  let werkzeuge = mittel ? ueblich : ueblichSchnell
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
+  // Ob hier gesucht wird, darf die KI selbst entscheiden. Gezählt, nicht bewertet.
+  let offen = [
+    "Wie lange hält der Akku vom Steam Deck OLED?",
+    "Was kann man in Paderborn an einem Regentag machen?",
+    "Wie richte ich bei meiner Fritzbox das Gast-WLAN ein?",
+    "Wer ist Leon Goretzka?",
+    "Welche Wärmepumpe von Vaillant eignet sich für einen Altbau?",
+    "Kann ich Milchflaschen im Pfandautomaten abgeben?",
+    "Mein Drucker zeigt den Fehler 0x97. Was mache ich?",
+    "Lohnt sich das Spiel Hollow Knight?",
+    "Was ist das Besondere an der Elbphilharmonie?",
+    "Welche Pflanzen sind für Katzen giftig?",
+  ]
+  for frage in offen {
+    var gesucht = 0
+    for _ in 1...3 {
+      var a = auftrag(frage, anweisung: mitAllem)
+      (a.werkzeuge, a.aufrufe) = (werkzeuge, Schritte.aufrufe)
+      let puffer = Puffer()
+      _ = try await ki.antworten(a) { aufruf in
+        puffer.aufrufe.append(aufruf.werkzeug)
+        Task { _ = await ki.stoppen() }
+        return "Gefunden."
+      } ereignis: {
+        if case .text(let stueck) = $0 {
+          puffer.text += stueck
+          if puffer.text.count > 60 { Task { _ = await ki.stoppen() } }
+        }
+      }
+      if !puffer.aufrufe.isEmpty { gesucht += 1 }
+    }
+    sagen("OFFEN \(gesucht) von 3 gesucht: \(frage)")
+  }
+  // Bringt die erste Suche nichts Brauchbares, sucht sie dann noch einmal?
+  let nachfassen = [
+    "Was kostet gerade ein Liter Super in Deutschland?",
+    "Wie lange hat der IKEA in Köln-Godorf heute offen?",
+    "Wer hat das letzte Formel-1-Rennen gewonnen?",
+    "Welches ist das neueste iPhone?",
+    "Wie steht der Bitcoin gerade?",
+  ]
+  var nochmal = 0
+  for frage in nachfassen {
+    for lauf in 1...3 {
+      var a = auftrag(frage, anweisung: mitAllem)
+      (a.werkzeuge, a.aufrufe) = (werkzeuge, Schritte.aufrufe)
+      let puffer = Puffer()
+      _ = try await ki.antworten(a) { aufruf in
+        puffer.aufrufe.append("\(aufruf.werkzeug) \(aufruf.angaben)")
+        if puffer.aufrufe.count >= 2 { Task { _ = await ki.stoppen() } }
+        return "- Startseite (beispiel.de): Willkommen. Bitte stimme den Cookies zu, um weiterzulesen."
+      } ereignis: {
+        if case .text(let stueck) = $0 {
+          puffer.text += stueck
+          if puffer.text.count > 200 { Task { _ = await ki.stoppen() } }
+        }
+      }
+      if puffer.aufrufe.count >= 2 { nochmal += 1 }
+      sagen("NACHFASSEN \(frage) Lauf \(lauf): \(puffer.aufrufe.joined(separator: " | "))")
+      if puffer.aufrufe.count < 2 { sagen("  Antwort: \(puffer.text.prefix(200).replacingOccurrences(of: "\n", with: " "))") }
+    }
+  }
+  sagen("NOCHMAL GESUCHT \(nochmal) von \(nachfassen.count * 3)")
+  exit(0)
+}
+
 // MARK: 20 Fragen
 
 if was == "fragen" {
@@ -190,7 +265,7 @@ if was == "fragen" {
   var ergebnisse: [Testfrage.Ergebnis] = []
   for frage in Testfrage.alle {
     var a = auftrag(frage.text, anweisung: mitAllem)
-    (a.werkzeuge, a.aufrufe) = (werkzeuge, Schritte.hoechstens(werkzeuge))
+    (a.werkzeuge, a.aufrufe) = (werkzeuge, Schritte.aufrufe)
     let puffer = Puffer()
     let beginn = Date()
     _ = try await ki.antworten(a) { aufruf in
@@ -417,7 +492,7 @@ if was == "namen" {
     sagen("\n======== Lauf \(nummer + 1): \(frage)")
     await ki.verwerfen()
     var a = auftrag(frage, anweisung: mitAllem)
-    (a.werkzeuge, a.aufrufe) = (ueblichSchnell, Schritte.hoechstens(ueblichSchnell))
+    (a.werkzeuge, a.aufrufe) = (ueblichSchnell, Schritte.aufrufe)
     let (puffer, merker) = (Puffer(), Suchmerker())
     let beginn = Date()
     let ergebnis = try await ki.antworten(a) { aufruf in

@@ -536,11 +536,6 @@ final class SchritteTests: XCTestCase {
     XCTAssertEqual(merker.anzahl, 0)
   }
 
-  func testMehrAufrufeNurMitPruefen() {
-    XCTAssertEqual(Schritte.hoechstens([Werkzeugliste.websuche]), 4)
-    XCTAssertEqual(Schritte.hoechstens([Werkzeugliste.websuche, Werkzeugliste.pruefen]), 8)
-  }
-
   func testKurzeNamenNurAlsGanzesWort() {
     let treffer = [
       Suchtreffer(titel: "Kanada Reisen", adresse: URL(string: "https://reisen.example")!, auszug: ""),

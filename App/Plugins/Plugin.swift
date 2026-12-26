@@ -48,7 +48,7 @@ struct Pluginlage: @unchecked Sendable {
   let melden: @MainActor (String) -> Void
   /// Zeigt einen Vorschlag und wartet auf Ja oder Nein.
   let bestaetigen: @MainActor (Vorschlag) async -> Bool
-  /// Nur beim Arbeiten in mehreren Schritten: was in dieser Antwort schon nachgesehen wurde.
+  /// Was in dieser Antwort schon nachgesehen wurde.
   var merker: Suchmerker? = nil
 }
 

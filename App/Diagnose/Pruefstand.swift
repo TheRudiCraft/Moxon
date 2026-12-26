@@ -399,7 +399,7 @@ final class Pruefstand {
     let nachricht = Nachricht(rolle: .ich, text: frage.text)
     var vorbereitet = Auftrag(
       chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge,
-      aufrufe: Schritte.hoechstens(werkzeuge))
+      aufrufe: Schritte.aufrufe)
     einstellen(&vorbereitet)
     let auftrag = vorbereitet
     // So viel Platz wie in einem neuen Chat.
@@ -410,7 +410,7 @@ final class Pruefstand {
         belegt: Gedaechtnis.schaetzung(vorspann: auftrag) + Gedaechtnis.schaetzung(nachricht),
         kontext: modell.technik == .llama ? max(modell.kontext, 32_768) : modell.kontext),
       dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false },
-      merker: stufe == .klein ? Suchmerker() : nil)
+      merker: Suchmerker())
     let benutzt = Merkliste()
     var (beginn, fehler) = (ContinuousClock.now, String?.none)
     var messung: Antwortmessung?

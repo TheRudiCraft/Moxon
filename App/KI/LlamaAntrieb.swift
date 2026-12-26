@@ -311,7 +311,7 @@
           if aufruf == nil { Protokoll.gemeinsam.schreiben("llama: unbrauchbarer Werkzeugaufruf") }
           // Die ersten vier Aufrufe gehen immer, weitere nur, solange im Gespräch Platz ist.
           var eng = false
-          if aufrufe > Schritte.aufrufeSonst {
+          if aufrufe > Schritte.aufrufeImmer {
             while imSpeicher.count + Schritte.platzJeSchritt > platz - 512, try vergroessern(bisher: bisher) {}
             eng = imSpeicher.count + Schritte.platzJeSchritt > platz - 512
           }

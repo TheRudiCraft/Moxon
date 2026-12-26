@@ -76,9 +76,10 @@ final class Suchmerker: @unchecked Sendable {
 
 /// Arbeiten in mehreren Schritten: mehrmals suchen und Dinge einzeln prüfen.
 enum Schritte {
-  /// So viele Werkzeugaufrufe gehen in einer Antwort, mit und ohne mehrere Schritte.
+  /// So viele Werkzeugaufrufe gehen in einer Antwort, bei beiden Stufen.
   static let aufrufe = 8
-  static let aufrufeSonst = 4
+  /// Diese gehen immer, weitere nur, solange im Gespräch Platz ist.
+  static let aufrufeImmer = 4
   static let hoechstensJeListe = 6
   /// Mehr Namen werden in einer Antwort nicht geprüft. Sonst dauert es ewig, und DuckDuckGo
   /// hält die vielen Suchen für einen Automaten.
@@ -93,11 +94,6 @@ enum Schritte {
     "Der Platz reicht nicht für weiteres Nachsehen. Antworte jetzt mit dem, was du schon weißt, und sag, was nicht geprüft ist."
   static let schonGemacht =
     "Genau das hast du in dieser Antwort schon nachgesehen, das Ergebnis steht oben. Such mit anderen Wörtern oder antworte jetzt."
-
-  /// Mehr Aufrufe nur dort, wo in mehreren Schritten gearbeitet wird.
-  static func hoechstens(_ werkzeuge: [Werkzeug]) -> Int {
-    werkzeuge.contains { $0.name == Werkzeugliste.pruefen.name } ? aufrufe : aufrufeSonst
-  }
 
   /// Steht im Ergebnis, wenn alle geprüften Namen vergeben sind und noch Platz für eine Runde ist.
   static let nochmal =

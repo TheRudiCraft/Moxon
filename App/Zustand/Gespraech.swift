@@ -201,7 +201,7 @@ final class Gespraech: Identifiable {
       anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
       denken: chat.denken, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
       bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil,
-      aufrufe: Schritte.hoechstens(werkzeuge))
+      aufrufe: Schritte.aufrufe)
   }
 
   private static func dateien(_ nachrichten: [Nachricht]) -> [Anhang] {
@@ -285,7 +285,7 @@ final class Gespraech: Identifiable {
       dateien: Self.dateien(verlauf + [frage]).map { ($0, zentrale.archiv.volltext($0)) },
       melden: { laufend.melden($0) },
       bestaetigen: { await laufend.fragen($0) },
-      merker: chat.stufe == .klein ? Suchmerker() : nil)
+      merker: Suchmerker())
     let plugins = zentrale.plugins
 
     // Auch nach einem Abbruch steht unter der Antwort, was bis dahin nachgesehen wurde.
