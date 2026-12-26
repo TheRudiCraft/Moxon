@@ -173,7 +173,7 @@
         zentrale.gespraech.chat.nachrichten.count == anzahl
           && zentrale.gespraech.chat.nachrichten.suffix(2).first?.text == "Verlauf, geändert")
 
-      zentrale.gespraech.eingabe = String(repeating: "Das ist ein ziemlich langer Text. ", count: 1500)
+      zentrale.gespraech.eingabe = String(repeating: "Das ist ein ziemlich langer Text. ", count: 4000)
       zentrale.gespraech.senden()
       pruefen("zu lange Nachricht wird abgefangen", zentrale.gespraech.hinweis != nil && !zentrale.gespraech.antwortet)
       zentrale.gespraech.eingabe = ""

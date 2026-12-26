@@ -18,12 +18,15 @@ struct Pluginseite: View {
       Abschnitt {
         ForEach(verwaltung.alle, id: \.kennung) { plugin in
           VStack(alignment: .leading, spacing: 8) {
-            Schalterzeile(
-              titel: plugin.name,
-              an: Binding(
-                get: { verwaltung.istAn(plugin) }, set: { ja in Task { await verwaltung.schalten(plugin, ja) } })
-            )
-            .font(Gestalt.Schrift.betont)
+            HStack(spacing: 12) {
+              Symbolkachel(symbol: plugin.symbol, an: verwaltung.istAn(plugin))
+              Schalterzeile(
+                titel: plugin.name,
+                an: Binding(
+                  get: { verwaltung.istAn(plugin) }, set: { ja in Task { await verwaltung.schalten(plugin, ja) } })
+              )
+              .font(Gestalt.Schrift.betont)
+            }
             Text(plugin.zweck)
             Label {
               Text(plugin.daten)

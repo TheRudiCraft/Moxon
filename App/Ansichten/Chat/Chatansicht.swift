@@ -19,7 +19,7 @@ struct Chatansicht: View {
       ZStack {
         Group {
           if gespraech.chat.nachrichten.isEmpty {
-            Leerchat(privat: gespraech.chat.privat)
+            Leerchat(privat: gespraech.chat.privat) { gespraech.eingabe = $0 }
           } else {
             Verlaufsansicht(gespraech: gespraech)
           }
@@ -139,13 +139,23 @@ struct Chatmenue: View {
   }
 }
 
-/// Ein leerer Chat zeigt nur das Zeichen und eine Frage.
+/// Ein leerer Chat zeigt das Zeichen, eine Frage und ein paar Anfänge zum Antippen.
 private struct Leerchat: View {
   let privat: Bool
+  let vorschlag: (String) -> Void
+  @Environment(\.akzent) private var akzent
+
+  /// Antippen schreibt den Anfang ins Eingabefeld, abschicken muss man selbst.
+  private static let anfaenge = [
+    ("lightbulb", "Erklär mir ganz einfach, "),
+    ("pencil.line", "Hilf mir, eine Nachricht zu schreiben: "),
+    ("fork.knife", "Gib mir Ideen fürs Abendessen mit "),
+  ]
 
   var body: some View {
     // Mit Tastatur und großer Schrift ist nicht für alles Platz.
     ViewThatFits(in: .vertical) {
+      inhalt(zeichen: true, alles: true, anfaenge: true)
       inhalt(zeichen: true, alles: true)
       inhalt(zeichen: false, alles: true)
       inhalt(zeichen: false, alles: false)
@@ -157,7 +167,7 @@ private struct Leerchat: View {
     .onTapGesture(perform: tastaturWeg)
   }
 
-  private func inhalt(zeichen: Bool, alles: Bool) -> some View {
+  private func inhalt(zeichen: Bool, alles: Bool, anfaenge: Bool = false) -> some View {
     VStack(alignment: .leading, spacing: 22) {
       if zeichen { Moxonzeichen(groesse: 92, mitAuftritt: true).padding(.leading, -9) }
       Text(privat ? "Bleibt unter uns." : "Was gibt’s?")
@@ -169,6 +179,26 @@ private struct Leerchat: View {
           .font(Gestalt.Schrift.text)
           .foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.top, -10)
+      }
+      if anfaenge, !privat {
+        VStack(alignment: .leading, spacing: 8) {
+          ForEach(Self.anfaenge, id: \.1) { anfang in
+            Button { vorschlag(anfang.1) } label: {
+              HStack(spacing: 10) {
+                Image(systemName: anfang.0).foregroundStyle(akzent.zweittext).frame(width: 22)
+                  .accessibilityHidden(true)
+                Text(anfang.1.trimmingCharacters(in: CharacterSet(charactersIn: " ,:")) + " …")
+                  .foregroundStyle(Gestalt.Farbe.text).multilineTextAlignment(.leading)
+              }
+              .font(Gestalt.Schrift.klein)
+              .padding(.horizontal, 14)
+              .frame(minHeight: Gestalt.Mass.tippflaeche)
+              .flaeche()
+              .contentShape(.rect)
+            }
+            .buttonStyle(Drueckbar())
+          }
+        }
       }
     }
     .fixedSize(horizontal: false, vertical: true)

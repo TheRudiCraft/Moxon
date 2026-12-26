@@ -17,6 +17,13 @@ enum Seite: String, Identifiable, CaseIterable {
     case .einstellungen: "Einstellungen"
     }
   }
+  var symbol: String {
+    switch self {
+    case .bibliothek: "photo.on.rectangle"
+    case .plugins: "puzzlepiece.extension"
+    case .einstellungen: "gearshape"
+    }
+  }
 }
 
 /// Der Chat und links daneben die Seitenleiste. Aufziehen geht mit dem Knopf oben oder per Wischen

@@ -6,6 +6,23 @@ import SwiftUI
 
 // Wiederkehrende Teile der Oberfläche. Farben und Maße kommen aus Gestalt.swift.
 
+/// Ein Symbol auf einer kleinen kantigen Kachel.
+struct Symbolkachel: View {
+  let symbol: String
+  var an = true
+  @Environment(\.akzent) private var akzent
+
+  var body: some View {
+    Image(systemName: symbol)
+      .font(.system(size: 16, weight: .semibold))
+      .foregroundStyle(an ? Gestalt.Farbe.aufAkzent : Gestalt.Farbe.nebentext)
+      .frame(width: 34, height: 34)
+      .background(an ? akzent.zweit : Gestalt.Farbe.ruhend, in: Kante(schnitt: 9))
+      .animation(Gestalt.Bewegung.schnell, value: an)
+      .accessibilityHidden(true)
+  }
+}
+
 /// Quadratischer Knopf in der Akzentfarbe mit abgeschnittener Ecke, etwa Senden.
 struct Akzentknopf: View {
   let symbol: String
@@ -207,21 +224,26 @@ struct Abschnitt<Inhalt: View>: View {
     VStack(alignment: .leading, spacing: 0) {
       if let titel {
         Text(titel).font(Gestalt.Schrift.abschnitt).foregroundStyle(Gestalt.Farbe.nebentext)
-          .padding(.bottom, 4)
+          .padding(.bottom, 8)
           .accessibilityAddTraits(.isHeader)
       }
-      Group(subviews: inhalt) { zeilen in
-        ForEach(zeilen) { zeile in
-          zeile.frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-          if zeile.id != zeilen.last?.id { Gestalt.Farbe.linie.frame(height: 1) }
+      // Jede Gruppe liegt auf einer eigenen Fläche, so sieht man, was zusammengehört.
+      VStack(alignment: .leading, spacing: 0) {
+        Group(subviews: inhalt) { zeilen in
+          ForEach(zeilen) { zeile in
+            zeile.frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            if zeile.id != zeilen.last?.id { Gestalt.Farbe.linie.frame(height: 1) }
+          }
         }
       }
+      .padding(.horizontal, Gestalt.Mass.innen)
+      .flaeche(Kante([.obenLinks, .untenRechts], schnitt: 14))
       if let fuss {
         Text(fuss).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.top, 6)
       }
     }
-    .padding(.bottom, 34)
+    .padding(.bottom, 24)
   }
 }
 

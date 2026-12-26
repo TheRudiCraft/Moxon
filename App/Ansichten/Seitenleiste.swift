@@ -10,6 +10,7 @@ struct Seitenleiste: View {
 
   @Environment(Zentrale.self) private var zentrale
   @Environment(\.dynamicTypeSize) private var schriftgroesse
+  @Environment(\.akzent) private var akzent
   @State private var suche = ""
   @State private var offeneOrdner: Set<UUID> = []
   @State private var benannt: Benannt?
@@ -34,7 +35,7 @@ struct Seitenleiste: View {
         Gestalt.Farbe.linie.frame(height: 1)
         VStack(alignment: .leading, spacing: 0) {
           ForEach(Seite.allCases) { seite in
-            zeile(seite.name) { zentrale.seite = seite }
+            zeile(seite.name, symbol: seite.symbol) { zentrale.seite = seite }
           }
         }
         .padding(.horizontal, 10)
@@ -84,11 +85,11 @@ struct Seitenleiste: View {
 
   @ViewBuilder
   private var uebersicht: some View {
-    zeile("Neuer Chat", schrift: Gestalt.Schrift.betont) {
+    zeile("Neuer Chat", symbol: "square.and.pencil", schrift: Gestalt.Schrift.betont) {
       zentrale.neuerChat()
       schliessen()
     }
-    zeile("Privater Chat") {
+    zeile("Privater Chat", symbol: "eye.slash") {
       zentrale.neuerChat(privat: true)
       schliessen()
     }
@@ -169,12 +170,17 @@ struct Seitenleiste: View {
       .accessibilityAddTraits(.isHeader)
   }
 
-  private func zeile(_ text: String, schrift: Font = Gestalt.Schrift.text, aktion: @escaping () -> Void) -> some View {
+  private func zeile(
+    _ text: String, symbol: String, schrift: Font = Gestalt.Schrift.text, aktion: @escaping () -> Void
+  ) -> some View {
     Button(action: aktion) {
-      Text(text).font(schrift).foregroundStyle(Gestalt.Farbe.text)
-        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-        .padding(.horizontal, 10)
-        .contentShape(.rect)
+      HStack(spacing: 12) {
+        Image(systemName: symbol).foregroundStyle(akzent.zweittext).frame(width: 24).accessibilityHidden(true)
+        Text(text).font(schrift).foregroundStyle(Gestalt.Farbe.text)
+      }
+      .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+      .padding(.horizontal, 10)
+      .contentShape(.rect)
     }
     .buttonStyle(Drueckbar())
   }
