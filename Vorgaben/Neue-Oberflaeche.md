@@ -67,7 +67,9 @@ Moxon läuft auf meinem iPhone, aber das Design und der Aufbau gefallen mir gar 
 
 „Vielleicht kannst du auch noch ein paar Design-Anpassungen machen, ein paar schönere Animationen einbauen, die Experience verbessern. Und ich würde tatsächlich 3 Farben statt nur 2 verwenden.“
 
-Umgesetzt als Grundton, Hauptfarbe und Zweitfarbe, siehe `Gestalt.Akzent`.
+„Das Logo kannst du ruhig eine Farbe behalten. Das Gelb.“
+
+Umgesetzt als Grundton, Hauptfarbe und Zweitfarbe, siehe `Gestalt.Akzent`. Zeichen und App-Symbol bleiben einfarbig.
 
 ---
 

@@ -45,7 +45,7 @@ struct Moxonzeichen: View {
     TimelineView(.animation(minimumInterval: 1 / 60, paused: regung == .ruhe)) { zeit in
       Zeichenbild(
         regung: letzte, t: zeit.date.timeIntervalSinceReferenceDate, ohneBewegung: ohneBewegung,
-        farbe: akzent.flaeche, zweit: akzent.zweit, nur: nur, staerke: staerke)
+        farbe: akzent.flaeche, nur: nur, staerke: staerke)
     }
   }
 }
@@ -55,7 +55,6 @@ private struct Zeichenbild: View, Animatable {
   let t: Double
   let ohneBewegung: Bool
   let farbe: Color
-  let zweit: Color
   /// Nur diese Klinge zeichnen, `nil` heißt alle.
   let nur: Int?
   var staerke: Double
@@ -81,8 +80,7 @@ private struct Zeichenbild: View, Animatable {
         pfad.addLines(ecken)
         pfad.closeSubpath()
         let deckkraft = ohneBewegung ? Gestalt.deckkraft(nummer, regung, t: t) : 1
-        let ton = Gestalt.istInnen(nummer) ? zweit : farbe
-        bild.fill(pfad, with: .color(ton.opacity(1 - (1 - deckkraft) * staerke)))
+        bild.fill(pfad, with: .color(farbe.opacity(1 - (1 - deckkraft) * staerke)))
       }
     }
   }
