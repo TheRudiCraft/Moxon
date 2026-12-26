@@ -156,6 +156,7 @@ private struct Arbeit {
         i = ende + 1
         continue
       }
+      if htmlOhneZaun(zeile) { continue }
       titelRichten(zeile)
       if trennzeileRichten(zeile, ende) { continue }
       absatzzeile(bis: ende)
@@ -191,6 +192,63 @@ private struct Arbeit {
       aus.append(contentsOf: ein[i..<min(ende + 1, ein.count)])
       i = ende + 1
     }
+  }
+
+  // MARK: HTML ohne Zaun
+
+  private static let seitenanfaenge = ["<!doctype html", "<html"]
+  private static let bausteinanfaenge = [
+    "<head", "<body", "<div", "<section", "<header", "<main", "<nav", "<footer", "<form", "<table", "<ul", "<ol",
+    "<style", "<script",
+  ]
+
+  /// Manche Modelle schreiben eine Webseite ohne ``` hin. Dann stünde sie zerstückelt als Text da.
+  /// Sie kommt deshalb selbst in einen Codeblock: eine ganze Seite bis `</html>`, ein Stück davon bis
+  /// zur ersten Leerzeile, hinter der wieder gewöhnlicher Text steht.
+  private mutating func htmlOhneZaun(_ erste: [Z]) -> Bool {
+    func klein(_ bereich: Range<Int>) -> String {
+      var text = String.UnicodeScalarView()
+      text.append(contentsOf: ein[bereich].drop(while: \.istLeer))
+      return String(text).lowercased()
+    }
+    let beginn = klein(i..<zeilenende(ab: i))
+    let seite = Self.seitenanfaenge.contains(where: beginn.hasPrefix)
+    if !seite {
+      guard Self.bausteinanfaenge.contains(where: beginn.hasPrefix) else { return false }
+      // Eine einzelne Marke mitten in einer Erklärung bleibt Text: es müssen drei Zeilen Code sein.
+      var (stelle, zeilen) = (i, 0)
+      while stelle < ein.count, zeilen < 3 {
+        let ende = zeilenende(ab: stelle)
+        let zeile = klein(stelle..<ende)
+        if !zeile.isEmpty {
+          guard zeile.hasPrefix("<") || ein[stelle].istLeer else { return false }
+          zeilen += 1
+        }
+        stelle = ende + 1
+      }
+      if zeilen < 3 { return false }
+    }
+
+    absatzAb = nil
+    aus.append(contentsOf: "```html\n".unicodeScalars)
+    var (inStil, leerDavor) = (false, false)
+    while i < ein.count {
+      let ende = zeilenende(ab: i)
+      let zeile = klein(i..<ende)
+      if zaun(Array(ein[i..<ende])) != nil { break }
+      if !seite, !inStil, leerDavor, !zeile.isEmpty, !zeile.hasPrefix("<"), !ein[i].istLeer { break }
+      aus.append(contentsOf: ein[i..<ende])
+      aus.append("\n")
+      i = ende + 1
+      if zeile.contains("<style") || zeile.contains("<script") { inStil = true }
+      if zeile.contains("</style>") || zeile.contains("</script>") { inStil = false }
+      leerDavor = zeile.isEmpty
+      if seite, zeile.contains("</html>") { break }
+    }
+    // Beim Schreiben bleibt der Block offen, bis er zu Ende ist.
+    if !offen || i < ein.count { aus.append(contentsOf: "```\n".unicodeScalars) }
+    absatzAb = aus.count
+    return true
   }
 
   /// `##Titel` ohne Leerzeichen ist fast immer als Überschrift gemeint. Ein einzelnes `#` bleibt,

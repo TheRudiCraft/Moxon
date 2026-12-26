@@ -367,6 +367,25 @@ final class DarstellungTests: XCTestCase {
     ] { pruefeSchreiben(text) }
   }
 
+  /// So schrieb Bienenelfe am 26.12.2026 eine Webseite hin, ganz ohne ```.
+  func testHTMLOhneZaun() {
+    func codes(_ text: String) -> [String] {
+      Textaufbau.bloecke(text).compactMap { if case .code(_, let inhalt) = $0 { inhalt } else { nil } }
+    }
+    let seite = "<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n<style>\n\nbody { margin: 0 }\n</style>\n</head>\n"
+      + "<body>\n\n    <h2>Speisekarte</h2> 5 $ und 6 $\n</body>\n</html>"
+    XCTAssertEqual(codes("Hier ist die Seite:\n\n" + seite + "\n\nViel Erfolg!"), [seite])
+    XCTAssertEqual(codes(seite), [seite])
+    // Noch beim Schreiben ist es schon ein Codeblock.
+    XCTAssertEqual(Textaufbau.bloecke("<!DOCTYPE html>\n<html>\n<bo", offen: true).count, 1)
+    let stueck = "<div class=\"filter\">\n  <button>Essen</button>\n</div>"
+    XCTAssertEqual(codes(stueck + "\n\nDas ist der Filter."), [stueck + "\n"])
+    // Eine Marke in einer Erklärung bleibt Text, und ein echter Zaun bleibt, wie er ist.
+    XCTAssertEqual(codes("<div> ist ein Behälter.\nMehr nicht."), [])
+    XCTAssertEqual(codes("```html\n<html>\n</html>\n```"), ["<html>\n</html>"])
+    pruefeSchreiben("Los:\n\n" + seite + "\n\nFertig.")
+  }
+
   func testNachhilfe() {
     XCTAssertEqual(absatz("**Preis:**30 €"), [L(text: "Preis:", fett: true), L(text: "30 €")])
     XCTAssertEqual(absatz("Ein **vergessenes Ende"), [L(text: "Ein vergessenes Ende")])
