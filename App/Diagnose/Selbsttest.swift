@@ -129,6 +129,9 @@
       pruefen("Tempo-Vergleich läuft durch", await warten(300) { zentrale.pruefstand.laeuft == nil })
       pruefen("Tempo-Vergleich hat zwölf Läufe", zentrale.pruefstand.tempo(.zug, false).count == 12)
       await blatt("18-tempo") { Temposeite() }
+      // Die Tabelle und die Antworten liegen weiter unten.
+      await blatt("18b-tempo-tabelle", gerollt: 900) { Temposeite() }
+      await blatt("18c-tempo-antworten", gerollt: 1700) { Temposeite() }
 
       await darstellung()
       await formelliste()
@@ -501,10 +504,25 @@
     }
 
     /// Legt eine Seite über den Chat, fotografiert sie und schließt sie wieder.
-    private static func blatt(_ name: String, nurDunkel: Bool = false, @ViewBuilder _ inhalt: () -> some View) async {
-      zeigen(UIHostingController(rootView: Blatt { inhalt() }.modifier(Umgebung(zentrale: zentrale))))
+    private static func blatt(
+      _ name: String, nurDunkel: Bool = false, gerollt: CGFloat = 0, @ViewBuilder _ inhalt: () -> some View
+    ) async {
+      let ansicht = UIHostingController(rootView: Blatt { inhalt() }.modifier(Umgebung(zentrale: zentrale)))
+      zeigen(ansicht)
+      if gerollt > 0 {
+        try? await Task.sleep(for: .seconds(1))
+        if let flaeche = rollflaeche(ansicht.view) {
+          let ende = max(0, flaeche.contentSize.height - flaeche.bounds.height)
+          flaeche.setContentOffset(CGPoint(x: 0, y: min(gerollt, ende)), animated: false)
+        }
+      }
       await foto(name, nurDunkel: nurDunkel, wartezeit: 1.2)
       await schliessen()
+    }
+
+    private static func rollflaeche(_ ansicht: UIView) -> UIScrollView? {
+      if let flaeche = ansicht as? UIScrollView { return flaeche }
+      return ansicht.subviews.lazy.compactMap(rollflaeche).first
     }
 
     private static var wurzel: UIViewController? {
