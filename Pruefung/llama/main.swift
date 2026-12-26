@@ -312,8 +312,11 @@ if was == "namen" {
   let ki = try await laden(modell)
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichSchnell)
   let frage = "Ich brauche einen Namen für ein KI-Projekt, der noch nicht vergeben ist. Schlag mir 3 vor und prüf sie."
-  for runde in 1...(CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1) {
-    sagen("\n======== Lauf \(runde): \(frage)")
+  let runden = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1
+  // Zuletzt die Gegenprobe: Bei einem bestimmten Namen darf die App nicht weitersuchen.
+  let fragen = Array(repeating: frage, count: runden) + ["Ist der Name Lumora für eine App schon vergeben?"]
+  for (nummer, frage) in fragen.enumerated() {
+    sagen("\n======== Lauf \(nummer + 1): \(frage)")
     await ki.verwerfen()
     var a = auftrag(frage, anweisung: mitAllem)
     (a.werkzeuge, a.aufrufe) = (ueblichSchnell, Schritte.hoechstens(ueblichSchnell))

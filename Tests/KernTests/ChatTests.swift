@@ -584,6 +584,17 @@ final class SchritteTests: XCTestCase {
     XCTAssertTrue(schluss.contains("last check"))
   }
 
+  func testWeitersuchenNurBeiSelbstAusgedachtenNamen() {
+    let ergebnis = Schritte.uebersicht(ohneTreffer: [], benutzt: ["Lumora", "Veyra"], offen: [], weiter: true)
+    let aufruf = Werkzeugaufruf("pruefen", ["liste": "Lumora, Veyra"])
+    let frage = "Ich brauche einen Namen, der noch nicht vergeben ist. Schlag mir 3 vor."
+    XCTAssertTrue(Schritte.neueNamen(nach: ergebnis, aufruf: aufruf, gesagt: frage))
+    XCTAssertFalse(Schritte.neueNamen(nach: ergebnis, aufruf: aufruf, gesagt: "Ist der Name Lumora vergeben?"))
+    XCTAssertFalse(Schritte.neueNamen(nach: ergebnis, aufruf: aufruf, gesagt: "Werden diese Frameworks noch gepflegt?"))
+    let frei = Schritte.uebersicht(ohneTreffer: ["Veyra"], benutzt: ["Lumora"], offen: [], weiter: true)
+    XCTAssertFalse(Schritte.neueNamen(nach: frei, aufruf: aufruf, gesagt: frage))
+  }
+
   func testNachZwoelfNamenIstSchluss() async {
     let merker = Suchmerker()
     for nummer in 1...11 { merker.merken("pruefen", "name\(nummer)") }

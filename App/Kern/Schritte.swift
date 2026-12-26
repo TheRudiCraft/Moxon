@@ -70,6 +70,21 @@ enum Schritte {
     werkzeuge.contains { $0.name == Werkzeugliste.pruefen.name } ? aufrufe : aufrufeSonst
   }
 
+  /// Steht im Ergebnis, wenn alle geprüften Namen vergeben sind und noch Platz für eine Runde ist.
+  static let nochmal =
+    "If the person wants free names: none of these is free. Write nothing yet, call pruefen again now with six new invented words."
+
+  /// Ob die App den nächsten Prüflauf selbst beginnt, die KI füllt dann nur die Namen ein. Von
+  /// selbst hat das kleine Modell nur angekündigt, weiterzusuchen, und dann aufgehört. Nur, wenn
+  /// nach Namen gefragt war und die KI sie sich selbst ausgedacht hat: Wer wissen will, ob ein
+  /// bestimmter Name vergeben ist, bekommt darauf die Antwort.
+  static func neueNamen(nach ergebnis: String, aufruf: Werkzeugaufruf, gesagt: String) -> Bool {
+    guard aufruf.werkzeug == Werkzeugliste.pruefen.name, ergebnis.contains(nochmal),
+      ["name", "vergeben"].contains(where: { gesagt.localizedCaseInsensitiveContains($0) })
+    else { return false }
+    return liste(aufruf.text("liste") ?? "").allSatisfy { !gesagt.localizedCaseInsensitiveContains($0) }
+  }
+
   /// "Lumora, Neuralis; 'Kairo'" wird zu drei Einträgen.
   static func liste(_ roh: String) -> [String] {
     var schon = Set<String>()
@@ -196,11 +211,10 @@ enum Schritte {
     if !weiter {
       hinweis.append("That was the last check for this answer. Answer now with what you found, even if nothing is free.")
     } else if ohneTreffer.isEmpty, !benutzt.isEmpty, offen.isEmpty {
-      hinweis.append(
-        "If the person wants free names: none of these is free. Write nothing yet, call pruefen again now with six new invented words.")
+      hinweis.append(nochmal)
     }
     hinweis.append(
-      "Say you checked a name only if it is listed in an Übersicht. To check another name you must call pruefen.")
+      "Say you checked a name only if it is listed in an Übersicht, and do not suggest names that are not listed there.")
     return zeilen.joined(separator: "\n") + "\n\n" + hinweis.joined(separator: " ")
   }
 

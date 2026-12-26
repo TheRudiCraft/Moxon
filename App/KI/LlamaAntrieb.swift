@@ -287,10 +287,14 @@
 
         // Eine Antwort kann aus mehreren Runden bestehen, nach jedem Werkzeug geht es weiter.
         var runde: Ausbeute
+        /// Der Anfang eines Aufrufs, den die App vorgeschrieben hat.
+        var vorgabe: String?
         while true {
           runde = try schreiben(
             werkzeuge: auftrag.werkzeuge.map(\.name), temperatur: modell.temperatur, gedanken: gedanken,
-            denkt: denkt, waechter: &waechter, bisher: &bisher, versuche: &versuche, ereignis: ereignis)
+            denkt: denkt, waechter: &waechter, bisher: &bisher, versuche: &versuche, vorgabe: vorgabe,
+            ereignis: ereignis)
+          vorgabe = nil
           gesamt.dazu(runde)
           (gedanken, denkt) = (runde.gedanken, runde.denkt)
           if !runde.gedanken.isEmpty { denkende = denkende ?? (runde.fertigGedacht ? .fertig : nil) }
@@ -340,6 +344,13 @@
             break
           }
           try anhaengen(zusatz, &bisher, &versuche)
+          let gesagt = (auftrag.verlauf.filter { $0.rolle == .ich } + [auftrag.frage]).map(\.text)
+          if let aufruf, Schritte.neueNamen(nach: antwort, aufruf: aufruf, gesagt: gesagt.joined(separator: "\n")) {
+            let anfang = "call:\(Werkzeugliste.pruefen.name){liste:"
+            let teile: [Gemmaformat.Teil] = [.steuer("<|tool_call>"), .text(anfang), .steuer("<|\"|>")]
+            try anhaengen(try umsetzen((teile, 0), &chunks).0, &bisher, &versuche)
+            vorgabe = anfang + "<|\"|>"
+          }
         }
 
         // Kleine Modelle hören nach einem Werkzeug manchmal auf, ohne etwas zu schreiben.
@@ -730,7 +741,8 @@
 
     private func schreiben(
       werkzeuge: [String], temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
-      bisher: inout [Eingabe], versuche: inout Int, hoechstens: Int = .max, ereignis: (Ereignis) -> Void
+      bisher: inout [Eingabe], versuche: inout Int, hoechstens: Int = .max, vorgabe: String? = nil,
+      ereignis: (Ereignis) -> Void
     ) throws -> Ausbeute {
       guard let modell else { throw Antriebsfehler.nichtGeladen }
       /// Eine Auswahlkette mit den Einstellungen der Stufe.
@@ -772,7 +784,7 @@
       var ausbeute = Ausbeute()
       ausbeute.gedanken = gedanken
       var bytes: [UInt8] = []
-      var roh: [UInt8]?
+      var roh: [UInt8]? = vorgabe.map { Array($0.utf8) }
       var denkt = denkt
       /// Vor den Gedanken steht noch eine Zeile mit dem Namen des Kanals.
       var kanalname = false
