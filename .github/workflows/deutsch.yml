@@ -1,7 +1,7 @@
 name: Deutsch vergleichen
 
-# Vorübergehend: Zehn deutsche Fragen (drei mit Foto) je dreimal bei Temperatur 1,0, 0,7 und 0,5,
-# mit E2B und E4B, dazu die 20 Fragen zum Suchen. Läuft nur, wenn sich diese Datei ändert.
+# Vorübergehend: Zehn deutsche Fragen (drei mit Foto) je dreimal mit E2B und E4B, jetzt zum
+# Vergleich der Anweisung bei Temperatur 1,0, dazu die 20 Fragen zum Suchen. Läuft nur, wenn sich diese Datei ändert.
 # Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem iPhone.
 on:
   push:
@@ -22,10 +22,23 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein, mittel]
-        temperatur: ["1.0", "0.7", "0.5"]
-    name: ${{ matrix.stufe }} ${{ matrix.temperatur }}
+        # alt: mit dem früheren Satz "Schreib locker". du: neuer Satz und klare Vorgabe zum Duzen.
+        variante: [alt, du]
+    name: ${{ matrix.stufe }} ${{ matrix.variante }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Anweisung für diese Variante
+        shell: bash
+        run: |
+          if [ "${{ matrix.variante }}" = alt ]; then
+            sed -i 's/Schreib natürliches.*welche benutzt\./Schreib locker, wie in einem Chat./' App/Texte/Anweisung.txt
+            grep -q 'Schreib locker' App/Texte/Anweisung.txt
+          else
+            sed -i 's/Du sprichst Deutsch und sagst du\./Du sprichst Deutsch. Sprich die Person immer mit „du“ an, nie mit „Sie“./' App/Texte/Anweisung.txt
+            grep -q 'nie mit „Sie“' App/Texte/Anweisung.txt
+          fi
+          head -3 App/Texte/Anweisung.txt
 
       - name: llama.cpp bauen
         run: |
@@ -92,9 +105,9 @@ jobs:
       - name: Zehn Fragen, je dreimal
         if: always()
         timeout-minutes: 100
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell deutsch ${{ matrix.stufe }} ${{ matrix.temperatur }}
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell deutsch ${{ matrix.stufe }} 1.0
 
       - name: 20 Fragen zum Suchen, dreimal
-        if: always()
+        if: always() && matrix.variante == 'du'
         timeout-minutes: 60
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell entscheiden 3 ${{ matrix.stufe }} ${{ matrix.temperatur }}
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell entscheiden 3 ${{ matrix.stufe }} 1.0
