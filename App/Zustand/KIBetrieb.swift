@@ -191,6 +191,9 @@ final class KIBetrieb {
   /// Gibt den RAM frei, etwa vor dem Löschen der Dateien oder für den Kontext-Test.
   func entladen() async {
     while belegt { try? await Task.sleep(for: .milliseconds(50)) }
+    // Solange freigegeben wird, darf nichts neu laden.
+    belegt = true
+    defer { belegt = false }
     await ki.entladen()
     stand = .aus
     geladen = nil

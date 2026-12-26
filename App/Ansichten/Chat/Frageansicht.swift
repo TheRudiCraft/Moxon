@@ -11,6 +11,7 @@ struct Frageansicht: View {
   let gespraech: Gespraech
   @State private var ganz = false
   @State private var waehltAus = false
+  @Environment(\.akzent) private var akzent
 
   private var lang: Bool { nachricht.text.count > 900 || nachricht.text.count(where: \.isNewline) > 18 }
 
@@ -34,6 +35,8 @@ struct Frageansicht: View {
         .foregroundStyle(Gestalt.Farbe.text)
         .padding(.horizontal, Gestalt.Mass.innen)
         .padding(.vertical, 12)
+        // Ein Hauch Hauptfarbe hebt die eigene Nachricht ab.
+        .background(akzent.flaeche.opacity(0.11), in: Kante())
         .flaeche()
         .environment(\.layoutDirection, Schreibrichtung.von(nachricht.text))
         .contentShape(.contextMenuPreview, Kante())
@@ -51,6 +54,7 @@ struct Frageansicht: View {
     }
     .frame(maxWidth: 340, alignment: .trailing)
     .frame(maxWidth: .infinity, alignment: .trailing)
+    .erscheinen(wenn: { gespraech.istFrisch(nachricht.id) }, von: 28)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Du")
     .accessibilityAction(named: "Bearbeiten") { gespraech.bearbeiten(nachricht) }
@@ -111,10 +115,11 @@ struct Dateischild: View {
   let name: String
   /// Im Eingabefeld ist es so hoch wie die Bilder und lässt rechts Platz zum Entfernen.
   var imFeld = false
+  @Environment(\.akzent) private var akzent
 
   var body: some View {
     HStack(spacing: 10) {
-      Image(systemName: "doc.text").foregroundStyle(Gestalt.Farbe.nebentext)
+      Image(systemName: "doc.text").foregroundStyle(akzent.zweittext)
       Text(name).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.text)
         .lineLimit(1).truncationMode(.middle)
     }

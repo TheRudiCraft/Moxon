@@ -41,7 +41,7 @@ struct Antwortansicht: View {
       }
       hinweis
       if !nachricht.quellen.isEmpty { Quellenliste(quellen: nachricht.quellen).padding(.top, 18) }
-      aktionen
+      aktionen.erscheinen(wenn: { gespraech.istFrisch(nachricht.id) })
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(AppInfo.name)
@@ -53,7 +53,19 @@ struct Antwortansicht: View {
     switch nachricht.stand {
     case .fertig, .laeuft: EmptyView()
     case .gestoppt: hinweis("Angehalten")
-    case .abgeschnitten: hinweis("Der Chat ist voll, hier war Schluss. Mach am besten einen neuen auf.")
+    case .abgeschnitten:
+      hinweis("Hier war Schluss, die Antwort wurde zu lang.")
+      if letzte {
+        Button("Weiterschreiben") { gespraech.weiterschreiben() }
+          .font(Gestalt.Schrift.betont)
+          .foregroundStyle(Gestalt.Farbe.text)
+          .padding(.horizontal, Gestalt.Mass.innen)
+          .frame(minHeight: Gestalt.Mass.tippflaeche)
+          .flaeche()
+          .buttonStyle(Drueckbar())
+          .disabled(gespraech.antwortet)
+          .padding(.top, 8)
+      }
     case .fehler(let grund):
       HStack(alignment: .top, spacing: 10) {
         Image(systemName: "exclamationmark.triangle").foregroundStyle(Gestalt.Farbe.warnung)
@@ -116,6 +128,8 @@ struct LaufendeAntwort: View {
           .font(Gestalt.Schrift.klein)
           .foregroundStyle(Gestalt.Farbe.nebentext)
           .lineLimit(1)
+          .contentTransition(.opacity)
+          .animation(Gestalt.Bewegung.schnell, value: laufend.phase)
       }
       .frame(height: Gestalt.Mass.tippflaeche)
       .padding(.leading, -3)
@@ -145,6 +159,7 @@ struct Vorarbeit: View {
   var laeuft = false
 
   @Environment(Zentrale.self) private var zentrale
+  @Environment(\.akzent) private var akzent
   @State private var offen = false
 
   var body: some View {
@@ -177,7 +192,7 @@ struct Vorarbeit: View {
               }
             }
             .padding(.leading, 14)
-            .overlay(alignment: .leading) { Gestalt.Farbe.linie.frame(width: 2) }
+            .overlay(alignment: .leading) { akzent.zweit.frame(width: 2) }
             .padding(.bottom, 14)
             .transition(.opacity)
           }
@@ -214,6 +229,7 @@ struct Vorarbeit: View {
               ? "exclamationmark.circle" : zentrale.plugins.plugin(schritt.plugin)?.symbol ?? "circle"
           )
           .frame(width: 20)
+          .foregroundStyle(schritt.stand == .fehler ? Gestalt.Farbe.warnung : akzent.zweittext)
           Text(schritt.text).lineLimit(2)
         }
         .font(Gestalt.Schrift.klein)
@@ -239,7 +255,7 @@ struct Vorarbeit: View {
         endPoint: .bottom)
     }
     .padding(.leading, 14)
-    .overlay(alignment: .leading) { Gestalt.Farbe.linie.frame(width: 2) }
+    .overlay(alignment: .leading) { akzent.zweit.frame(width: 2) }
     .padding(.bottom, 6)
     .accessibilityLabel("Gedanken")
   }
@@ -249,6 +265,7 @@ struct Vorarbeit: View {
 struct Quellenliste: View {
   let quellen: [Quelle]
   @Environment(\.openURL) private var oeffnen
+  @Environment(\.akzent) private var akzent
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -259,7 +276,7 @@ struct Quellenliste: View {
             Text(quelle.titel).foregroundStyle(Gestalt.Farbe.text).lineLimit(1)
             Spacer(minLength: 0)
             Text([quelle.seite, quelle.lizenz].compactMap { $0 }.joined(separator: ", "))
-              .foregroundStyle(Gestalt.Farbe.nebentext).lineLimit(1)
+              .foregroundStyle(akzent.zweittext).lineLimit(1)
               .layoutPriority(1)
           }
           .font(Gestalt.Schrift.klein)
@@ -278,11 +295,12 @@ struct Quellenliste: View {
 /// Fragt nach, bevor ein Termin oder eine Erinnerung angelegt wird.
 struct Vorschlagskarte: View {
   let vorschlag: Vorschlag
+  @Environment(\.akzent) private var akzent
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack(alignment: .top, spacing: 12) {
-        Image(systemName: vorschlag.symbol).font(.title3).foregroundStyle(Gestalt.Farbe.nebentext)
+        Image(systemName: vorschlag.symbol).font(.title3).foregroundStyle(akzent.zweittext)
         VStack(alignment: .leading, spacing: 3) {
           Text(vorschlag.titel).font(Gestalt.Schrift.betont).foregroundStyle(Gestalt.Farbe.text)
           ForEach(vorschlag.zeilen, id: \.self) {

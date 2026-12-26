@@ -30,9 +30,16 @@ final class Vorleser: NSObject, AVSpeechSynthesizerDelegate {
   }
 
   func stoppen() {
+    guard liest != nil else { return }
     liest = nil
     offen = 0
     if sprecher.isSpeaking { sprecher.stopSpeaking(at: .immediate) }
+    freigeben()
+  }
+
+  /// Sonst bliebe die Musik anderer Apps leise.
+  private func freigeben() {
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 
   private func vorlesen(_ nachricht: Nachricht) {
@@ -70,7 +77,7 @@ final class Vorleser: NSObject, AVSpeechSynthesizerDelegate {
       offen -= 1
       if offen == 0 {
         liest = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        freigeben()
       }
     }
   }

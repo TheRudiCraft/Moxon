@@ -16,14 +16,19 @@ struct Chatansicht: View {
 
   var body: some View {
     NavigationStack {
-      Group {
-        if gespraech.chat.nachrichten.isEmpty {
-          Leerchat(privat: gespraech.chat.privat)
-        } else {
-          Verlaufsansicht(gespraech: gespraech)
+      ZStack {
+        Group {
+          if gespraech.chat.nachrichten.isEmpty {
+            Leerchat(privat: gespraech.chat.privat)
+          } else {
+            Verlaufsansicht(gespraech: gespraech)
+          }
         }
+        .id(gespraech.id)
+        // Beim Wechsel des Chats blendet der neue ein.
+        .transition(.asymmetric(insertion: .opacity, removal: .identity))
       }
-      .id(gespraech.id)
+      .animation(Gestalt.Bewegung.ruhig, value: gespraech.id)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(Gestalt.Farbe.hintergrund)
       .untereLeiste { Eingabefeld(gespraech: gespraech).id(gespraech.id) }
@@ -151,7 +156,7 @@ private struct Leerchat: View {
 
   private func inhalt(zeichen: Bool, alles: Bool) -> some View {
     VStack(alignment: .leading, spacing: 22) {
-      if zeichen { Moxonzeichen(groesse: 92).padding(.leading, -9) }
+      if zeichen { Moxonzeichen(groesse: 92, mitAuftritt: true).padding(.leading, -9) }
       Text(privat ? "Bleibt unter uns." : "Was gibt’s?")
         .font(Gestalt.Schrift.gruss)
         .foregroundStyle(Gestalt.Farbe.text)

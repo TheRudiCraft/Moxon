@@ -97,7 +97,7 @@ struct Verlaufsansicht: View {
           }
           .buttonStyle(Drueckbar())
           .padding(.bottom, 12)
-          .transition(.opacity)
+          .transition(.opacity.combined(with: .scale(scale: 0.7)))
           .accessibilityLabel("Nach unten")
         }
       }

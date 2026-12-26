@@ -31,6 +31,8 @@ final class Diktat {
   @ObservationIgnored private let motor = AVAudioEngine()
   @ObservationIgnored private var anfrage: SFSpeechAudioBufferRecognitionRequest?
   @ObservationIgnored private var erkennung: SFSpeechRecognitionTask?
+  /// Zählt die Aufnahmen. Meldungen einer alten dürfen die neue nicht beenden.
+  @ObservationIgnored private var aufnahme = 0
 
   /// `text` bekommt laufend alles, was bisher verstanden wurde.
   func starten(text: @escaping @MainActor (String) -> Void) async throws {
@@ -61,9 +63,12 @@ final class Diktat {
       hoertZu = true
       var fertig = ""
       var zuletzt = ""
+      aufnahme += 1
+      let diese = aufnahme
       erkennung = erkenner.recognitionTask(with: anfrage) { [weak self] ergebnis, fehler in
         let (neu, ende) = (ergebnis?.bestTranscription.formattedString, ergebnis?.isFinal ?? false || fehler != nil)
         Task { @MainActor in
+          guard diese == self?.aufnahme else { return }
           if let neu {
             // Nach einer Pause fängt iOS mit dem Text von vorn an. Das Alte soll stehen bleiben.
             if neu.count < zuletzt.count / 2, zuletzt.count > 10 { fertig += zuletzt + " " }

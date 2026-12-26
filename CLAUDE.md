@@ -55,7 +55,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 ## Aufbau
 - `App/Kern`: Logik ohne Apple-Abhängigkeiten, auf Linux testbar mit `swift test` (Package.swift, Tests/).
 - `App/Kern/Text`: macht aus Markdown Bausteine. `Vorbereitung` legt Formeln und Code beiseite, `cmark-gfm` liest, `Formel` prüft und spricht Formeln, `Reintext` ist für Kopieren und Vorlesen.
-- `App/Gestalt/Gestalt.swift`: alle Farben, Schriften, Abstände, Formen und das Zeichen samt Bewegungen. Nirgends sonst Farben oder Maße festlegen. `Bausteine.swift` sind die wiederkehrenden Knöpfe und Zeilen.
+- `App/Gestalt/Gestalt.swift`: alle Farben, Schriften, Abstände, Formen und das Zeichen samt Bewegungen. Drei Farbrollen: Grundton, Hauptfarbe (antippen), Zweitfarbe (was die KI tut: Denken, Plugins, Quellen, Links). Nirgends sonst Farben oder Maße festlegen. `Bausteine.swift` sind die wiederkehrenden Knöpfe und Zeilen.
 - `App/Zustand`: `Zentrale` hält alles zusammen, `Gespraech` ist der offene Chat, `Laufend` die Antwort, die gerade entsteht, `KIBetrieb` lädt die KI und lässt immer nur eine Sache rechnen.
 - `App/Ansichten`: `Chat`, `Antwort` (Darstellung), `Seiten` (alles, was sich über den Chat legt), Seitenleiste.
 - `App/Plugins`: ein Plugin je Datei, wie ein neues dazukommt, steht in `Plugin.swift`. Die Beschreibungen für die KI stehen in `App/Kern/Werkzeugliste.swift`.

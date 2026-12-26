@@ -61,7 +61,9 @@ struct Einstellungsseite: View {
     }
     .navigationDestination(isPresented: $testseite) { Testseite() }
     .confirmationDialog(
-      "Alle \(zentrale.chats.count) Chats löschen? Das lässt sich nicht rückgängig machen.",
+      zentrale.chats.count == 1
+        ? "Den einen Chat löschen? Das lässt sich nicht rückgängig machen."
+        : "Alle \(zentrale.chats.count) Chats löschen? Das lässt sich nicht rückgängig machen.",
       isPresented: $loeschtChats, titleVisibility: .visible
     ) {
       Button("Alle löschen", role: .destructive) { zentrale.alleLoeschen() }
@@ -75,18 +77,19 @@ struct Einstellungsseite: View {
   }
 }
 
-/// Fünf Farben als kantige Felder.
+/// Fünf Farbpaare als kantige Felder, links die Hauptfarbe, schräg darunter die zweite.
 private struct Akzentauswahl: View {
   @Binding var auswahl: Gestalt.Akzent
 
   var body: some View {
     HStack(spacing: 0) {
-      Text("Akzentfarbe")
+      Text("Farben")
       Spacer(minLength: 8)
       ForEach(Gestalt.Akzent.allCases) { akzent in
         let gewaehlt = akzent == auswahl
         Button { auswahl = akzent } label: {
           Kante(schnitt: 7).fill(akzent.flaeche)
+            .overlay { Schraeghaelfte().fill(akzent.zweit).clipShape(Kante(schnitt: 7)) }
             .frame(width: 26, height: 26)
             .padding(4)
             .overlay { if gewaehlt { Kante(schnitt: 9).strokeBorder(Gestalt.Farbe.text, lineWidth: 2) } }
@@ -99,6 +102,16 @@ private struct Akzentauswahl: View {
       }
     }
     .haptik(.selection, wenn: auswahl)
+  }
+}
+
+/// Die untere rechte Hälfte, schräg geteilt.
+private struct Schraeghaelfte: Shape {
+  func path(in r: CGRect) -> Path {
+    var pfad = Path()
+    pfad.addLines([CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)])
+    pfad.closeSubpath()
+    return pfad
   }
 }
 

@@ -63,6 +63,14 @@ Moxon läuft auf meinem iPhone, aber das Design und der Aufbau gefallen mir gar 
 
 ---
 
+# Nachtrag von Leon, 26.12.2026 (gilt vor Abschnitt 2)
+
+„Vielleicht kannst du auch noch ein paar Design-Anpassungen machen, ein paar schönere Animationen einbauen, die Experience verbessern. Und ich würde tatsächlich 3 Farben statt nur 2 verwenden.“
+
+Umgesetzt als Grundton, Hauptfarbe und Zweitfarbe, siehe `Gestalt.Akzent`.
+
+---
+
 # Ergänzung zur Darstellung der Antworten (Leon, 25.12.2026)
 
 Ergänzung zur Darstellung der Antworten: Es dürfen nirgends rohe Zeichen wie **, #, >, - oder $ zu sehen sein. Bau das nicht selbst nach, sondern nimm fertige Bibliotheken und prüf sie gegen die offiziellen Listen.

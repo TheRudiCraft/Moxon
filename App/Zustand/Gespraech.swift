@@ -30,6 +30,8 @@ final class Gespraech: Identifiable {
   @ObservationIgnored private unowned let zentrale: Zentrale
   @ObservationIgnored private var aufgabe: Task<Void, Never>?
   @ObservationIgnored private var verworfen = false
+  /// Nachrichten, die gerade erst dazugekommen sind und noch weich erscheinen dürfen.
+  @ObservationIgnored private var frisch: Set<UUID> = []
 
   nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 
@@ -96,6 +98,13 @@ final class Gespraech: Identifiable {
     beantworten(frage)
   }
 
+  /// Nach einer abgeschnittenen Antwort. Was schon im Eingabefeld steht, bleibt dort.
+  func weiterschreiben() {
+    guard !antwortet, lager?.stand == .bereit else { return }
+    bearbeitenAbbrechen()
+    beantworten(Nachricht(rolle: .ich, text: "Schreib genau da weiter, wo du aufgehört hast."))
+  }
+
   /// Schickt die Frage vor dieser Antwort noch einmal ab.
   func neuErzeugen(_ antwort: UUID) {
     guard !antwortet, let stelle = chat.nachrichten.firstIndex(where: { $0.id == antwort }),
@@ -158,6 +167,15 @@ final class Gespraech: Identifiable {
     }
   }
 
+  /// Wirft weg, was im Eingabefeld hängt und noch nicht abgeschickt ist. Beim Bearbeiten hängen
+  /// dort auch Dateien, die schon zu einer Nachricht gehören, die bleiben liegen.
+  func entwurfVerwerfen() {
+    let vergeben = Set(chat.nachrichten.flatMap(\.anhaenge).map(\.id))
+    anhaenge.filter { !vergeben.contains($0.id) }.forEach(zentrale.archiv.loeschen)
+    bearbeitenAbbrechen()
+    anhaenge = []
+  }
+
   func anhangEntfernen(_ anhang: Anhang) {
     anhaenge.removeAll { $0.id == anhang.id }
     // Beim Bearbeiten hängt er noch an der alten Nachricht.
@@ -189,6 +207,7 @@ final class Gespraech: Identifiable {
   private func beantworten(_ frage: Nachricht) {
     let antwort = Nachricht(rolle: .ki, text: "", stand: .laeuft)
     let verlauf = chat.nachrichten
+    frisch = [frage.id]
     chat.nachrichten += [frage, antwort]
     chat.geaendert = Date()
     ebenGestellt = frage.id
@@ -220,7 +239,11 @@ final class Gespraech: Identifiable {
     }
   }
 
+  /// Einmal wahr für jede neue Nachricht, damit beim Zurückblättern nichts noch einmal hereinfliegt.
+  func istFrisch(_ id: UUID) -> Bool { frisch.remove(id) != nil }
+
   private func abschliessen(_ antwort: Nachricht, frage: Nachricht) {
+    frisch.insert(antwort.id)
     if let stelle = chat.nachrichten.lastIndex(where: { $0.id == antwort.id }) {
       chat.nachrichten[stelle] = antwort
     }

@@ -21,8 +21,11 @@ struct Akzentknopf: View {
         .font(.system(size: 17, weight: .bold))
         .foregroundStyle(aktiv ? Gestalt.Farbe.aufAkzent : Gestalt.Farbe.nebentext)
         .contentTransition(.symbolEffect(.replace))
+        // Ein kleiner Hüpfer, sobald man abschicken kann.
+        .symbolEffect(.bounce, value: aktiv)
         .frame(width: 40, height: 40)
         .background(aktiv ? akzent.flaeche : Gestalt.Farbe.ruhend, in: Kante(.untenRechts, schnitt: 11))
+        .animation(Gestalt.Bewegung.schnell, value: aktiv)
         .frame(width: Gestalt.Mass.tippflaeche, height: Gestalt.Mass.tippflaeche)
         .contentShape(.rect)
     }
@@ -44,15 +47,28 @@ struct Hauptknopf: ButtonStyle {
       .padding(.horizontal, 20)
       .frame(minHeight: 46)
       .background(bedienbar ? akzent.flaeche : Gestalt.Farbe.ruhend, in: Kante())
-      .opacity(configuration.isPressed ? 0.75 : 1)
+      .modifier(Nachgeben(gedrueckt: configuration.isPressed, deckkraft: 0.8))
       .contentShape(.rect)
   }
 }
 
-/// Knopf ohne Fläche. Meldet sich beim Drücken nur mit weniger Deckkraft.
+/// Knopf ohne Fläche. Gibt beim Drücken nach und federt zurück.
 struct Drueckbar: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.opacity(configuration.isPressed ? 0.5 : 1)
+    configuration.label.modifier(Nachgeben(gedrueckt: configuration.isPressed, deckkraft: 0.55))
+  }
+}
+
+private struct Nachgeben: ViewModifier {
+  let gedrueckt: Bool
+  let deckkraft: Double
+  @Environment(\.accessibilityReduceMotion) private var ohneBewegung
+
+  func body(content: Content) -> some View {
+    content
+      .opacity(gedrueckt ? deckkraft : 1)
+      .scaleEffect(gedrueckt && !ohneBewegung ? Gestalt.Bewegung.gedrueckt : 1)
+      .animation(gedrueckt ? nil : Gestalt.Bewegung.federnd, value: gedrueckt)
   }
 }
 
@@ -110,6 +126,12 @@ extension View {
       background(Gestalt.Farbe.flaeche, in: form)
         .overlay { form.strokeBorder(Gestalt.Farbe.linie) }
     }
+  }
+
+  /// Blendet einmal weich ein, wenn `neu` beim ersten Erscheinen wahr ist. Was schon länger da
+  /// ist, steht sofort.
+  func erscheinen(wenn neu: @escaping () -> Bool, von weg: CGFloat = 0) -> some View {
+    modifier(Erscheinen(neu: neu, weg: weg))
   }
 
   /// Fläche in der Form der App, etwa für eigene Nachrichten und Code.
@@ -336,5 +358,27 @@ private struct Auslauf: ViewModifier {
       colors: [Color.black.opacity(blass ? 0 : 1), Color.black], startPoint: aussen, endPoint: innen
     )
     .frame(width: 26)
+  }
+}
+
+private struct Erscheinen: ViewModifier {
+  let neu: () -> Bool
+  let weg: CGFloat
+  /// Beginnt unsichtbar. Zweimal im selben Augenblick umzustellen ergäbe keine Bewegung.
+  @State private var da = false
+  @Environment(\.accessibilityReduceMotion) private var ohneBewegung
+
+  func body(content: Content) -> some View {
+    content
+      .opacity(da ? 1 : 0)
+      .offset(y: da || ohneBewegung ? 0 : weg)
+      .onAppear {
+        guard !da else { return }
+        if neu() {
+          withAnimation(Gestalt.Bewegung.ruhig.delay(0.05)) { da = true }
+        } else {
+          da = true
+        }
+      }
   }
 }

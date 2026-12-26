@@ -65,6 +65,7 @@ private struct Blockansicht: View, Equatable {
   let block: Textaufbau.Block
   let ganzOben: Bool
   @Environment(\.absatzschrift) private var absatzschrift
+  @Environment(\.akzent) private var akzent
 
   nonisolated static func == (a: Blockansicht, b: Blockansicht) -> Bool {
     a.block == b.block && a.ganzOben == b.ganzOben
@@ -90,7 +91,7 @@ private struct Blockansicht: View, Equatable {
       Blockliste(bloecke: bloecke, abstand: 8)
         .foregroundStyle(Gestalt.Farbe.nebentext)
         .padding(.leading, 16)
-        .overlay(alignment: .leading) { Rectangle().fill(Gestalt.Farbe.nebentext.opacity(0.45)).frame(width: 3) }
+        .overlay(alignment: .leading) { Rectangle().fill(akzent.zweit).frame(width: 3) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Zitat")
     case .linie:
@@ -103,6 +104,7 @@ private struct Blockansicht: View, Equatable {
 private struct Listenansicht: View {
   let liste: Textaufbau.Liste
   @Environment(\.listentiefe) private var tiefe
+  @Environment(\.akzent) private var akzent
   @ScaledMetric(relativeTo: .body) private var spalte = 22.0
   @ScaledMetric(relativeTo: .body) private var punktgroesse = 6.0
 
@@ -134,8 +136,8 @@ private struct Listenansicht: View {
       // Ein kleines Quadrat, passend zum kantigen Zeichen. In der zweiten Ebene hohl.
       let seite = tiefe > 1 ? punktgroesse * 0.7 : punktgroesse
       Rectangle()
-        .fill(tiefe == 1 ? Color.clear : Gestalt.Farbe.nebentext)
-        .strokeBorder(Gestalt.Farbe.nebentext, lineWidth: tiefe == 1 ? 1 : 0)
+        .fill(tiefe == 1 ? Color.clear : akzent.zweittext)
+        .strokeBorder(akzent.zweittext, lineWidth: tiefe == 1 ? 1 : 0)
         .frame(width: seite, height: seite)
         .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 0.27 * spalte - seite / 2 }
         .padding(.leading, 6)
@@ -258,7 +260,7 @@ struct Zeilen: View {
     if lauf.unterstrichen { stueck.underlineStyle = .single }
     if let link = lauf.link {
       stueck.link = link
-      stueck.foregroundColor = akzent.text
+      stueck.foregroundColor = akzent.zweittext
       stueck.underlineStyle = .single
     }
     return stueck

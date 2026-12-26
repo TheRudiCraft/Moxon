@@ -26,24 +26,34 @@ enum Gestalt {
   }
 
   /// Zur Auswahl in den Einstellungen. Messing ist der Standard.
+  ///
+  /// Die App hat drei Farbrollen: den ruhigen Grundton (oben in `Farbe`), eine Hauptfarbe für
+  /// alles, was man antippt (Senden, Knöpfe, außen am Zeichen), und eine Zweitfarbe für das, was
+  /// die KI tut und zeigt (Denken, Plugins, Quellen, Links, innen am Zeichen).
   enum Akzent: String, CaseIterable, Identifiable {
     case messing, koralle, moos, petrol, stahl
 
     var id: String { rawValue }
     var name: String { rawValue.capitalized }
 
-    /// Für Flächen und das Zeichen.
-    var flaeche: Color { Color(hell: werte.flaeche, dunkel: werte.flaeche) }
-    /// Für Schrift und Linien. Auf hellem Grund dunkler, sonst kann man es nicht lesen.
-    var text: Color { Color(hell: werte.schrift, dunkel: werte.flaeche) }
+    /// Hauptfarbe für Flächen und das Zeichen.
+    var flaeche: Color { Color(hell: werte.haupt.flaeche, dunkel: werte.haupt.flaeche) }
+    /// Hauptfarbe für Schrift und Linien. Auf hellem Grund dunkler, sonst kann man es nicht lesen.
+    var text: Color { Color(hell: werte.haupt.schrift, dunkel: werte.haupt.flaeche) }
+    /// Zweitfarbe, ebenso für Flächen und für Schrift.
+    var zweit: Color { Color(hell: werte.zweit.flaeche, dunkel: werte.zweit.flaeche) }
+    var zweittext: Color { Color(hell: werte.zweit.schrift, dunkel: werte.zweit.flaeche) }
 
-    private var werte: (flaeche: UInt32, schrift: UInt32) {
+    private typealias Ton = (flaeche: UInt32, schrift: UInt32)
+
+    /// Die Paare liegen sich im Farbkreis gegenüber, warm zu kühl.
+    private var werte: (haupt: Ton, zweit: Ton) {
       switch self {
-      case .messing: (0xF2B705, 0x8A6400)
-      case .koralle: (0xFF7A59, 0xA8381B)
-      case .moos: (0x8CC152, 0x42700F)
-      case .petrol: (0x35C2C1, 0x0B6C6C)
-      case .stahl: (0x86AEF0, 0x2F5CA8)
+      case .messing: ((0xF2B705, 0x8A6400), (0x2EC4B6, 0x0A6B63))
+      case .koralle: ((0xFF7A59, 0xA8381B), (0x4CC9C0, 0x0A6B66))
+      case .moos: ((0x8CC152, 0x42700F), (0xF0A45B, 0x93500C))
+      case .petrol: ((0x35C2C1, 0x0B6C6C), (0xFF8F70, 0xA63A1E))
+      case .stahl: ((0x86AEF0, 0x2F5CA8), (0xF5B65C, 0x8C5300))
       }
     }
   }
@@ -106,6 +116,16 @@ enum Gestalt {
   enum Bewegung {
     static let ruhig = Animation.smooth(duration: 0.32)
     static let schnell = Animation.smooth(duration: 0.2)
+    /// Für das, was man antippt. Federt ein wenig nach.
+    static let federnd = Animation.spring(duration: 0.3, bounce: 0.35)
+    /// So klein wird ein Knopf unter dem Finger.
+    static let gedrueckt: CGFloat = 0.96
+    /// Der Auftritt des Zeichens im leeren Chat: Die Klingen fallen nacheinander an ihren Platz.
+    static func auftritt(_ klinge: Int) -> Animation {
+      .spring(duration: 0.55, bounce: 0.3).delay(0.07 * Double(klinge))
+    }
+    /// Von so weit oben, auf dem Feld von 100 mal 100.
+    static let fallhoehe: CGFloat = 34
   }
 
   // MARK: Das Zeichen
@@ -119,12 +139,15 @@ enum Gestalt {
     [(95, 95), (95, 5), (75, 25), (75, 95)],
   ].map { $0.map { CGPoint(x: $0.0, y: $0.1) } }
 
+  /// Die beiden mittleren Klingen tragen die Zweitfarbe.
+  static func istInnen(_ klinge: Int) -> Bool { klinge == 1 || klinge == 2 }
+
   /// Was das Zeichen gerade ausdrückt.
   enum Regung: Equatable { case ruhe, denkt, sucht, schreibt }
 
   /// Wohin eine Klinge zur Zeit `t` (Sekunden) wandert, auf dem Feld von 100 mal 100.
   static func versatz(_ klinge: Int, _ regung: Regung, t: Double) -> CGSize {
-    let innen = klinge == 1 || klinge == 2
+    let innen = istInnen(klinge)
     let seite: Double = klinge < 2 ? -1 : 1
     switch regung {
     case .ruhe:

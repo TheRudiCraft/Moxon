@@ -192,13 +192,14 @@ private struct Denkschalter: View {
     Button(action: umschalten) {
       HStack(spacing: 6) {
         Image(systemName: "lightbulb").symbolVariant(an ? .fill : .none)
+          .symbolEffect(.bounce, value: an)
         Text("Denken")
       }
       .font(Gestalt.Schrift.abschnitt)
       .foregroundStyle(an ? Gestalt.Farbe.aufAkzent : Gestalt.Farbe.nebentext)
       .padding(.horizontal, 11)
       .frame(height: 34)
-      .background(an ? akzent.flaeche : .clear, in: Kante(schnitt: 8))
+      .background(an ? akzent.zweit : .clear, in: Kante(schnitt: 8))
       .frame(minHeight: Gestalt.Mass.tippflaeche)
       .contentShape(.rect)
     }

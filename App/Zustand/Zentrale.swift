@@ -85,8 +85,7 @@ final class Zentrale {
       altes.verwerfen()
       altes.chat.nachrichten.flatMap(\.anhaenge).forEach(archiv.loeschen)
     }
-    altes.anhaenge.forEach(archiv.loeschen)
-    altes.anhaenge = []
+    altes.entwurfVerwerfen()
     if altes.antwortet, !altes.chat.privat { laufende[altes.chat.id] = altes }
     laufende[neues.chat.id] = nil
     gespraech = neues
@@ -148,7 +147,10 @@ final class Zentrale {
     laufende[id] = nil
     guard let stelle = chats.firstIndex(where: { $0.id == id }) else { return }
     let chat = chats.remove(at: stelle)
-    if gespraech.chat.id == id { gespraech = leeresGespraech() }
+    if gespraech.chat.id == id {
+      vorleser.stoppen()
+      gespraech = leeresGespraech()
+    }
     schreiber.async { [archiv] in archiv.loeschen(chat) }
   }
 
