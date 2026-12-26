@@ -30,14 +30,99 @@ jobs:
             unsloth/gemma-4-E2B-it-qat-GGUF
 
       # Vorübergehend: was für die MoE-Versuche auf der Testseite gebraucht wird.
-      - name: Vorlage von Bienenelfe
+      - name: MoE-Dateien vermessen
         run: |
           python3 - <<'PY'
-          import json, urllib.request
-          url = 'https://huggingface.co/api/models/Aleph-Alpha/Bienenelfe-Mini-GGUF?expand[]=gguf'
-          g = json.load(urllib.request.urlopen(url, timeout=60)).get('gguf', {})
-          print('VORLAGE-ANFANG')
-          print(g.get('chat_template', ''))
-          print('VORLAGE-ENDE')
-          print('Anfangszeichen:', g.get('bos_token'), '| Ende:', g.get('eos_token'))
+          import json, struct, urllib.request
+
+          def holen(url, von=None, bis=None):
+              a = urllib.request.Request(url)
+              if von is not None:
+                  a.add_header('Range', f'bytes={von}-{bis}')
+              return urllib.request.urlopen(a, timeout=300).read()
+
+          class Zuende(Exception):
+              pass
+
+          def kopf(daten):
+              stelle = 0
+              def nimm(n):
+                  nonlocal stelle
+                  if stelle + n > len(daten):
+                      raise Zuende
+                  s = daten[stelle:stelle + n]
+                  stelle += n
+                  return s
+              def zahl(f):
+                  return struct.unpack('<' + f, nimm(struct.calcsize(f)))[0]
+              def text():
+                  return nimm(zahl('Q')).decode('utf-8', 'replace')
+              formen = {0: 'B', 1: 'b', 2: 'H', 3: 'h', 4: 'I', 5: 'i', 6: 'f', 7: '?', 10: 'Q', 11: 'q', 12: 'd'}
+              def wert(art):
+                  if art == 8:
+                      return text()
+                  if art == 9:
+                      innen, anzahl = zahl('I'), zahl('Q')
+                      return [wert(innen) for _ in range(anzahl)]
+                  return zahl(formen[art])
+              assert nimm(4) == b'GGUF'
+              zahl('I')
+              tensoren, angaben = zahl('Q'), zahl('Q')
+              meta = {}
+              for _ in range(angaben):
+                  name = text()
+                  meta[name] = wert(zahl('I'))
+              liste = []
+              for _ in range(tensoren):
+                  name = text()
+                  dims = [zahl('Q') for _ in range(zahl('I'))]
+                  zahl('I')
+                  liste.append((name, dims, zahl('Q')))
+              raster = meta.get('general.alignment', 32)
+              return meta, liste, (stelle + raster - 1) // raster * raster
+
+          def vermessen(ablage, muster):
+              info = json.loads(holen(f'https://huggingface.co/api/models/{ablage}?blobs=true'))
+              print('=====', ablage, '@', info['sha'])
+              dateien = {d['rfilename']: d for d in info['siblings']}
+              for n, d in sorted(dateien.items()):
+                  if n.endswith('.gguf'):
+                      print('  Datei', n, d.get('size'), (d.get('lfs') or {}).get('sha256'))
+              name = next(n for n in sorted(dateien) if n.endswith(muster))
+              url = f'https://huggingface.co/{ablage}/resolve/{info["sha"]}/{name}'
+              laenge = 16 * 1024 * 1024
+              daten = holen(url, 0, laenge - 1)
+              while True:
+                  try:
+                      meta, liste, anfang = kopf(daten)
+                      break
+                  except Zuende:
+                      daten += holen(url, len(daten), len(daten) + laenge - 1)
+              ganz = dateien[name]['size']
+              orte = sorted((o, n, dims) for n, dims, o in liste)
+              groesse = {n: (orte[i + 1][0] if i + 1 < len(orte) else ganz - anfang) - o for i, (o, n, dims) in enumerate(orte)}
+              for k, v in sorted(meta.items()):
+                  if any(k.endswith(e) for e in ('architecture', 'expert_count', 'expert_used_count', 'block_count', 'embedding_length', 'sliding_window')):
+                      print('  ', k, '=', v if not isinstance(v, list) else v[:8])
+              experten = {n: g for n, g in groesse.items() if '_exps' in n}
+              teile = {}
+              for n, g in groesse.items():
+                  teil = 'Experten' if n in experten else 'Worttabelle' if n.startswith(('token_embd', 'per_layer')) else 'Rest'
+                  teile[teil] = teile.get(teil, 0) + g
+              print('  Datei', name, ganz, '|', ', '.join(f'{k} {v / 1e9:.2f} GB' for k, v in teile.items()))
+              bau = meta['general.architecture']
+              alle, genutzt = meta.get(f'{bau}.expert_count'), meta.get(f'{bau}.expert_used_count')
+              if isinstance(alle, int) and isinstance(genutzt, int) and alle:
+                  je_wort = sum(experten.values()) * genutzt / alle
+                  print(f'  Je Wort gebrauchte Experten: {je_wort / 1e9:.3f} GB ({genutzt} von {alle})')
+              else:
+                  print('  Experten je Schicht:', alle, 'genutzt:', genutzt)
+
+          for ablage, muster in (('unsloth/gemma-4-26B-A4B-it-GGUF', 'Q4_K_M.gguf'),
+                                 ('Aleph-Alpha/Bienenelfe-Mini-GGUF', 'Q4_K_M.gguf'),
+                                 ('openbmb/MiniCPM5-15B-A2.5B-GGUF', 'Q4_K_M.gguf')):
+              try:
+                  vermessen(ablage, muster)
+              except Exception as fehler:
+                  print('  Fehler', ablage, type(fehler).__name__, fehler)
           PY
