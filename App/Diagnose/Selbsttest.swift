@@ -121,6 +121,14 @@
       zentrale.pruefstand.fragenStellen(.klein, .llama, [Testfrage.alle[1], Testfrage.alle[12]])
       pruefen("Fragen laufen durch", await warten(90) { zentrale.pruefstand.laeuft == nil })
       await blatt("16-fragen") { Fragenseite(stufe: .klein) }
+      // Der Tempo-Vergleich mit der Attrappe: nur ob er durchläuft und wie die Seite aussieht.
+      zentrale.betrieb.dateien(.klein, .llama)?.vortaeuschen(.bereit)
+      zentrale.betrieb.vergleichslager.vortaeuschen(.bereit)
+      await blatt("17-tempo-vorher") { Temposeite() }
+      zentrale.pruefstand.tempoTesten(.zug, aufGrafik: false, frage: Tempotest.zugfrage)
+      pruefen("Tempo-Vergleich läuft durch", await warten(300) { zentrale.pruefstand.laeuft == nil })
+      pruefen("Tempo-Vergleich hat zwölf Läufe", zentrale.pruefstand.tempo(.zug, false).count == 12)
+      await blatt("18-tempo") { Temposeite() }
 
       await darstellung()
       await formelliste()
