@@ -30,17 +30,21 @@ jobs:
             unsloth/gemma-4-E2B-it-qat-GGUF
 
       # Vorübergehend: was für die MoE-Versuche auf der Testseite gebraucht wird.
-      - name: Bienenelfe
+      - name: Bienenelfe und Bonsai
         run: |
           python3 - <<'PY'
           import json, urllib.request
           def holen(pfad, roh=False):
               daten = urllib.request.urlopen('https://huggingface.co/' + pfad, timeout=60).read()
               return daten.decode() if roh else json.loads(daten)
-          gefunden = holen('api/models?search=bienenelfe-mini&sort=downloads&limit=30')
-          print('Ablagen:', [(m['id'], m.get('downloads')) for m in gefunden])
-          gguf = [m['id'] for m in gefunden if 'gguf' in m['id'].lower()]
-          for ablage in gguf[:4]:
+          gguf = []
+          for suche, wieviele in [('bienenelfe-mini', 4), ('Ternary-Bonsai-2-9B', 3), ('Ternary-Bonsai-2-4B', 3)]:
+              gefunden = holen('api/models?search=%s&sort=downloads&limit=30' % suche)
+              print('Ablagen:', suche, [(m['id'], m.get('downloads')) for m in gefunden])
+              passend = [m['id'] for m in gefunden if 'gguf' in m['id'].lower()]
+              passend.sort(key=lambda n: not n.startswith(('prism-ml/', 'Aleph-Alpha/', 'aleph-alpha/')))
+              gguf += passend[:wieviele]
+          for ablage in gguf:
               m = holen('api/models/%s?blobs=true' % ablage)
               g = holen('api/models/%s?expand[]=gguf' % ablage).get('gguf', {})
               print('=== %s | Fassung %s | Lizenz %s' % (ablage, m['sha'], m.get('cardData', {}).get('license')))
@@ -49,7 +53,7 @@ jobs:
                       print('  %s | %d | %s' % (d['rfilename'], d['size'], d.get('lfs', {}).get('sha256')))
               print('  Bauart %s, Parameter %s' % (g.get('architecture'), g.get('total')))
               print('  Vorlage: %r' % g.get('chat_template', '')[-2500:])
-          for ablage in gguf[:2]:
+          for ablage in [a for a in gguf if a.startswith(('prism-ml/', 'Aleph-Alpha/', 'aleph-alpha/'))]:
               print('--- Karte', ablage)
-              print(holen('%s/raw/main/README.md' % ablage, roh=True)[:5000])
+              print(holen('%s/raw/main/README.md' % ablage, roh=True)[:4000])
           PY
