@@ -302,6 +302,8 @@ if was == "namensfragen" {
         }
       }
       erste.append(puffer.aufrufe.first ?? "ohne Suche")
+      // Ohne Prüfung zählt, was stattdessen kommt: eine Rückfrage ist gut, erfundene Namen nicht.
+      if puffer.aufrufe.isEmpty { sagen("ANTWORT \(puffer.text.replacingOccurrences(of: "\n", with: " "))") }
     }
     sagen("NAMEN \(frage) -> \(erste.joined(separator: ", "))")
   }

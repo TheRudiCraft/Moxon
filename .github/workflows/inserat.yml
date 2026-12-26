@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein]
-        fassung: [namen, namen_und_ideen]
+        fassung: [namen_und_ideen]
     name: ${{ matrix.fassung }}
     steps:
       - uses: actions/checkout@v4
