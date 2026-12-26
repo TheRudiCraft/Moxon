@@ -17,7 +17,9 @@ struct Aufrufsieb {
   var aktiv: Bool { !anfaenge.isEmpty }
 
   init(werkzeuge: [String]) {
-    anfaenge = werkzeuge.isEmpty ? [] : ["call:"] + werkzeuge.map { $0 + "{" }
+    // Manche Aufrufe kommen wie Programmcode mit runden Klammern, und "pruefen" auch mit Umlaut.
+    let namen = werkzeuge + (werkzeuge.contains("pruefen") ? ["prüfen"] : [])
+    anfaenge = werkzeuge.isEmpty ? [] : ["call:"] + namen.flatMap { [$0 + "{", $0 + "("] }
     websuche = werkzeuge.contains("websuche")
   }
 

@@ -670,6 +670,18 @@ final class AufrufsiebTests: XCTestCase {
     XCTAssertEqual(durch(["call", ":websuche{"]).aufruf, "call:websuche{")
     XCTAssertEqual(durch(["wet", "ter{ort:"]).aufruf, "call:wetter{ort:")
     XCTAssertEqual(durch(["websuche"]).text, "websuche")
+    XCTAssertEqual(durch(["prü", "fen(", "liste"]).aufruf, "call:prüfen(")
+  }
+
+  /// So schrieb das E4B Aufrufe als Text hin (26.12.2026).
+  func testRundGeklammerteAufrufe() {
+    let mit = Gemmaformat.aufruf("call:pruefen(liste: \"Synapse AI,Nova Flow\", wozu: \"KI App\")")
+    XCTAssertEqual(mit, Werkzeugaufruf("pruefen", ["liste": "Synapse AI,Nova Flow", "wozu": "KI App"]))
+    let ohne = Gemmaformat.aufruf("call:prüfen(liste:NeuronAI,CognitoBot,wozu:KI App)\n\nDanach mehr.")
+    XCTAssertEqual(ohne, Werkzeugaufruf("pruefen", ["liste": "NeuronAI,CognitoBot", "wozu": "KI App"]))
+    XCTAssertEqual(
+      Gemmaformat.aufruf("call:websuche{suche:Kurs (heute)}"), Werkzeugaufruf("websuche", ["suche": "Kurs (heute)"]))
+    XCTAssertNil(Gemmaformat.aufruf("call:pruefen("))
   }
 }
 

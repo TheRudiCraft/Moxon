@@ -97,10 +97,13 @@ enum Gemmaformat {
   static func aufruf(_ roh: String) -> Werkzeugaufruf? {
     let zeichen = Array(roh.trimmingCharacters(in: .whitespacesAndNewlines))
     let anfuehrung = Array("<|\"|>")
+    if let rund = zeichen.firstIndex(of: "("), rund < zeichen.firstIndex(of: "{") ?? zeichen.endIndex {
+      return rundgeklammert(zeichen, klammer: rund)
+    }
     guard roh.contains("call:"), let klammer = zeichen.firstIndex(of: "{"), zeichen.last == "}" else { return nil }
     let kopf = String(zeichen[..<klammer])
     guard let start = kopf.range(of: "call:") else { return nil }
-    let name = kopf[start.upperBound...].trimmingCharacters(in: .whitespaces)
+    let name = werkzeugname(kopf[start.upperBound...])
     guard !name.isEmpty else { return nil }
 
     var stelle = klammer + 1
@@ -135,6 +138,47 @@ enum Gemmaformat {
       if !schluessel.isEmpty { angaben[schluessel] = wert.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
     return Werkzeugaufruf(name, angaben)
+  }
+
+  private static func werkzeugname(_ text: some StringProtocol) -> String {
+    let name = text.trimmingCharacters(in: .whitespaces)
+    return name == "prüfen" ? "pruefen" : name
+  }
+
+  /// Ein Aufruf wie in Programmcode: `call:pruefen(liste: "A,B", wozu: "App")`, auch ohne
+  /// Anführungszeichen. Was hinter der letzten Klammer steht, zählt nicht.
+  private static func rundgeklammert(_ zeichen: [Character], klammer: Int) -> Werkzeugaufruf? {
+    let kopf = String(zeichen[..<klammer])
+    guard let start = kopf.range(of: "call:"), let ende = zeichen.lastIndex(of: ")"), ende > klammer else {
+      return nil
+    }
+    let name = werkzeugname(kopf[start.upperBound...])
+    guard !name.isEmpty else { return nil }
+
+    var stuecke = [""]
+    var imText = false
+    let inhalt = String(zeichen[(klammer + 1)..<ende]).replacingOccurrences(of: "<|\"|>", with: "\"")
+    for c in inhalt {
+      if c == "\"" { imText.toggle() }
+      if c == ",", !imText { stuecke.append("") } else { stuecke[stuecke.count - 1].append(c) }
+    }
+
+    var angaben: [String: String] = [:]
+    var zuletzt: String?
+    for stueck in stuecke {
+      if let trenner = stueck.firstIndex(where: { $0 == ":" || $0 == "=" }) {
+        let schluessel = stueck[..<trenner].trimmingCharacters(in: .whitespacesAndNewlines)
+        if !schluessel.isEmpty, schluessel.allSatisfy({ $0.isLetter || $0 == "_" }) {
+          angaben[schluessel] = String(stueck[stueck.index(after: trenner)...])
+          zuletzt = schluessel
+          continue
+        }
+      }
+      // Ohne Anführungszeichen gehören die Kommas zum Wert davor.
+      if let zuletzt { angaben[zuletzt, default: ""] += "," + stueck }
+    }
+    let rand = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'"))
+    return Werkzeugaufruf(name, angaben.mapValues { $0.trimmingCharacters(in: rand) })
   }
 }
 
