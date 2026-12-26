@@ -278,15 +278,15 @@ struct Modell: Identifiable, Equatable, Sendable {
       Datei(
         name: "Bienenelfe-Mini-Q4_K_M.gguf", bytes: 7_999_028_928,
         sha256: "3a78395348400a418bcd308401c8092ece5f352810a46087382c6b4057feb25c"),
-      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000,
-      // Den Satz hängt die Vorlage selbst an die Anweisung.
-      chatml: .init(
-        kannDenken: true,
-        zusatzOhne:
-          "# Reasoning effort\n\nReasoning is disabled. Proceed straight to answering according to the user's instructions.",
-        zusatzMit:
-          "# Reasoning effort\n\nReasoning effort is set to high. Think carefully through the task in the user's language, "
-          + "validate key assumptions, consider plausible alternatives, and prioritize correctness and clarity.")),
+      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
+    // Dieselbe KI kleiner gepackt: weniger je Wortstück aus der Datei zu lesen.
+    versuch(
+      "bienenelfe_iq4", "Bienenelfe Mini 12B, IQ4_XS (kleiner)", "Aleph Alpha", "Apache License 2.0",
+      "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",
+      Datei(
+        name: "Bienenelfe-Mini-IQ4_XS.gguf", bytes: 6_567_016_128,
+        sha256: "acd027eaba732127810321f9d0a3a41a91c5ed2e835edcea6163dfa926f42324"),
+      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
     versuch(
       "bonsai9", "Ternary Bonsai 2 9B", "PrismML", "Apache License 2.0",
       "prism-ml/Ternary-Bonsai-2-9B-gguf", "82265ccc78ddaac4700286a35e9badcc32376dd9",
@@ -346,6 +346,15 @@ struct Modell: Identifiable, Equatable, Sendable {
         anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true, denkAnfang: "<think>",
         leererGedanke: "<think></think>", vorFrueherer: "<think></think>")),
   ]
+
+  private static let bienenelfeFormat = Chatml.Art(
+    kannDenken: true,
+    // Den Satz hängt die Vorlage selbst an die Anweisung.
+    zusatzOhne:
+      "# Reasoning effort\n\nReasoning is disabled. Proceed straight to answering according to the user's instructions.",
+    zusatzMit:
+      "# Reasoning effort\n\nReasoning effort is set to high. Think carefully through the task in the user's language, "
+      + "validate key assumptions, consider plausible alternatives, and prioritize correctness and clarity.")
 
   private static func versuch(
     _ zweck: String, _ name: String, _ anbieter: String, _ lizenz: String, _ ablage: String,
