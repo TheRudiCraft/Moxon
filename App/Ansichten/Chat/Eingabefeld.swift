@@ -119,7 +119,11 @@ struct Eingabefeld: View {
       HStack(spacing: 0) {
         plus
         // Bei manchen Versuchsmodellen gibt es am Denken nichts zu schalten.
-        if gespraech.versuch?.chatml?.schaltbar != false {
+        if gespraech.versuch?.chatml?.stufen.isEmpty == false {
+          Denkstufenwahl(stufe: gespraech.chat.denken ? zentrale.betrieb.versuchDenkstufe : nil) {
+            gespraech.denkstufeWaehlen($0)
+          }
+        } else if gespraech.versuch?.chatml?.schaltbar != false {
           Denkschalter(an: gespraech.chat.denken) { gespraech.denkenUmschalten() }
         }
         Spacer(minLength: 4)
@@ -186,26 +190,57 @@ struct Eingabefeld: View {
   }
 }
 
+/// Aus, niedrig, mittel oder hoch, für Modelle, die das können.
+private struct Denkstufenwahl: View {
+  let stufe: Denkstufe?
+  let waehlen: (Denkstufe?) -> Void
+
+  var body: some View {
+    Menu {
+      Picker("Denken", selection: Binding(get: { stufe }, set: { waehlen($0) })) {
+        Text("Aus").tag(Denkstufe?.none)
+        ForEach(Denkstufe.allCases, id: \.self) { Text($0.name).tag(Denkstufe?.some($0)) }
+      }
+    } label: {
+      Denkzeichen(an: stufe != nil, text: stufe.map { "Denken: \($0.name)" } ?? "Denken")
+    }
+    .tint(Gestalt.Farbe.text)
+    .haptik(.selection, wenn: stufe)
+    .accessibilityLabel("Denken")
+    .accessibilityValue(stufe?.name ?? "aus")
+  }
+}
+
+/// So sehen Schalter und Wahl aus.
+private struct Denkzeichen: View {
+  let an: Bool
+  var text = "Denken"
+  @Environment(\.akzent) private var akzent
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "lightbulb").symbolVariant(an ? .fill : .none)
+        .symbolEffect(.bounce, value: an)
+      Text(text)
+    }
+    .font(Gestalt.Schrift.abschnitt)
+    .foregroundStyle(an ? Gestalt.Farbe.aufAkzent : Gestalt.Farbe.nebentext)
+    .padding(.horizontal, 11)
+    .frame(height: 34)
+    .background(an ? akzent.zweit : .clear, in: Kante(schnitt: 8))
+    .frame(minHeight: Gestalt.Mass.tippflaeche)
+    .contentShape(.rect)
+  }
+}
+
 /// Schaltet das Nachdenken an und aus.
 private struct Denkschalter: View {
   let an: Bool
   let umschalten: () -> Void
-  @Environment(\.akzent) private var akzent
 
   var body: some View {
     Button(action: umschalten) {
-      HStack(spacing: 6) {
-        Image(systemName: "lightbulb").symbolVariant(an ? .fill : .none)
-          .symbolEffect(.bounce, value: an)
-        Text("Denken")
-      }
-      .font(Gestalt.Schrift.abschnitt)
-      .foregroundStyle(an ? Gestalt.Farbe.aufAkzent : Gestalt.Farbe.nebentext)
-      .padding(.horizontal, 11)
-      .frame(height: 34)
-      .background(an ? akzent.zweit : .clear, in: Kante(schnitt: 8))
-      .frame(minHeight: Gestalt.Mass.tippflaeche)
-      .contentShape(.rect)
+      Denkzeichen(an: an)
     }
     .buttonStyle(Drueckbar())
     .animation(Gestalt.Bewegung.schnell, value: an)

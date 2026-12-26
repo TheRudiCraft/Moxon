@@ -161,6 +161,8 @@ enum Chatml {
     /// Sätze, die die Vorlage selbst an die Anweisung hängt, ohne und mit Denken.
     var zusatzOhne: String? = nil
     var zusatzMit: String? = nil
+    /// Ein eigener Satz je Denkstufe statt `zusatzMit`. Leer heißt: das Modell kennt nur an und aus.
+    var stufen: [Denkstufe: String] = [:]
     /// Womit eine Nachricht beginnt, was nach der Rolle kommt und womit sie endet.
     var auf = "<|im_start|>"
     var rolleZu = "\n"
@@ -179,7 +181,7 @@ enum Chatml {
       teile.append(.text(text.trimmingCharacters(in: .whitespacesAndNewlines)))
       teile.append(.steuer(art.zu))
     }
-    let zusatz = auftrag.denken ? art.zusatzMit : art.zusatzOhne
+    let zusatz = auftrag.denken ? art.stufen[auftrag.denkstufe] ?? art.zusatzMit : art.zusatzOhne
     let system = [auftrag.anweisung.trimmingCharacters(in: .whitespacesAndNewlines), zusatz ?? ""]
       .filter { !$0.isEmpty }.joined(separator: "\n\n")
     if !system.isEmpty { runde("system", system) }

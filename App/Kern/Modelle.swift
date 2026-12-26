@@ -367,14 +367,24 @@ struct Modell: Identifiable, Equatable, Sendable {
         leererGedanke: "<think></think>", vorFrueherer: "<think></think>")),
   ]
 
+  /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells.
   private static let bienenelfeFormat = Chatml.Art(
     kannDenken: true,
     // Den Satz hängt die Vorlage selbst an die Anweisung.
-    zusatzOhne:
-      "# Reasoning effort\n\nReasoning is disabled. Proceed straight to answering according to the user's instructions.",
-    zusatzMit:
-      "# Reasoning effort\n\nReasoning effort is set to high. Think carefully through the task in the user's language, "
-      + "validate key assumptions, consider plausible alternatives, and prioritize correctness and clarity.")
+    zusatzOhne: denkaufwand("Reasoning is disabled. Proceed straight to answering according to the user's instructions."),
+    stufen: [
+      .niedrig: denkaufwand(
+        "Reasoning effort is set to low. Think briefly through only the essential steps in the user's language, "
+          + "then proceed directly to the answer."),
+      .mittel: denkaufwand(
+        "Reasoning effort is set to medium. Think through the task methodically in the user's language, check key "
+          + "assumptions, and provide a well-supported answer."),
+      .hoch: denkaufwand(
+        "Reasoning effort is set to high. Think carefully through the task in the user's language, validate key "
+          + "assumptions, consider plausible alternatives, and prioritize correctness and clarity."),
+    ])
+
+  private static func denkaufwand(_ satz: String) -> String { "# Reasoning effort\n\n" + satz }
 
   private static func versuch(
     _ zweck: String, _ name: String, _ anbieter: String, _ lizenz: String, _ ablage: String,

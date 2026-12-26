@@ -55,6 +55,12 @@ extension Antrieb {
   func zaehlen(_ auftrag: Auftrag) async -> Int? { nil }
 }
 
+/// Wie gründlich nachgedacht wird, für Modelle, die mehr können als an und aus.
+enum Denkstufe: String, CaseIterable, Sendable {
+  case niedrig, mittel, hoch
+  var name: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+}
+
 struct Auftrag: Sendable {
   /// Unterscheidet Chats.
   var chat: UUID
@@ -63,6 +69,8 @@ struct Auftrag: Sendable {
   var frage: Nachricht
   var anweisung: String
   var denken = false
+  /// Gilt nur mit `denken` und bei Modellen mit Stufen.
+  var denkstufe = Denkstufe.hoch
   var werkzeuge: [Werkzeug] = []
   /// Wo die Bilder liegen.
   var anhaenge = URL(fileURLWithPath: "/")

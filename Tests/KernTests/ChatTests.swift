@@ -698,6 +698,21 @@ final class ChatmlTests: XCTestCase {
     XCTAssertEqual(roh(Array(ergebnis.teile.prefix(ergebnis.marke))).hasSuffix("<|im_start|>assistant\n"), true)
   }
 
+  /// Bienenelfe bekommt je nach Stufe den Satz aus seiner Vorlage, ohne Denken den leeren Gedanken.
+  func testDenkstufen() {
+    let art = Modell.versuche.first { $0.zweck == "bienenelfe" }!.chatml!
+    var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Hi"), anweisung: "Sprich Deutsch.")
+    XCTAssertTrue(roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile).contains("Reasoning is disabled."))
+    XCTAssertTrue(roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile).hasSuffix("<think>\n\n</think>\n\n"))
+    auftrag.denken = true
+    for (stufe, wort) in [(Denkstufe.niedrig, "set to low"), (.mittel, "set to medium"), (.hoch, "set to high")] {
+      auftrag.denkstufe = stufe
+      let text = roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile)
+      XCTAssertTrue(text.contains("Sprich Deutsch.\n\n# Reasoning effort\n\nReasoning effort is \(wort)"), wort)
+      XCTAssertTrue(text.hasSuffix("<|im_start|>assistant\n"), wort)
+    }
+  }
+
   /// Granite benutzt andere Zeichen als ChatML, sonst ist der Aufbau gleich.
   func testAndereZeichen() {
     let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Hi"), anweisung: "Sprich Deutsch.")

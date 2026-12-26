@@ -63,6 +63,8 @@ final class KIBetrieb {
   var versuchKerne = 0
   var versuchRechenwerk = Modell.Rechenwerk.auto
   /// Steht bei der Messung dabei.
+  /// Für Versuchsmodelle mit Denkstufen. Aus steht im Chat, wie bei allen.
+  var versuchDenkstufe = Denkstufe.hoch
   var versuchsart: String {
     guard var modell = versuch?.modell else { return "Testchat" }
     (modell.kerne, modell.rechenwerk) = (versuchKerne == 0 ? nil : versuchKerne, versuchRechenwerk)

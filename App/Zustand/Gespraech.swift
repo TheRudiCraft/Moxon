@@ -211,9 +211,21 @@ final class Gespraech: Identifiable {
       anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
       // Manche Versuchsmodelle denken immer, andere gar nicht.
       denken: versuch?.chatml?.denktImmer == true || chat.denken && versuch?.chatml?.kannDenken != false,
-      werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
+      denkstufe: zentrale.betrieb.versuchDenkstufe, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
       bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil,
       aufrufe: Schritte.aufrufe)
+  }
+
+  /// Bei Versuchsmodellen mit Stufen steht die Stufe beim Messwert.
+  private var denkart: String {
+    guard versuch?.chatml?.stufen.isEmpty == false else { return "" }
+    return ", Denken " + (chat.denken ? zentrale.betrieb.versuchDenkstufe.name.lowercased() : "aus")
+  }
+
+  /// `nil` heißt Denken aus.
+  func denkstufeWaehlen(_ stufe: Denkstufe?) {
+    if let stufe { zentrale.betrieb.versuchDenkstufe = stufe }
+    if chat.denken != (stufe != nil) { denkenUmschalten() }
   }
 
   private static func dateien(_ nachrichten: [Nachricht]) -> [Anhang] {
@@ -322,7 +334,7 @@ final class Gespraech: Identifiable {
       }
       laufend.rechnet = false
       if let messung = ergebnis.messung { zentrale.betrieb.merken(
-          messung, art: versuch == nil ? "Chat" : zentrale.betrieb.versuchsart, ende: ergebnis.ende) }
+          messung, art: versuch == nil ? "Chat" : zentrale.betrieb.versuchsart + denkart, ende: ergebnis.ende) }
       laufend.ende = ergebnis.ende
       if ergebnis.denkende == .kontextVoll {
         hinweis = "Der Platz wurde knapp, deshalb hat \(AppInfo.name) früher geantwortet."
