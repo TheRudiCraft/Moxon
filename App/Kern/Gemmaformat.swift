@@ -138,8 +138,8 @@ enum Gemmaformat {
   }
 }
 
-/// Für die Versuchsmodelle auf der Testseite: das verbreitete Format ChatML, ohne Werkzeuge und
-/// Bilder.
+/// Für die Versuchsmodelle auf der Testseite: das verbreitete Format ChatML und was ihm gleicht,
+/// ohne Werkzeuge und Bilder.
 enum Chatml {
   struct Art: Equatable, Sendable {
     /// Beginnt das Gespräch mit dem Anfangszeichen des Modells?
@@ -161,6 +161,10 @@ enum Chatml {
     /// Sätze, die die Vorlage selbst an die Anweisung hängt, ohne und mit Denken.
     var zusatzOhne: String? = nil
     var zusatzMit: String? = nil
+    /// Womit eine Nachricht beginnt, was nach der Rolle kommt und womit sie endet.
+    var auf = "<|im_start|>"
+    var rolleZu = "\n"
+    var zu = "<|im_end|>\n"
   }
 
   /// `anfang` ist das Anfangszeichen aus der Datei des Modells. `marke` wie bei Gemma 4: bis
@@ -170,10 +174,10 @@ enum Chatml {
   ) -> (teile: [Gemmaformat.Teil], marke: Int) {
     var teile: [Gemmaformat.Teil] = art.anfangszeichen ? [.steuer(anfang)] : []
     func runde(_ rolle: String, _ text: String) {
-      teile.append(.steuer("<|im_start|>\(rolle)\n"))
+      teile.append(.steuer(art.auf + rolle + art.rolleZu))
       if rolle == "assistant", !art.vorFrueherer.isEmpty { teile.append(.steuer(art.vorFrueherer)) }
       teile.append(.text(text.trimmingCharacters(in: .whitespacesAndNewlines)))
-      teile.append(.steuer("<|im_end|>\n"))
+      teile.append(.steuer(art.zu))
     }
     let zusatz = auftrag.denken ? art.zusatzMit : art.zusatzOhne
     let system = [auftrag.anweisung.trimmingCharacters(in: .whitespacesAndNewlines), zusatz ?? ""]
@@ -182,7 +186,7 @@ enum Chatml {
     for nachricht in verlauf + [auftrag.frage] {
       runde(nachricht.rolle == .ich ? "user" : "assistant", nachricht.fuerKI)
     }
-    teile.append(.steuer("<|im_start|>assistant\n"))
+    teile.append(.steuer(art.auf + "assistant" + art.rolleZu))
     let marke = teile.count
     if art.kannDenken {
       if !auftrag.denken {

@@ -295,6 +295,15 @@ struct Modell: Identifiable, Equatable, Sendable {
         name: "Bienenelfe-Mini-IQ4_XS.gguf", bytes: 6_567_016_128,
         sha256: "acd027eaba732127810321f9d0a3a41a91c5ed2e835edcea6163dfa926f42324"),
       temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
+    // Kleiner als Bienenelfe (7B, 1B aktiv). Auf Deutsch geprüft am 26.12.2026, siehe CLAUDE.md.
+    versuch(
+      "granite", "Granite 4.0 H-Tiny 7B (MoE, 1B aktiv)", "IBM", "Apache License 2.0",
+      "ibm-granite/granite-4.0-h-tiny-GGUF", "240a43d5efe7bdcfa4205b0019bb95e4cc6e5315",
+      Datei(
+        name: "granite-4.0-h-tiny-Q4_K_M.gguf", bytes: 4_230_976_352,
+        sha256: "5a38b08c441ae1adbafb1d2b8a7167e0d48734d83af68b268cefea1eec553dcd"),
+      temperatur: 0.7, moe: true, ram: 2_500_000_000,
+      chatml: .init(auf: "<|start_of_role|>", rolleZu: "<|end_of_role|>", zu: "<|end_of_text|>\n")),
     versuch(
       "bonsai9", "Ternary Bonsai 2 9B", "PrismML", "Apache License 2.0",
       "prism-ml/Ternary-Bonsai-2-9B-gguf", "82265ccc78ddaac4700286a35e9badcc32376dd9",

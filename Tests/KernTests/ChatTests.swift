@@ -698,6 +698,16 @@ final class ChatmlTests: XCTestCase {
     XCTAssertEqual(roh(Array(ergebnis.teile.prefix(ergebnis.marke))).hasSuffix("<|im_start|>assistant\n"), true)
   }
 
+  /// Granite benutzt andere Zeichen als ChatML, sonst ist der Aufbau gleich.
+  func testAndereZeichen() {
+    let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Hi"), anweisung: "Sprich Deutsch.")
+    let art = Chatml.Art(auf: "<|start_of_role|>", rolleZu: "<|end_of_role|>", zu: "<|end_of_text|>\n")
+    XCTAssertEqual(
+      roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile),
+      "<|start_of_role|>system<|end_of_role|>Sprich Deutsch.<|end_of_text|>\n"
+        + "<|start_of_role|>user<|end_of_role|>Hi<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>")
+  }
+
   func testDenkenUndZusatz() {
     var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Hi"), anweisung: "Sprich Deutsch.")
     auftrag.denken = true
