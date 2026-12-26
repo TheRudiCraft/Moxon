@@ -404,7 +404,7 @@ private struct Technikabschnitt: View {
       titel: "Versuchsmodelle",
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
         + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind. "
-        + "Kerne und Rechenwerk gelten ab dem nächsten Öffnen eines Testchats. Auto rechnet bei MoE-Modellen "
+        + "Kerne, Rechenwerk und Gesprächsspeicher gelten ab dem nächsten Öffnen eines Testchats. Auto rechnet bei MoE-Modellen "
         + "auf dem Prozessor mit allen Kernen, das ist gemessen schneller. Sonst auf der Grafikeinheit mit "
         + "4 Kernen. Bei GPU müssen auch die Experten in den RAM, "
         + "bei den großen Modellen lädt es dann wohl nicht oder die App stürzt ab."
@@ -430,6 +430,16 @@ private struct Technikabschnitt: View {
         }
         .pickerStyle(.segmented)
         .frame(maxWidth: 200)
+      }
+      .padding(.vertical, 6)
+      HStack {
+        Text("Gesprächsspeicher")
+        Spacer()
+        Picker("Gesprächsspeicher", selection: Bindable(betrieb).versuchGenauigkeit) {
+          ForEach(Modell.Genauigkeit.allCases) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 220)
       }
       .padding(.vertical, 6)
       Text("Dieses iPhone meldet \(ProcessInfo.processInfo.processorCount) Prozessorkerne.")

@@ -219,7 +219,12 @@ final class Gespraech: Identifiable {
   /// Bei Versuchsmodellen mit Stufen steht die Stufe beim Messwert.
   private var denkart: String {
     guard versuch?.chatml?.stufen.isEmpty == false else { return "" }
-    return ", Denken " + (chat.denken ? zentrale.betrieb.versuchDenkstufe.name.lowercased() : "aus")
+    return ", Denken " + (denkstufe?.name.lowercased() ?? "aus")
+  }
+
+  /// Die Stufe, mit der gerade gedacht wird. `nil` heißt Denken aus.
+  var denkstufe: Denkstufe? {
+    chat.denken ? versuch?.chatml?.stufe(gewaehlt: zentrale.betrieb.versuchDenkstufe) : nil
   }
 
   /// `nil` heißt Denken aus.

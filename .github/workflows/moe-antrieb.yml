@@ -20,8 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [granite]
-    name: ${{ matrix.modell }}
+        modell: [granite, bienenelfe_iq4]
+        genauigkeit: [vier, fuenf]
+    name: ${{ matrix.modell }} ${{ matrix.genauigkeit }}
     steps:
       - uses: actions/checkout@v4
 
@@ -63,5 +64,7 @@ jobs:
           echo "$summe  /tmp/modell/$datei" | sha256sum -c
 
       - name: Drei Fragen über den Antrieb der App
+        env:
+          GENAUIGKEIT: ${{ matrix.genauigkeit }}
         timeout-minutes: 60
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell versuch ${{ matrix.modell }}

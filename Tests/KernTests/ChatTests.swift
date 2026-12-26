@@ -705,8 +705,12 @@ final class ChatmlTests: XCTestCase {
     XCTAssertTrue(roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile).contains("Reasoning is disabled."))
     XCTAssertTrue(roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile).hasSuffix("<think>\n\n</think>\n\n"))
     auftrag.denken = true
+    // Ohne Wahl gilt niedrig.
+    XCTAssertEqual(art.startStufe, .niedrig)
+    XCTAssertTrue(roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile).contains("set to low"))
     for (stufe, wort) in [(Denkstufe.niedrig, "set to low"), (.mittel, "set to medium"), (.hoch, "set to high")] {
       auftrag.denkstufe = stufe
+      XCTAssertEqual(art.stufe(gewaehlt: stufe), stufe)
       let text = roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile)
       XCTAssertTrue(text.contains("Sprich Deutsch.\n\n# Reasoning effort\n\nReasoning effort is \(wort)"), wort)
       XCTAssertTrue(text.hasSuffix("<|im_start|>assistant\n"), wort)

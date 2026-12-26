@@ -69,8 +69,8 @@ struct Auftrag: Sendable {
   var frage: Nachricht
   var anweisung: String
   var denken = false
-  /// Gilt nur mit `denken` und bei Modellen mit Stufen.
-  var denkstufe = Denkstufe.hoch
+  /// Gilt nur mit `denken` und bei Modellen mit Stufen. `nil`: die, mit der das Modell beginnt.
+  var denkstufe: Denkstufe? = nil
   var werkzeuge: [Werkzeug] = []
   /// Wo die Bilder liegen.
   var anhaenge = URL(fileURLWithPath: "/")

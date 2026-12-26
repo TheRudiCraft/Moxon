@@ -367,7 +367,8 @@ struct Modell: Identifiable, Equatable, Sendable {
         leererGedanke: "<think></think>", vorFrueherer: "<think></think>")),
   ]
 
-  /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells.
+  /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells. Niedrig ist der
+  /// Anfang (Leon, 26.12.2026): in seinen Tests wurden damit alle Websites fertig, mit hoch keine.
   private static let bienenelfeFormat = Chatml.Art(
     kannDenken: true,
     // Den Satz hängt die Vorlage selbst an die Anweisung.
@@ -382,7 +383,8 @@ struct Modell: Identifiable, Equatable, Sendable {
       .hoch: denkaufwand(
         "Reasoning effort is set to high. Think carefully through the task in the user's language, validate key "
           + "assumptions, consider plausible alternatives, and prioritize correctness and clarity."),
-    ])
+    ],
+    startStufe: .niedrig)
 
   private static func denkaufwand(_ satz: String) -> String { "# Reasoning effort\n\n" + satz }
 

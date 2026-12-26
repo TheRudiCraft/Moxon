@@ -183,6 +183,8 @@ if was == "groesse" {
 if was == "versuch" {
   var modell = Modell.versuche.first { $0.zweck == CommandLine.arguments[3] }!
   modell.kontext = 8192
+  // Wie im Testchat lässt sich der Gesprächsspeicher ungenauer stellen.
+  if let wert = ProcessInfo.processInfo.environment["GENAUIGKEIT"] { modell.genauigkeit = .init(rawValue: wert)! }
   let ki = try await laden(modell)
   let system = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
   let chat = UUID()

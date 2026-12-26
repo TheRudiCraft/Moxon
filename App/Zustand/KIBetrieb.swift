@@ -63,15 +63,17 @@ final class KIBetrieb {
   var versuchKerne = 0
   var versuchRechenwerk = Modell.Rechenwerk.auto
   /// Steht bei der Messung dabei.
-  /// Für Versuchsmodelle mit Denkstufen. Aus steht im Chat, wie bei allen.
-  var versuchDenkstufe = Denkstufe.hoch
+  /// Für Versuchsmodelle mit Denkstufen. Aus steht im Chat, wie bei allen, `nil` heißt: wie das Modell beginnt.
+  var versuchDenkstufe: Denkstufe?
+  /// Genauigkeit des Gesprächsspeichers im Testchat.
+  var versuchGenauigkeit = Modell.Genauigkeit.voll
   var versuchsart: String {
     guard var modell = versuch?.modell else { return "Testchat" }
     (modell.kerne, modell.rechenwerk) = (versuchKerne == 0 ? nil : versuchKerne, versuchRechenwerk)
     let kerne = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) ?? 4
     // Bei Auto steht dabei, was daraus wurde.
     let werk = versuchRechenwerk == .auto && modell.rechnetAuf == .cpu ? "Auto (CPU)" : versuchRechenwerk.name
-    return "Testchat, \(kerne) Kerne, \(werk)"
+    return "Testchat, \(kerne) Kerne, \(werk), Speicher \(versuchGenauigkeit.name)"
   }
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""
@@ -227,7 +229,10 @@ final class KIBetrieb {
       return
     }
     var modell = lager.modell
-    if lager === versuch { (modell.kerne, modell.rechenwerk) = (versuchKerne == 0 ? nil : versuchKerne, versuchRechenwerk) }
+    if lager === versuch {
+      (modell.kerne, modell.rechenwerk) = (versuchKerne == 0 ? nil : versuchKerne, versuchRechenwerk)
+      modell.genauigkeit = versuchGenauigkeit
+    }
     if let messvorgabe {
       (modell.kontext, modell.genauigkeit) = (messvorgabe.kontext, messvorgabe.genauigkeit)
       // Ohne Zufall, damit sich Antworten verschiedener Genauigkeit vergleichen lassen.

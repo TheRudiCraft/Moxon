@@ -120,7 +120,7 @@ struct Eingabefeld: View {
         plus
         // Bei manchen Versuchsmodellen gibt es am Denken nichts zu schalten.
         if gespraech.versuch?.chatml?.stufen.isEmpty == false {
-          Denkstufenwahl(stufe: gespraech.chat.denken ? zentrale.betrieb.versuchDenkstufe : nil) {
+          Denkstufenwahl(stufe: gespraech.denkstufe) {
             gespraech.denkstufeWaehlen($0)
           }
         } else if gespraech.versuch?.chatml?.schaltbar != false {
