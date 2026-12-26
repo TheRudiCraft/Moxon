@@ -1,6 +1,6 @@
 name: Deutsch vergleichen
 
-# Vorübergehend: Zwei Fassungen des Satzes zu Emojis, dazu Namensfragen und die 20 Fragen zum
+# Vorübergehend: Wo die Regel "Namensideen erst prüfen" steht, Namensfragen und die 20 Fragen zum
 # Suchen, mit E2B und E4B. Läuft nur, wenn sich diese Datei ändert.
 # Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem iPhone.
 on:
@@ -22,25 +22,12 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein, mittel]
-        variante: [meist_ohne, selten]
+        variante: [beim_pruefen, ganz_oben]
     name: ${{ matrix.stufe }} ${{ matrix.variante }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Satz zu Emojis für diese Variante
-        shell: bash
-        run: |
-          if [ "${{ matrix.variante }}" = meist_ohne ]; then
-            satz="Die meisten Antworten brauchen kein Emoji. Setz nur dann eins, wenn es gerade wirklich passt, und nie mehr als eins."
-          else
-            satz="Schreib normalerweise ohne Emojis. Höchstens eins, und nur bei etwas Fröhlichem oder Persönlichem."
-          fi
-          sed "s/Emojis darfst du benutzen.*natürlich passen\./$satz/" App/Texte/Anweisung.txt > /tmp/anweisung.txt
-          grep -qF "$satz" /tmp/anweisung.txt
-          echo "ANWEISUNG=/tmp/anweisung.txt" >> "$GITHUB_ENV"
-          sed -n 3p /tmp/anweisung.txt
 
       - name: llama.cpp bauen
         run: |
@@ -52,6 +39,24 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
             -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
           cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Namensregel für diese Variante
+        shell: bash
+        run: |
+          cat > /tmp/regel.py <<'PY'
+          import sys
+          text = open("App/Texte/Anweisung.txt", encoding="utf-8").read()
+          if sys.argv[1] == "beim_pruefen":
+              alt = "{MIT_SCHRITTE}"
+              neu = "{MIT_SCHRITTE}If the person asks for name ideas for a product, app, project, company or shop, your first output must be a call to pruefen with six ideas. Never write name ideas you have not checked. Names for pets or people need no check.\n\n"
+          else:
+              alt = "You have tools. Your own knowledge is outdated."
+              neu = alt + "{MIT_SCHRITTE} If the person asks for name ideas for a product, app, project, company or shop, your first output must be a call to pruefen with six ideas. Names for pets or people need no check.{/MIT_SCHRITTE}"
+          assert text.count(alt) == 1
+          open("/tmp/anweisung.txt", "w", encoding="utf-8").write(text.replace(alt, neu))
+          PY
+          python3 /tmp/regel.py ${{ matrix.variante }}
+          echo "ANWEISUNG=/tmp/anweisung.txt" >> "$GITHUB_ENV"
 
       - name: Prüfung bauen
         run: |
@@ -78,41 +83,11 @@ jobs:
           summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
           curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
           echo "$summe  /tmp/modell/$datei" | sha256sum -c
-          # Der Bildteil, Prüfsummen wie in Modelle.swift.
-          bildsumme=$([ "${{ matrix.stufe }}" = klein ] && echo 140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa || echo ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51)
-          curl -sSfL --retry 3 -o /tmp/modell/mmproj-F16.gguf "https://huggingface.co/$ablage/resolve/$fassung/mmproj-F16.gguf"
-          echo "$bildsumme  /tmp/modell/mmproj-F16.gguf" | sha256sum -c
-
-      - name: Fotos holen
-        run: |
-          # Freie Fotos, die in scikit-image stecken. Verkleinert und gespeichert wie in der App.
-          mkdir /tmp/rad
-          pip download -q --no-deps --only-binary=:all: scikit-image==0.25.2 -d /tmp/rad
-          cd /tmp && python3 -I -c "
-          import glob, io, zipfile
-          from PIL import Image
-          z = zipfile.ZipFile(glob.glob('/tmp/rad/*.whl')[0])
-          for quelle, ziel in [('chelsea.png', 'katze'), ('coffee.png', 'espresso'), ('motorcycle_left.png', 'motorrad')]:
-              bild = Image.open(io.BytesIO(z.read('skimage/data/' + quelle))).convert('RGB')
-              bild.thumbnail((1600, 1600))
-              bild.save('/tmp/modell/' + ziel + '.jpg', quality=85)
-          "
-
-      - name: Gesprächsaufbau mit der echten Vorlage vergleichen, auch mit Foto
-        run: |
-          pip install -q --break-system-packages jinja2 /tmp/llama/gguf-py
-          LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell form > /tmp/faelle.json
-          python3 Pruefung/llama/vorlage.py /tmp/modell/*Q4_K_M.gguf /tmp/faelle.json
 
       - name: Namensfragen
         if: always()
         timeout-minutes: 40
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell namensfragen ${{ matrix.stufe }} nachher
-
-      - name: Zehn Fragen, je dreimal, für die Emojis
-        if: always()
-        timeout-minutes: 90
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell deutsch ${{ matrix.stufe }} 1.0
 
       - name: 20 Fragen zum Suchen, dreimal
         if: always()
