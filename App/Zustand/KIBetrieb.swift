@@ -46,37 +46,35 @@ final class KIBetrieb {
     let werte: Antwortmessung
   }
 
-  private let ablagen: [Modell.Technik: [Modell.Stufe: Modelllager]]
-  /// Die Bildteile für llama.cpp, eigene Dateien.
-  private let bildablagen: [Modell.Stufe: Modelllager]
-  /// Die QAT-Fassung von Schnell, nur für den Vergleich auf der Testseite.
-  let vergleichslager = Modelllager(.kleinQAT)
-  /// Steht nur während eines Vergleichs: Schnell rechnet dann mit der QAT-Fassung.
-  @ObservationIgnored var vergleicht = false
-  /// Die Versuchsmodelle für den Testchat.
-  let versuchslager = Modell.versuche.map { Modelllager($0) }
-  /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
-  /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
-  private(set) var versuch: Modelllager?
-  /// Stellschrauben zum Messen im Testchat, gelten ab dem nächsten Öffnen.
-  /// 0 heißt Auto, dann entscheidet das Modell.
-  var versuchKerne = 0
-  var versuchRechenwerk = Modell.Rechenwerk.auto
-  /// Steht bei der Messung dabei.
+  // Von der Testseite. Gilt für alle Chats, bis die App neu startet.
+  /// Prozessorkerne, 0 heißt Auto: dann entscheidet das Modell.
+  var kerne = 0
+  var rechenwerk = Modell.Rechenwerk.auto
+  /// Genauigkeit des Gesprächsspeichers.
+  var genauigkeit = Modell.Genauigkeit.voll
   /// Für Versuchsmodelle mit Denkstufen. Aus steht im Chat, wie bei allen, `nil` heißt: wie das Modell beginnt.
   var versuchDenkstufe: Denkstufe?
-  /// Genauigkeit des Gesprächsspeichers im Testchat.
-  var versuchGenauigkeit = Modell.Genauigkeit.voll
-  var versuchsart: String {
-    guard var modell = versuch?.modell else { return "Testchat" }
-    (modell.kerne, modell.rechenwerk) = (versuchKerne == 0 ? nil : versuchKerne, versuchRechenwerk)
-    let kerne = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) ?? 4
+
+  private var rechenart: String { "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue)" }
+
+  private func eingestellt(_ modell: Modell) -> Modell {
+    var modell = modell
+    (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (kerne == 0 ? nil : kerne, rechenwerk, genauigkeit)
+    return modell
+  }
+
+  /// Womit gerechnet wurde, steht bei jedem Messwert.
+  func messart(_ stufe: Modell.Stufe) -> String {
+    let name = versuch != nil && stufe == .klein ? "Testchat" : "Chat"
+    guard let modell = ziel(stufe).map({ eingestellt($0.modell) }), modell.technik == .llama else { return name }
+    let anzahl = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) ?? 4
     // Bei Auto steht dabei, was daraus wurde.
-    let werk = versuchRechenwerk == .auto && modell.rechnetAuf == .cpu ? "Auto (CPU)" : versuchRechenwerk.name
-    return "Testchat, \(kerne) Kerne, \(werk), Speicher \(versuchGenauigkeit.name)"
+    let werk = rechenwerk == .auto && modell.rechnetAuf == .cpu ? "Auto (CPU)" : rechenwerk.name
+    return "\(name), \(anzahl) Kerne, \(werk), Speicher \(genauigkeit.name)"
   }
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""
+  @ObservationIgnored private var geladeneArt = ""
   /// Womit jede Stufe rechnen soll, wenn man es auf der Testseite festgelegt hat.
   private(set) var wahl: [Modell.Stufe: Modell.Technik]
   /// Für Tests: so groß und so genau soll der Gesprächsspeicher beim nächsten Laden sein.
@@ -221,6 +219,7 @@ final class KIBetrieb {
 
   private func passt(_ stufe: Modell.Stufe) -> Bool {
     geladen == stufe && antriebTechnik == ziel(stufe)?.modell.technik && geladeneDatei == ziel(stufe)?.modell.kennung
+      && geladeneArt == rechenart
   }
 
   private func wirklichLaden(_ stufe: Modell.Stufe) async {
@@ -228,18 +227,16 @@ final class KIBetrieb {
       stand = .fehler(.nichtGeladen)
       return
     }
-    var modell = lager.modell
-    if lager === versuch {
-      (modell.kerne, modell.rechenwerk) = (versuchKerne == 0 ? nil : versuchKerne, versuchRechenwerk)
-      modell.genauigkeit = versuchGenauigkeit
-    }
+    var modell = eingestellt(lager.modell)
     if let messvorgabe {
       (modell.kontext, modell.genauigkeit) = (messvorgabe.kontext, messvorgabe.genauigkeit)
       // Ohne Zufall, damit sich Antworten verschiedener Genauigkeit vergleichen lassen.
       (modell.temperatur, modell.waechst) = (0, false)
     }
     // Immer nur ein Modell im RAM.
-    if geladen != nil, geladen != stufe || geladeneDatei != modell.kennung { await ki.entladen() }
+    if geladen != nil, geladen != stufe || geladeneDatei != modell.kennung || geladeneArt != rechenart {
+      await ki.entladen()
+    }
     if modell.technik != antriebTechnik {
       await ki.entladen()
       ki = KI.antrieb(fuer: modell)
@@ -247,6 +244,7 @@ final class KIBetrieb {
     }
     geladen = stufe
     geladeneDatei = modell.kennung
+    geladeneArt = rechenart
     let grenze = Geraet.ramGrenze
     if Geraet.ramFrei > 0, grenze < modell.ramBedarf {
       protokoll.schreiben(

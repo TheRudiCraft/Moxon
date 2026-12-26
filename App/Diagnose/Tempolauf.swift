@@ -169,7 +169,7 @@ extension Pruefstand {
       for (variante, nummer) in Tempotest.reihenfolge() {
         try await kaltWerden()
         betrieb.vergleicht = variante == .qat
-        betrieb.messvorgabe = .init(kontext: groesse, genauigkeit: .voll)
+        betrieb.messvorgabe = .init(kontext: groesse, genauigkeit: betrieb.genauigkeit)
         var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
         var lauf = Tempotest.Lauf(variante: variante, teil: ergebnis.name, nummer: nummer)
         lauf.waermeStart = Geraet.waerme

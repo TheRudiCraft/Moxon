@@ -393,26 +393,17 @@ private struct Technikabschnitt: View {
         .padding(.vertical, 6)
       }
     }
-    Abschnitt(titel: "GGUF-Dateien für llama.cpp") {
-      ForEach(stufen) { stufe in
-        if let lager = betrieb.dateien(stufe, .llama) { Dateizeile(name: stufe.name, lager: lager) }
-        if let lager = betrieb.bildlager(stufe) { Dateizeile(name: "\(stufe.name), Bildteil", lager: lager) }
-      }
-      Dateizeile(name: "Schnell zum Vergleich (QAT)", lager: betrieb.vergleichslager)
-    }
     Abschnitt(
-      titel: "Versuchsmodelle",
-      fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
-        + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind. "
-        + "Kerne, Rechenwerk und Gesprächsspeicher gelten ab dem nächsten Öffnen eines Testchats. Auto rechnet bei MoE-Modellen "
-        + "auf dem Prozessor mit allen Kernen, das ist gemessen schneller. Sonst auf der Grafikeinheit mit "
-        + "4 Kernen. Bei GPU müssen auch die Experten in den RAM, "
-        + "bei den großen Modellen lädt es dann wohl nicht oder die App stürzt ab."
+      titel: "Rechnen",
+      fuss: "Gilt für alle Chats, den normalen und den Testchat, und den Tempo-Vergleich, bis die App "
+        + "neu startet. Der Kontext-Test wählt seine Genauigkeit weiter selbst. Auto und Voll sind wie immer: Grafikeinheit mit 4 Kernen, bei MoE-Modellen der Prozessor mit allen Kernen. "
+        + "Bei GPU müssen bei MoE auch die Experten in den RAM, große Modelle laden dann wohl nicht oder "
+        + "die App stürzt ab."
     ) {
       HStack {
         Text("Prozessorkerne")
         Spacer()
-        Picker("Prozessorkerne", selection: Bindable(betrieb).versuchKerne) {
+        Picker("Prozessorkerne", selection: Bindable(betrieb).kerne) {
           Text("Auto").tag(0)
           ForEach(Array(2...min(max(ProcessInfo.processInfo.processorCount, 2), 8)), id: \.self) {
             Text("\($0)").tag($0)
@@ -425,7 +416,7 @@ private struct Technikabschnitt: View {
       HStack {
         Text("Rechnet auf")
         Spacer()
-        Picker("Rechnet auf", selection: Bindable(betrieb).versuchRechenwerk) {
+        Picker("Rechnet auf", selection: Bindable(betrieb).rechenwerk) {
           ForEach(Modell.Rechenwerk.allCases, id: \.self) { Text($0.name).tag($0) }
         }
         .pickerStyle(.segmented)
@@ -435,7 +426,7 @@ private struct Technikabschnitt: View {
       HStack {
         Text("Gesprächsspeicher")
         Spacer()
-        Picker("Gesprächsspeicher", selection: Bindable(betrieb).versuchGenauigkeit) {
+        Picker("Gesprächsspeicher", selection: Bindable(betrieb).genauigkeit) {
           ForEach(Modell.Genauigkeit.allCases) { Text($0.name).tag($0) }
         }
         .pickerStyle(.segmented)
@@ -445,6 +436,20 @@ private struct Technikabschnitt: View {
       Text("Dieses iPhone meldet \(ProcessInfo.processInfo.processorCount) Prozessorkerne.")
         .font(Gestalt.Schrift.klein)
         .foregroundStyle(Gestalt.Farbe.nebentext)
+        .padding(.bottom, 6)
+    }
+    Abschnitt(titel: "GGUF-Dateien für llama.cpp") {
+      ForEach(stufen) { stufe in
+        if let lager = betrieb.dateien(stufe, .llama) { Dateizeile(name: stufe.name, lager: lager) }
+        if let lager = betrieb.bildlager(stufe) { Dateizeile(name: "\(stufe.name), Bildteil", lager: lager) }
+      }
+      Dateizeile(name: "Schnell zum Vergleich (QAT)", lager: betrieb.vergleichslager)
+    }
+    Abschnitt(
+      titel: "Versuchsmodelle",
+      fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
+        + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind."
+    ) {
       ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
         Dateizeile(name: lager.modell.name, lager: lager)
         if lager.stand == .bereit {

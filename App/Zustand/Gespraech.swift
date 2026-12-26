@@ -339,7 +339,7 @@ final class Gespraech: Identifiable {
       }
       laufend.rechnet = false
       if let messung = ergebnis.messung { zentrale.betrieb.merken(
-          messung, art: versuch == nil ? "Chat" : zentrale.betrieb.versuchsart + denkart, ende: ergebnis.ende) }
+          messung, art: zentrale.betrieb.messart(chat.stufe) + denkart, ende: ergebnis.ende) }
       laufend.ende = ergebnis.ende
       if ergebnis.denkende == .kontextVoll {
         hinweis = "Der Platz wurde knapp, deshalb hat \(AppInfo.name) früher geantwortet."
