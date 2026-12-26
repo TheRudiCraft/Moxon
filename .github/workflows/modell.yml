@@ -30,30 +30,14 @@ jobs:
             unsloth/gemma-4-E2B-it-qat-GGUF
 
       # Vorübergehend: was für die MoE-Versuche auf der Testseite gebraucht wird.
-      - name: Bienenelfe und Bonsai
+      - name: Vorlage von Bienenelfe
         run: |
           python3 - <<'PY'
           import json, urllib.request
-          def holen(pfad, roh=False):
-              daten = urllib.request.urlopen('https://huggingface.co/' + pfad, timeout=60).read()
-              return daten.decode() if roh else json.loads(daten)
-          gguf = []
-          for suche, wieviele in [('bienenelfe-mini', 4), ('Ternary-Bonsai-2-9B', 3), ('Ternary-Bonsai-2-4B', 3)]:
-              gefunden = holen('api/models?search=%s&sort=downloads&limit=30' % suche)
-              print('Ablagen:', suche, [(m['id'], m.get('downloads')) for m in gefunden])
-              passend = [m['id'] for m in gefunden if 'gguf' in m['id'].lower()]
-              passend.sort(key=lambda n: not n.startswith(('prism-ml/', 'Aleph-Alpha/', 'aleph-alpha/')))
-              gguf += passend[:wieviele]
-          for ablage in [a for a in gguf if a.startswith(('Aleph-Alpha/', 'prism-ml/'))]:
-              m = holen('api/models/%s?blobs=true' % ablage)
-              g = holen('api/models/%s?expand[]=gguf' % ablage).get('gguf', {})
-              print('=== %s | Fassung %s | Lizenz %s' % (ablage, m['sha'], m.get('cardData', {}).get('license')))
-              for d in m['siblings']:
-                  if d['rfilename'].lower().endswith('.gguf'):
-                      print('  %s | %d | %s' % (d['rfilename'], d['size'], d.get('lfs', {}).get('sha256')))
-              print('  Bauart %s, Parameter %s' % (g.get('architecture'), g.get('total')))
-              print('  Vorlage: %r' % g.get('chat_template', '')[:1800] + ' [...] ' + g.get('chat_template', '')[-700:])
-          for ablage in [a for a in gguf if a.startswith(('prism-ml/', 'Aleph-Alpha/', 'aleph-alpha/'))]:
-              print('--- Karte', ablage)
-              print(holen('%s/raw/main/README.md' % ablage, roh=True)[:4000])
+          url = 'https://huggingface.co/api/models/Aleph-Alpha/Bienenelfe-Mini-GGUF?expand[]=gguf'
+          g = json.load(urllib.request.urlopen(url, timeout=60)).get('gguf', {})
+          print('VORLAGE-ANFANG')
+          print(g.get('chat_template', ''))
+          print('VORLAGE-ENDE')
+          print('Anfangszeichen:', g.get('bos_token'), '| Ende:', g.get('eos_token'))
           PY
