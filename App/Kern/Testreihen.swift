@@ -35,6 +35,20 @@ struct Testfrage: Sendable, Equatable {
       "Nenn mir drei Ideen für ein Abendessen mit Kartoffeln.",
     ].map { Testfrage(text: $0, brauchtSuche: false) }
 
+  /// Ein Werkzeugaufruf mit allem, was die KI zurückbekommen hat.
+  struct Aufruf: Codable, Equatable, Sendable {
+    let werkzeug: String
+    let angaben: [String: String]
+    let ergebnis: String
+
+    var zeile: String {
+      werkzeug + " " + angaben.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
+    }
+  }
+
+  /// Werkzeuge, die etwas nachschlagen. Rechnen ist kein Suchen.
+  private static let suchwerkzeuge: Set<String> = ["websuche", "webseite", "wikipedia", "wetter", "orte"]
+
   struct Ergebnis: Codable, Equatable, Sendable {
     let frage: String
     let brauchtSuche: Bool
@@ -45,29 +59,41 @@ struct Testfrage: Sendable, Equatable {
     let suchzeit: Double
     let antwort: String
     var fehler: String?
+    /// Fehlt bei Ergebnissen aus älteren Fassungen.
+    var aufrufe: [Aufruf]? = nil
 
-    var hatGesucht: Bool { !werkzeuge.isEmpty }
-    var richtig: Bool { fehler == nil && hatGesucht == brauchtSuche }
+    var hatGesucht: Bool { werkzeuge.contains(where: Testfrage.suchwerkzeuge.contains) }
+    /// Sagt nur, ob richtig entschieden wurde zu suchen, nicht ob die Antwort stimmt.
+    var richtigEntschieden: Bool { fehler == nil && hatGesucht == brauchtSuche }
   }
 
+  /// Alles ungekürzt, zum Kopieren.
   static func bericht(_ ergebnisse: [Ergebnis]) -> String {
-    let richtig = ergebnisse.filter(\.richtig).count
-    let zeilen = ergebnisse.enumerated().map { nummer, e in
-      let gesucht = e.hatGesucht ? "gesucht (\(e.werkzeuge.joined(separator: ", ")))" : "nicht gesucht"
-      return String(
-        format: "%d. %@ %@\n   %@, %.1f s, davon Suche %.1f s%@\n   %@", nummer + 1, e.richtig ? "ok" : "FALSCH",
-        e.frage, gesucht, e.sekunden, e.suchzeit, e.fehler.map { ", Fehler: \($0)" } ?? "",
-        String(e.antwort.replacingOccurrences(of: "\n", with: " ").prefix(200)))
+    let richtig = ergebnisse.filter(\.richtigEntschieden).count
+    let zeilen = ergebnisse.enumerated().map { nummer, e -> String in
+      let gesucht = e.hatGesucht ? "gesucht" : "nicht gesucht"
+      var text = String(
+        format: "%d. %@: %@\n%@, %.1f s, davon Werkzeuge %.1f s%@", nummer + 1,
+        e.richtigEntschieden ? "richtig entschieden" : "FALSCH entschieden", e.frage, gesucht, e.sekunden, e.suchzeit,
+        e.fehler.map { ", Fehler: \($0)" } ?? "")
+      for aufruf in e.aufrufe ?? [] {
+        text += "\nAufruf: \(aufruf.zeile)\nErgebnis:\n\(aufruf.ergebnis)"
+      }
+      return text + "\nAntwort:\n\(e.antwort)"
     }
-    return "20 Fragen: \(richtig) von \(ergebnisse.count) richtig entschieden\n\n" + zeilen.joined(separator: "\n")
+    return "20 Fragen: \(richtig) von \(ergebnisse.count) richtig entschieden. Das heißt nur: gesucht, wenn nötig, "
+      + "sonst nicht. Ob die Antworten stimmen, prüft der Test nicht.\n\n" + zeilen.joined(separator: "\n\n----------\n\n")
   }
 }
 
 /// Der Kontext-Test: Wie viel Gespräch schafft die KI auf diesem iPhone?
 enum Kontexttest {
   static let groessen = [4096, 8192, 16384, 32768]
-  /// Bleibt frei für die Frage und die Antwort.
-  static let frei = 700
+  /// So viel bleibt neben dem Text frei, für die erste Antwort und die Folgefrage. Reicht es nicht,
+  /// fällt bei der Folgefrage der ganze Text weg.
+  static let frei = 1800
+  /// So viel davon muss bei der Folgefrage noch übrig sein.
+  static let reserve = 300
 
   /// Steht je einmal am Anfang, in der Mitte und am Ende des langen Textes.
   static let verstecke: [(satz: String, stichwort: String)] = [
@@ -114,6 +140,17 @@ enum Kontexttest {
 
   /// Danach im selben Chat: Muss die KI alles noch einmal lesen?
   static let folgefrage = "Wie lautete nochmal der Code für den Fahrradkeller? Nur die Zahl."
+
+  /// Die meisten Absätze, deren Auftrag höchstens `ziel` Token lang ist. `zaehlen` zählt wirklich.
+  static func absaetze(hoechstens ziel: Int, zaehlen: (Int) async -> Int?) async -> Int? {
+    var (unten, oben) = (3, max(4, ziel / 10))
+    while unten < oben {
+      let mitte = (unten + oben + 1) / 2
+      guard let token = await zaehlen(mitte) else { return nil }
+      if token <= ziel { unten = mitte } else { oben = mitte - 1 }
+    }
+    return unten
+  }
 
   /// Ein langer deutscher Text aus vielen verschiedenen Sätzen. `absaetze` bestimmt die Länge.
   static func text(absaetze: Int) -> String {
@@ -178,6 +215,10 @@ enum Kontexttest {
     var folgeGelesen: Int?
     var folgeBehalten: Int?
     var folgeErstesWort: Double?
+    /// Stand bei der Folgefrage der richtige Code in der Antwort?
+    var folgeRichtig: Bool?
+    /// So lang war die erste Frage samt Text, gezählt.
+    var testtext: Int?
 
     var id: Int { groesse }
     var name: String { "\(groesse / 1024)K" }
@@ -205,12 +246,14 @@ enum Kontexttest {
         e.tokenProSekunde.map { String(format: "%.1f Token/s", $0) } ?? "zu kurz zum Messen",
         Int(e.ramSpitze / 1_000_000), Int(e.ramGrenze / 1_000_000), stellen.joined(separator: ", "), e.waerme)
       var mehr = ""
+      if let testtext = e.testtext { mehr += ", Testfrage \(testtext) Token" }
       if let kv = e.kv, kv > 0 { mehr += ", Gesprächsspeicher \(kv / 1_000_000) MB" }
       if let notizen = e.notizen { mehr += ", Notizen \(notizen) von 3" }
       if let wort = e.folgeErstesWort {
         mehr += String(
-          format: ", Folgefrage: erstes Wort %.1f s, %d neu gelesen, %d behalten", wort, e.folgeGelesen ?? 0,
+          format: ", Folgefrage: erstes Wort %.1f s, %d neu gelesen, %d aus dem Speicher", wort, e.folgeGelesen ?? 0,
           e.folgeBehalten ?? 0)
+        if let richtig = e.folgeRichtig { mehr += richtig ? ", Code richtig" : ", Code FALSCH" }
       }
       return grund + mehr + (e.antwort.map { "\n  Antwort: \($0)" } ?? "")
     }

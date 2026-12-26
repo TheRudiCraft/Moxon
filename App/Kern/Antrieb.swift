@@ -35,6 +35,10 @@ protocol Antrieb: Sendable {
   /// sein berechneter Verlauf merken davon nichts.
   func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String
 
+  /// So viele Token müsste die KI für diesen Auftrag lesen. `nil`, wenn es die Technik nicht
+  /// sagen kann oder nichts geladen ist. Nur der Kontext-Test braucht das.
+  func zaehlen(_ auftrag: Auftrag) async -> Int?
+
   /// Beendet die laufende Antwort sauber, der berechnete Verlauf bleibt erhalten. `false`, wenn
   /// noch kein Text da ist, dann muss die Aufgabe abgebrochen werden.
   func stoppen() async -> Bool
@@ -48,6 +52,7 @@ protocol Antrieb: Sendable {
 
 extension Antrieb {
   func verwerfen() async {}
+  func zaehlen(_ auftrag: Auftrag) async -> Int? { nil }
 }
 
 struct Auftrag: Sendable {
@@ -65,6 +70,8 @@ struct Auftrag: Sendable {
   var bildteil: URL?
   /// Höchstens so viele Werkzeugaufrufe je Antwort.
   var aufrufe = 4
+  /// So viel Platz bleibt für die Antwort frei, bevor alter Verlauf wegfällt.
+  var reserve = Gedaechtnis.reserve
 }
 
 enum Ereignis: Sendable, Equatable {

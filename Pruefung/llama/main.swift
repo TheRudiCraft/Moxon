@@ -3,7 +3,7 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
-// Aufruf: llamapruefung ORDNER [form | e2b | groesse STUFE]
+// Aufruf: llamapruefung ORDNER [form | e2b | fragen STUFE | groesse STUFE]
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
@@ -31,9 +31,29 @@ let ordner = URL(fileURLWithPath: CommandLine.arguments[1])
 let was = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "e2b"
 let vorlage = try String(contentsOfFile: "App/Texte/Anweisung.txt", encoding: .utf8)
 let anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date())
-let suche = Werkzeug(
-  name: "websuche", erklaerung: "Sucht im Web nach aktuellen Informationen.",
-  angaben: [.init(name: "frage", erklaerung: "Die Suchanfrage")])
+let suche = Werkzeugliste.websuche
+/// Was in der App von Anfang an eingeschaltet ist.
+let ueblich = [
+  Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter, Werkzeugliste.rechner,
+]
+
+/// Eine Seite über den Bitcoin, wie sie die Suche liefert: Altes mit kleiner Zahl vorne, der
+/// heutige Kurs als kurze Zeile weiter hinten, dazwischen viel Text.
+func bitcoinergebnis(zeichen: Int) -> String {
+  let fuell = (1...120).map {
+    "Absatz \($0): Der Bitcoin ist eine digitale Währung, über die seit Jahren viel gestritten wird."
+  }
+  var seite = ["Bitcoin Kurs", "2017 stieg der Bitcoin erstmals über 4.000 US-Dollar."] + fuell
+  seite.insert(contentsOf: ["Aktueller Bitcoin-Kurs in Euro", "46.123,45 €"], at: 90)
+  let eintraege = (1...3).map { nummer in
+    Webtext.Eintrag(
+      treffer: Suchtreffer(
+        titel: "Bitcoin Kurs heute", adresse: URL(string: "https://boerse\(nummer).example/btc")!,
+        auszug: "Bitcoin Kurs live in Euro und Dollar, Chart und Nachrichten."),
+      text: seite.joined(separator: "\n"), datum: Date())
+  }
+  return Webtext.ergebnis(eintraege, frage: "Bitcoin Kurs aktuell Euro", zeichen: zeichen)
+}
 var fehler = 0
 
 func pruefen(_ gut: Bool, _ was: String) {
@@ -135,6 +155,42 @@ if was == "groesse" {
   exit(0)
 }
 
+// MARK: 20 Fragen
+
+if was == "fragen" {
+  var modell = CommandLine.arguments[3] == "mittel" ? Modell.mittelLlama : Modell.kleinLlama
+  modell.kontext = 8192
+  sagen("== 20 Fragen, \(modell.name)")
+  let ki = try await laden(modell)
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblich)
+  var ergebnisse: [Testfrage.Ergebnis] = []
+  for frage in Testfrage.alle {
+    var a = auftrag(frage.text, anweisung: mitAllem)
+    a.werkzeuge = ueblich
+    let puffer = Puffer()
+    let beginn = Date()
+    _ = try await ki.antworten(a) { aufruf in
+      let angaben = aufruf.angaben.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
+      puffer.aufrufe.append("\(aufruf.werkzeug)|\(angaben)")
+      return aufruf.werkzeug == "rechner"
+        ? Rechner.antwort(aufruf).text : "Gefunden im Web, Stand heute: Die Antwort lautet 42. Quelle: beispiel.de"
+    } ereignis: {
+      if case .text(let stueck) = $0 { puffer.text += stueck }
+    }
+    let ergebnis = Testfrage.Ergebnis(
+      frage: frage.text, brauchtSuche: frage.brauchtSuche,
+      werkzeuge: puffer.aufrufe.map { String($0.prefix { $0 != "|" }) }, sekunden: -beginn.timeIntervalSinceNow,
+      suchzeit: 0, antwort: puffer.text)
+    ergebnisse.append(ergebnis)
+    sagen("\n> \(frage.text)  [\(ergebnis.richtigEntschieden ? "richtig entschieden" : "FALSCH entschieden")]")
+    for aufruf in puffer.aufrufe { sagen("  [Aufruf] \(aufruf)") }
+    sagen("  \(puffer.text.prefix(300))  (\(Int(ergebnis.sekunden)) s)")
+  }
+  let richtig = ergebnisse.filter(\.richtigEntschieden).count
+  sagen("\n\(modell.name): \(richtig) von \(ergebnisse.count) richtig entschieden")
+  exit(0)
+}
+
 var modell = Modell.kleinLlama
 modell.kontext = 8192
 
@@ -209,6 +265,25 @@ let (d2, m6) = try await fragen(ki, folge)
 if let m = m6.messung { pruefen(m.wiederverwendet > 0, "nach dem Denken nicht alles neu: \(m.gelesen) neu, \(m.wiederverwendet) behalten") }
 pruefen(d2.text.contains("12"), "Folgefrage richtig")
 
+sagen("\n== Zahlen genau übernehmen")
+let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblich)
+pruefen(bitcoinergebnis(zeichen: 14_000).contains("46.123,45"), "der Kurs steht in dem, was die KI bekommt")
+for zeichen in [9_000, 14_000] {
+  var a = auftrag("Wie steht der Bitcoin gerade?", anweisung: mitAllem)
+  a.werkzeuge = ueblich
+  let beginn = Date()
+  let (w, m) = try await fragen(ki, a, werkzeugantwort: bitcoinergebnis(zeichen: zeichen))
+  sagen("  MESSUNG \(zeichen) Zeichen: \(Int(-beginn.timeIntervalSinceNow)) s, \(m.messung?.zeile ?? "")")
+  pruefen(w.text.contains("46.123"), "nennt den Kurs genau bei \(zeichen) Zeichen")
+}
+
+sagen("\n== Rechner")
+var rechnung = auftrag("Was sind 19 Prozent von 1234,50 Euro?", anweisung: mitAllem)
+rechnung.werkzeuge = ueblich
+let (r1, _) = try await fragen(ki, rechnung, werkzeugantwort: "19% * 1234,50 = 234,555")
+sagen("  \(r1.aufrufe.isEmpty ? "HINWEIS: ohne Rechner beantwortet" : "Rechner benutzt")")
+pruefen(r1.text.contains("234,5"), "rechnet 19 Prozent richtig")
+
 sagen("\n== Websuche")
 let mitSuche = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [suche])
 var s = auftrag("Wie steht der Bitcoin gerade?", anweisung: mitSuche)
@@ -240,6 +315,45 @@ danach.anhaenge = bild.anhaenge
 danach.bildteil = bild.bildteil
 let (_, m8) = try await fragen(ki, danach)
 if let a = m7.messung, let b = m8.messung { sagen("  Bild: erst \(a.gelesen) gelesen, danach \(b.gelesen) neu") }
+
+sagen("\n== Kontext-Test wie auf der Testseite")
+for groesse in [8192, 32768] {
+  await ki.entladen()
+  await ki.verwerfen()
+  var m = modell
+  m.kontext = groesse
+  m.waechst = false
+  m.temperatur = 0
+  ki = try await laden(m)
+  func kontextauftrag(_ absaetze: Int, chat: UUID) -> Auftrag {
+    var a = auftrag(
+      "Heft mit \(absaetze) Notizen:\n\(Kontexttest.text(absaetze: absaetze))\n\n\(Kontexttest.ganzeFrage(absaetze: absaetze))",
+      chat: chat, anweisung: "Du beantwortest Fragen zu einem Text auf Deutsch.")
+    a.reserve = Kontexttest.reserve
+    return a
+  }
+  let chat = UUID()
+  let zaehler = ki
+  let absaetze = await Kontexttest.absaetze(hoechstens: groesse - Kontexttest.frei) {
+    await zaehler.zaehlen(kontextauftrag($0, chat: chat))
+  }!
+  let erste = kontextauftrag(absaetze, chat: chat)
+  let token = await ki.zaehlen(erste) ?? 0
+  sagen("\(groesse): \(absaetze) Absätze, \(token) Token")
+  pruefen(token <= groesse - Kontexttest.frei && token > groesse - Kontexttest.frei - 100, "Länge richtig gezählt")
+  let (a1, _) = try await fragen(ki, erste, zeigen: false)
+  sagen("  Antwort: \(a1.text.prefix(600))")
+  var folge = auftrag(
+    Kontexttest.folgefrage, chat: chat, verlauf: [erste.frage, Nachricht(rolle: .ki, text: a1.text)],
+    anweisung: erste.anweisung)
+  folge.reserve = Kontexttest.reserve
+  let (a2, m2) = try await fragen(ki, folge)
+  if let messung = m2.messung {
+    pruefen(messung.wiederverwendet > messung.gelesen, "Folgefrage aus dem Speicher: \(messung.wiederverwendet), neu \(messung.gelesen)")
+  }
+  pruefen(a2.text.contains("4719"), "Folgefrage kennt den Code noch")
+}
+modell.temperatur = 1
 
 sagen("\n== Genauigkeiten")
 await ki.entladen()

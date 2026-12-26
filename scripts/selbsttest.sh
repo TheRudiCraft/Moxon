@@ -4,7 +4,7 @@
 # Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 # Startet einen Teil des Selbsttests im Simulator $SIM, siehe App/Diagnose/Selbsttest.swift.
-# Aufruf: selbsttest.sh bilder, selbsttest.sh ruhe oder selbsttest.sh download. Bricht nach $ZEITLIMIT Sekunden ab und
+# Aufruf: selbsttest.sh bilder, selbsttest.sh ruhe, selbsttest.sh download oder selbsttest.sh suche. Bricht nach $ZEITLIMIT Sekunden ab und
 # zeigt dann, wo die App hängt.
 set -uo pipefail
 TEIL=$1
@@ -19,6 +19,8 @@ xcrun simctl bootstatus "$SIM" >/dev/null
 xcrun simctl uninstall "$SIM" "$APP_BUNDLE_ID" 2>/dev/null
 xcrun simctl install "$SIM" "build/Build/Products/Release-iphonesimulator/$APP_NAME.app"
 xcrun simctl privacy "$SIM" grant calendar "$APP_BUNDLE_ID"
+# Sonst wartet der Teil "suche" auf eine Antwort, die niemand gibt.
+[ "$TEIL" = suche ] && xcrun simctl privacy "$SIM" grant location "$APP_BUNDLE_ID"
 echo "installiert"
 # Direkt in eine Datei, damit unterwegs nichts gepuffert wird.
 xcrun simctl launch --console-pty "$SIM" "$APP_BUNDLE_ID" -selbsttest "$TEIL" \

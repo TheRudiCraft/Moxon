@@ -8,6 +8,7 @@ name: Selbsttest im Simulator
 #   ruhe       misst, ob die App still ist, wenn nichts passiert
 #   bedienung  tippt und wischt, siehe Bedienung/
 #   download   lädt das echte Modell herunter und importiert es
+#   suche      sucht wirklich im Web und gibt die Ergebnisse aus, nur von Hand
 on:
   push:
     branches: [main, "claude/**"]
@@ -107,6 +108,11 @@ jobs:
         if: contains(env.TEILE, 'download')
         timeout-minutes: 14
         run: scripts/selbsttest.sh download
+
+      - name: Suche
+        if: ${{ !cancelled() && steps.bau.outcome == 'success' && contains(env.TEILE, 'suche') }}
+        timeout-minutes: 10
+        run: scripts/selbsttest.sh suche
 
       - name: Absturzbericht
         if: failure()

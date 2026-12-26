@@ -34,6 +34,32 @@ function text(knoten, sichtbar) {
   return teile.join("").split("\n").map(z => z.replace(/ +/g, " ").trim()).filter(z => z && z !== "-" && z !== "|").join("\n");
 }
 
+// Wann die Seite geschrieben oder geändert wurde, so wie sie es selbst angibt. Ausgewertet wird
+// das in App/Kern/Webtext.swift.
+const geaendert = [], veroeffentlicht = [];
+const merken = (liste, wert) => { if (typeof wert === "string" && wert && liste.length < 8) liste.push(wert.slice(0, 40)); };
+for (const meta of document.querySelectorAll("meta[content]")) {
+  const name = (meta.getAttribute("property") || meta.getAttribute("name") || meta.getAttribute("itemprop") || "").toLowerCase();
+  if (/modified|updated_time|lastmod|last-modified/.test(name)) merken(geaendert, meta.content);
+  else if (/published|^date$|datepublished|pubdate|dc\.date|article:date/.test(name)) merken(veroeffentlicht, meta.content);
+}
+function jsonld(knoten, tiefe) {
+  if (!knoten || tiefe > 4) return;
+  if (Array.isArray(knoten)) { knoten.slice(0, 20).forEach(k => jsonld(k, tiefe + 1)); return; }
+  if (typeof knoten !== "object") return;
+  merken(geaendert, knoten.dateModified);
+  merken(veroeffentlicht, knoten.datePublished);
+  jsonld(knoten["@graph"], tiefe + 1);
+  jsonld(knoten.mainEntity, tiefe + 1);
+}
+for (const skript of document.querySelectorAll('script[type="application/ld+json"]')) {
+  try { jsonld(JSON.parse(skript.textContent), 0); } catch (fehler) {}
+}
+const zeit = document.querySelector("article time[datetime], main time[datetime], header time[datetime]");
+if (zeit) merken(veroeffentlicht, zeit.getAttribute("datetime"));
+// Für ein sichtbares Datum: der Anfang der Seite, so wie man sie liest.
+const kopf = text(document.querySelector("main, [role=main], article") || document.body, true).slice(0, 3000);
+
 let haupt = "";
 try {
   const artikel = new Readability(document.cloneNode(true), { charThreshold: 200 }).parse();
@@ -48,4 +74,4 @@ if (haupt.length < 400) {
   const alles = text(document.querySelector("main, [role=main]") || document.body, true);
   if (alles.length > haupt.length) haupt = alles;
 }
-return { titel: document.title || "", text: haupt.slice(0, 60000) };
+return { titel: document.title || "", text: haupt.slice(0, 60000), geaendert, veroeffentlicht, kopf };

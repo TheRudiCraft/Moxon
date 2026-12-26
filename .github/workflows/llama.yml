@@ -12,6 +12,12 @@ on:
       - "App/Kern/Gemmaformat.swift"
       - "App/Kern/Modelle.swift"
       - "App/Kern/Gedaechtnis.swift"
+      - "App/Kern/Webtext.swift"
+      - "App/Kern/Werkzeugliste.swift"
+      - "App/Kern/Rechner.swift"
+      - "App/Kern/Testreihen.swift"
+      - "App/Kern/Anweisung.swift"
+      - "App/Texte/Anweisung.txt"
       - "Pakete/llama/**"
   workflow_dispatch:
 
@@ -22,7 +28,7 @@ jobs:
   llama:
     runs-on: ubuntu-latest
     container: swift:6.4-noble
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -42,7 +48,8 @@ jobs:
           mkdir /tmp/modul
           printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
           kern=""
-          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken; do
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen; do
             kern="$kern App/Kern/$f.swift"
           done
           swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
@@ -90,3 +97,13 @@ jobs:
         if: always()
         timeout-minutes: 55
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b e2b
+
+      - name: 20 Fragen mit dem E2B
+        if: always()
+        timeout-minutes: 25
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b fragen klein
+
+      - name: 20 Fragen mit dem E4B
+        if: always()
+        timeout-minutes: 40
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e4b fragen mittel

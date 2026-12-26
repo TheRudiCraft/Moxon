@@ -39,6 +39,7 @@
         switch teil {
         case "download": await download()
         case "ruhe": await ruhe()
+        case "suche": await suche()
         default: await bilder()
         }
         print(Protokoll.gemeinsam.text)
@@ -431,6 +432,51 @@
           Nachricht(rolle: .ki, text: "Klar. Womit **fangen** wir an?\n\n- Mit einer Idee\n- Mit einem Plan"),
         ]
         zentrale.sichern(chat)
+      }
+    }
+
+    // MARK: Suche
+
+    /// Sucht wirklich im Web und gibt alles aus, was die KI zu lesen bekäme. Nur auf Wunsch, weil
+    /// es von fremden Seiten abhängt.
+    private static func suche() async {
+      pruefen("Suche beginnt", true)
+      let heute = Date()
+      let duck = DuckDuckGo()
+      // Bringen Monat und Jahr bessere Treffer?
+      for begriffe in [
+        "Benzinpreis Super Deutschland", "Bitcoin Kurs Euro", "Bundesliga Tabelle", "neuestes iPhone",
+        "Leitzins EZB", "Kinostarts Deutschland diese Woche", "Nachrichten Deutschland",
+      ] {
+        for suche in [begriffe, Webtext.mitMonat(begriffe, frage: "aktuell", heute: heute)] {
+          do {
+            let treffer = Webtext.auswahl(try await duck.suchen(suche), anzahl: 6)
+            print("TREFFER \(suche)")
+            for eintrag in treffer {
+              let datum = Webtext.datumstext(Webtext.datumAusKurztext(eintrag.auszug, heute: heute))
+              print("  \(eintrag.seite) | \(datum) | \(eintrag.titel.prefix(80)) | \(eintrag.auszug.prefix(200))")
+            }
+          } catch {
+            print("TREFFER \(suche): \(error)")
+          }
+          try? await Task.sleep(for: .seconds(2))
+        }
+      }
+
+      let orte = zentrale.plugins.plugin("orte")!
+      await zentrale.plugins.schalten(orte, true)
+      for (frage, aufruf) in [
+        ("Wie steht der Bitcoin gerade?", Werkzeugaufruf("websuche", ["suche": "Bitcoin Kurs Euro"])),
+        ("Was kostet gerade ein Liter Super in Deutschland?", Werkzeugaufruf("websuche", ["suche": "Super Benzinpreis"])),
+        ("Wie lange hat der IKEA in Köln-Godorf heute offen?", Werkzeugaufruf("orte", ["suche": "IKEA Godorf", "bei": "Köln"])),
+      ] {
+        let lage = Pluginlage(
+          frage: frage, zeichen: 14_000, dateien: [], melden: { print("  meldet: \($0)") }, bestaetigen: { _ in false })
+        let beginn = ContinuousClock.now
+        let ergebnis = await zentrale.plugins.ausfuehren(aufruf, lage)
+        print("ERGEBNIS \(frage) nach \(beginn.duration(to: .now)), \(ergebnis.text.count) Zeichen")
+        print(ergebnis.text)
+        pruefen("Ergebnis für: \(frage)", ergebnis.geklappt)
       }
     }
 

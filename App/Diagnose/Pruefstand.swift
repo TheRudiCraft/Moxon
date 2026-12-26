@@ -114,7 +114,6 @@ final class Pruefstand {
     aufgabe = Task {
       await mit(technik, stufe) {
       do {
-        let laenge = try await absaetze(stufe)
         for (nummer, groesse) in groessen.enumerated() {
           if nummer > 0 { try await abkuehlen() }
           var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
@@ -125,7 +124,7 @@ final class Pruefstand {
           CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
           await betrieb.entladen(alles: true)
           betrieb.messvorgabe = .init(kontext: groesse, genauigkeit: genauigkeit)
-          await messen(&ergebnis, stufe, absaetze: laenge(groesse - Kontexttest.frei))
+          await messen(&ergebnis, stufe)
           betrieb.messvorgabe = nil
           await betrieb.entladen(alles: true)
           ablage.removeObject(forKey: Self.merker)
@@ -145,32 +144,20 @@ final class Pruefstand {
     }
   }
 
-  /// Misst an zwei kurzen Texten, wie viele Absätze eine Länge in Token ergeben.
-  private func absaetze(_ stufe: Modell.Stufe) async throws -> (Int) -> Int {
-    var token: [Double] = []
-    for anzahl in [15, 60] {
-      let ergebnis = try await betrieb.dran("Kontext-Test, Vorbereitung", stufe) { ki in
-        try await ki.antworten(Self.auftrag(absaetze: anzahl, frage: "Antworte nur mit: ok")) { _ in "" } ereignis: { _ in }
-      }
-      guard let messung = ergebnis.messung else { throw CancellationError() }
-      token.append(Double(messung.gelesen + messung.wiederverwendet))
-    }
-    let jeAbsatz = max(1, (token[1] - token[0]) / 45)
-    let vorne = token[0] - 15 * jeAbsatz
-    return { ziel in max(3, Int((Double(ziel) - vorne) / jeAbsatz)) }
-  }
-
   /// Der Text steht wirklich im Chat, die Größe ist also nicht nur eingestellt. Jede Größe fängt
   /// mit anderen Worten an, damit die KI nichts vom letzten Mal wiederverwenden kann.
-  private nonisolated static func auftrag(absaetze: Int, frage: String, chat: UUID = UUID()) -> Auftrag {
-    Auftrag(
+  private nonisolated static func auftrag(absaetze: Int, chat: UUID = UUID()) -> Auftrag {
+    let frage = Kontexttest.ganzeFrage(absaetze: absaetze)
+    var auftrag = Auftrag(
       chat: chat,
       frage: Nachricht(
         rolle: .ich, text: "Heft mit \(absaetze) Notizen:\n\(Kontexttest.text(absaetze: absaetze))\n\n\(frage)"),
       anweisung: "Du beantwortest Fragen zu einem Text auf Deutsch.")
+    auftrag.reserve = Kontexttest.reserve
+    return auftrag
   }
 
-  private func messen(_ ergebnis: inout Kontexttest.Ergebnis, _ stufe: Modell.Stufe, absaetze: Int) async {
+  private func messen(_ ergebnis: inout Kontexttest.Ergebnis, _ stufe: Modell.Stufe) async {
     // Der Höchstwert beim Lesen zählt, nicht nur der am Ende.
     let spitze = Spitzenmesser()
     let messer = Task.detached {
@@ -180,10 +167,21 @@ final class Pruefstand {
       }
     }
     defer { messer.cancel() }
-    let (puffer, name) = (Antwortpuffer(), ergebnis.name)
+    let (puffer, name, groesse) = (Antwortpuffer(), ergebnis.name, ergebnis.groesse)
     var beginn = ContinuousClock.now
-    let erste = Self.auftrag(absaetze: absaetze, frage: Kontexttest.ganzeFrage(absaetze: absaetze))
     do {
+      // Die Länge wird mit der geladenen KI wirklich gezählt, nicht geschätzt.
+      let (absaetze, token) = try await betrieb.dran("Kontext-Test \(name), zählt", stufe) {
+        laeuft = "\(name), zählt den Text"
+      } _: { ki in
+        guard
+          let absaetze = await Kontexttest.absaetze(
+            hoechstens: groesse - Kontexttest.frei, zaehlen: { await ki.zaehlen(Self.auftrag(absaetze: $0)) })
+        else { throw Antriebsfehler.nichtGeladen }
+        return (absaetze, await ki.zaehlen(Self.auftrag(absaetze: absaetze)))
+      }
+      ergebnis.testtext = token
+      let erste = Self.auftrag(absaetze: absaetze)
       let antwort = try await betrieb.dran("Kontext-Test \(name)", stufe) {
         beginn = .now
         laeuft = "\(name), liest und antwortet"
@@ -210,11 +208,12 @@ final class Pruefstand {
         var folge = erste
         folge.verlauf = [erste.frage, Nachricht(rolle: .ki, text: puffer.text)]
         folge.frage = Nachricht(rolle: .ich, text: Kontexttest.folgefrage)
-        let auftrag = folge
+        let (auftrag, folgetext) = (folge, Antwortpuffer())
         let zweite = try await betrieb.dran("Kontext-Test \(name), Folgefrage", stufe) { ki in
-          try await ki.antworten(auftrag) { _ in "" } ereignis: { _ in }
+          try await ki.antworten(auftrag) { _ in "" } ereignis: { folgetext.annehmen($0) }
         }
         if let messung = zweite.messung {
+          ergebnis.folgeRichtig = Kontexttest.gefunden(folgetext.text)[0]
           ergebnis.folgeGelesen = messung.gelesen
           ergebnis.folgeBehalten = messung.wiederverwendet
           ergebnis.folgeErstesWort = messung.bisErstesWort
@@ -379,15 +378,22 @@ final class Pruefstand {
     let nachricht = Nachricht(rolle: .ich, text: frage.text)
     let auftrag = Auftrag(
       chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge)
+    // So viel Platz wie in einem neuen Chat.
+    let modell = betrieb.lager[stufe]?.modell ?? stufe.modell
     let lage = Pluginlage(
-      frage: frage.text, zeichen: 6000, dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false })
+      frage: frage.text,
+      zeichen: Gedaechtnis.platzFuerWerkzeug(
+        belegt: Gedaechtnis.schaetzung(vorspann: auftrag) + Gedaechtnis.schaetzung(nachricht),
+        kontext: modell.technik == .llama ? max(modell.kontext, 32_768) : modell.kontext),
+      dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false })
     let benutzt = Merkliste()
     var (beginn, fehler) = (ContinuousClock.now, String?.none)
     do {
       let ergebnis = try await betrieb.dran("Testfrage", stufe) { beginn = .now } _: { ki in
         try await ki.antworten(auftrag) { aufruf in
-          benutzt.dazu(aufruf.werkzeug)
-          return await laufend.ausfuehren(aufruf, plugins, lage)
+          let ergebnis = await laufend.ausfuehren(aufruf, plugins, lage)
+          benutzt.dazu(.init(werkzeug: aufruf.werkzeug, angaben: aufruf.angaben, ergebnis: ergebnis))
+          return ergebnis
         } ereignis: { laufend.puffer.annehmen($0) }
       }
       if ergebnis.ende == .gestoppt { fehler = "abgebrochen" }
@@ -396,10 +402,11 @@ final class Pruefstand {
       fehler = error is CancellationError ? "abgebrochen" : error.localizedDescription
     }
     return Testfrage.Ergebnis(
-      frage: frage.text, brauchtSuche: frage.brauchtSuche, werkzeuge: benutzt.alle,
+      frage: frage.text, brauchtSuche: frage.brauchtSuche, werkzeuge: benutzt.alle.map(\.werkzeug),
       sekunden: beginn.duration(to: .now) / .seconds(1),
       suchzeit: laufend.schritte.compactMap(\.dauer).reduce(0, +),
-      antwort: Reintext.kopieren(laufend.puffer.text), fehler: fehler)
+      antwort: laufend.puffer.text.trimmingCharacters(in: .whitespacesAndNewlines), fehler: fehler,
+      aufrufe: benutzt.alle)
   }
 
   // MARK: Speichern
@@ -427,7 +434,7 @@ private final class Spitzenmesser: @unchecked Sendable {
 
 private final class Merkliste: @unchecked Sendable {
   private let sperre = NSLock()
-  private var liste: [String] = []
-  var alle: [String] { sperre.withLock { liste } }
-  func dazu(_ name: String) { sperre.withLock { liste.append(name) } }
+  private var liste: [Testfrage.Aufruf] = []
+  var alle: [Testfrage.Aufruf] { sperre.withLock { liste } }
+  func dazu(_ aufruf: Testfrage.Aufruf) { sperre.withLock { liste.append(aufruf) } }
 }

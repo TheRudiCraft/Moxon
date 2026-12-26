@@ -138,7 +138,7 @@ final class Liste: @unchecked Sendable {
 
 /// Was in der App von Anfang an eingeschaltet ist.
 let ueblicheWerkzeuge = [
-  Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter,
+  Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter, Werkzeugliste.rechner,
 ]
 
 /// Speicher, den MLX selbst belegt. Unabhängig davon, was Linux mit freigegebenem RAM macht.
@@ -220,7 +220,11 @@ case "werkzeug":
   try await laden(ki)
   let gespraech = try Gespraech(ki, werkzeuge: ueblicheWerkzeuge)
   gespraech.ergebnis = { aufruf in
-    aufruf.werkzeug == "wetter" ? "Köln, morgen: 7 Grad, Regen, Wind 20 km/h." : "Keine Treffer."
+    switch aufruf.werkzeug {
+    case "wetter": "Köln, morgen: 7 Grad, Regen, Wind 20 km/h."
+    case "rechner": Rechner.antwort(aufruf).text
+    default: "Keine Treffer."
+    }
   }
   var antwort = try await gespraech.fragen("Wie wird morgen das Wetter in Köln?")
   let aufruf = gespraech.benutzt.alle.first
@@ -230,7 +234,9 @@ case "werkzeug":
   pruefen("zeigt keine Steuerzeichen", !antwort.contains("<") && !antwort.contains("|"))
   let bisher = gespraech.benutzt.alle.count
   antwort = try await gespraech.fragen("Danke! Was ist 3 mal 4?")
-  pruefen("rechnet ohne Werkzeug", gespraech.benutzt.alle.count == bisher && antwort.contains("12"))
+  pruefen(
+    "rechnet, ohne zu suchen",
+    gespraech.benutzt.alle.dropFirst(bisher).allSatisfy { $0.werkzeug == "rechner" } && antwort.contains("12"))
 
   gespraech.chat = UUID()
   gespraech.verlauf = []
@@ -283,7 +289,8 @@ case "suche":
     let gespraech = try Gespraech(
       ki, werkzeuge: ueblicheWerkzeuge, fassung: CommandLine.arguments.dropFirst(5).first)
     try await gespraech.fragen(frage.text, .beiEntscheidung, nachZeichen: 40)
-    let gesucht = !gespraech.benutzt.alle.isEmpty
+    // Rechnen ist kein Suchen.
+    let gesucht = gespraech.benutzt.alle.contains { $0.werkzeug != "rechner" }
     if gesucht == frage.brauchtSuche { richtig += 1 }
     print(gesucht == frage.brauchtSuche ? "richtig" : "FALSCH", gesucht ? "gesucht" : "nicht gesucht")
   }

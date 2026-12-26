@@ -275,6 +275,8 @@ struct Kontexttestseite: View {
         zeile("Gesprächsspeicher") { ($0.kv ?? 0) > 0 ? ($0.kv ?? 0).alsGroesse : "" },
         zeile("Folgefrage, erstes Wort") { $0.folgeErstesWort.map(sekunden) ?? "" },
         zeile("Folgefrage, neu gelesen") { $0.folgeGelesen.map { "\($0)" } ?? "" },
+        zeile("Folgefrage, aus dem Speicher") { $0.folgeBehalten.map { "\($0)" } ?? "" },
+        zeile("Folgefrage richtig") { $0.folgeRichtig.map { $0 ? "ja" : "nein" } ?? "" },
         zeile("Notizen") { $0.notizen.map { "\($0) von 3" } ?? "" }, zeile("Anfang") { gefunden($0, 0) },
         zeile("Mitte") { gefunden($0, 1) }, zeile("Ende") { gefunden($0, 2) }, zeile("iPhone") { $0.waerme },
       ])
@@ -299,7 +301,7 @@ struct Fragenseite: View {
       Stufenwahl(stufe: $stufe)
       Technikwahl(stufe: stufe, technik: $technik)
       Text(
-        "Zehn Fragen brauchen das Web, zehn nicht. Richtig ist, wenn \(AppInfo.name) das selbst merkt."
+        "Zehn Fragen brauchen das Web, zehn nicht. Richtig entschieden ist, wenn \(AppInfo.name) das selbst merkt. Ob die Antwort stimmt, prüft der Test nicht, das siehst du unten an Suchergebnis und Antwort."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
@@ -308,7 +310,7 @@ struct Fragenseite: View {
       }
       ForEach(alle, id: \.technik) { eintrag in
         Abschnitt(
-          titel: "\(eintrag.technik.name): \(eintrag.ergebnisse.filter(\.richtig).count) von \(eintrag.ergebnisse.count) richtig entschieden"
+          titel: "\(eintrag.technik.name): \(eintrag.ergebnisse.filter(\.richtigEntschieden).count) von \(eintrag.ergebnisse.count) richtig entschieden"
         ) {
           ForEach(Array(eintrag.ergebnisse.enumerated()), id: \.offset) { _, ergebnis in zeile(ergebnis) }
         }
@@ -329,9 +331,9 @@ struct Fragenseite: View {
   private func zeile(_ ergebnis: Testfrage.Ergebnis) -> some View {
     let plugins = ergebnis.werkzeuge.map { zentrale.plugins.plugin(fuer: $0)?.name ?? $0 }
     return HStack(alignment: .firstTextBaseline, spacing: 10) {
-      Image(systemName: ergebnis.richtig ? "checkmark" : "xmark")
-        .foregroundStyle(ergebnis.richtig ? Gestalt.Farbe.nebentext : Gestalt.Farbe.warnung)
-        .accessibilityLabel(ergebnis.richtig ? "Richtig" : "Falsch")
+      Image(systemName: ergebnis.richtigEntschieden ? "checkmark" : "xmark")
+        .foregroundStyle(ergebnis.richtigEntschieden ? Gestalt.Farbe.nebentext : Gestalt.Farbe.warnung)
+        .accessibilityLabel(ergebnis.richtigEntschieden ? "Richtig entschieden" : "Falsch entschieden")
         .frame(width: 22, alignment: .leading)
       VStack(alignment: .leading, spacing: 4) {
         Text(ergebnis.frage)
@@ -341,7 +343,15 @@ struct Fragenseite: View {
             + (ergebnis.fehler.map { ", \($0)" } ?? "")
         )
         .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
-        Text(ergebnis.antwort).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).lineLimit(3)
+        ForEach(Array((ergebnis.aufrufe ?? []).enumerated()), id: \.offset) { _, aufruf in
+          DisclosureGroup(aufruf.zeile) {
+            Text(aufruf.ergebnis).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .font(Gestalt.Schrift.winzig)
+          .tint(Gestalt.Farbe.nebentext)
+        }
+        Text(ergebnis.antwort).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
+          .textSelection(.enabled)
       }
     }
     .padding(.vertical, 10)

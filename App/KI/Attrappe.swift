@@ -90,6 +90,10 @@
 
     func entladen() async { geladen = false }
 
+    func zaehlen(_ auftrag: Auftrag) async -> Int? {
+      Gedaechtnis.schaetzung(vorspann: auftrag) + Gedaechtnis.schaetzung(auftrag.frage)
+    }
+
     func antworten(
       _ auftrag: Auftrag, ausfuehren: @escaping @Sendable (Werkzeugaufruf) async -> String,
       ereignis: @escaping @Sendable (Ereignis) -> Void

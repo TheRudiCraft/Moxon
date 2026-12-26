@@ -87,4 +87,6 @@ struct Werkzeugergebnis: Sendable, Equatable {
   /// Für den Menschen, als Links unter der Antwort.
   var quellen: [Quelle] = []
   var geklappt = true
+  /// Danach soll noch im Web gesucht werden, mit diesen Begriffen.
+  var nachsuchen: String? = nil
 }

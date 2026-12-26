@@ -74,6 +74,14 @@ actor MLXAntrieb: Antrieb {
 
   // MARK: Antworten
 
+  func zaehlen(_ auftrag: Auftrag) async -> Int? {
+    guard let behaelter else { return nil }
+    let text = ([auftrag.anweisung] + (auftrag.verlauf + [auftrag.frage]).map(\.fuerKI)).joined(separator: "\n")
+    // Dazu ein paar Zeichen der Vorlage je Nachricht.
+    let rahmen = 8 * (auftrag.verlauf.count + 2)
+    return await behaelter.perform { $0.tokenizer.encode(text: text, addSpecialTokens: false).count } + rahmen
+  }
+
   func antworten(
     _ auftrag: Auftrag,
     ausfuehren: @escaping @Sendable (Werkzeugaufruf) async -> String,

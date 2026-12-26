@@ -43,7 +43,9 @@ enum Gedaechtnis {
 
   /// So viele Zeichen darf ein Werkzeug zurückgeben, damit danach noch Platz für die Antwort ist.
   static func platzFuerWerkzeug(belegt: Int, kontext: Int) -> Int {
-    min(9000, max(1200, (kontext - belegt - reserve / 2) * 3))
+    // Bei großem Speicher darf eine Suche mehr mitbringen. Jedes Zeichen kostet Lesezeit,
+    // 14.000 Zeichen sind rund 4.500 Token.
+    min(kontext >= 32_768 ? 14_000 : 9_000, max(1200, (kontext - belegt - reserve / 2) * 3))
   }
 
   /// Was vom Verlauf ins neu aufgesetzte Gespräch kommt: alles, solange es passt. Erst wenn es
@@ -53,7 +55,7 @@ enum Gedaechtnis {
   static func behalten(
     _ auftrag: Auftrag, kontext: Int, zaehlen: (Nachricht) -> Int = { schaetzung($0) }
   ) -> [Nachricht] {
-    let platz = max(0, kontext - reserve - schaetzung(vorspann: auftrag))
+    let platz = max(0, kontext - auftrag.reserve - schaetzung(vorspann: auftrag))
     let frei = max(0, platz - zaehlen(auftrag.frage))
     var paare = paare(auftrag.verlauf)
     let groessen = paare.map { zaehlen($0.0) + zaehlen($0.1) }

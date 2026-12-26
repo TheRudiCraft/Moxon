@@ -25,14 +25,17 @@ final class Websuche: Plugin {
   func ausfuehren(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
     if Netz.gemeinsam.stand == .keins { return Abruf.gescheitert(Abruf.Fehler.offline, name) }
     if aufruf.werkzeug == Werkzeugliste.webseite.name { return await lesen(aufruf, lage) }
-    guard let begriffe = aufruf.text("suche") else { return .fehler("Es fehlen die Suchbegriffe.") }
+    guard let gefragt = aufruf.text("suche") else { return .fehler("Es fehlen die Suchbegriffe.") }
 
+    let heute = Date()
+    let begriffe = Webtext.mitMonat(gefragt, frage: lage.frage, heute: heute)
     lage.melden("Sucht nach \(begriffe)")
     var treffer: [Suchtreffer] = []
     var fehler: Error = Suchfehler.nichts
     for quelle in quellen {
       do {
-        treffer = Webtext.auswahl(try await quelle.suchen(begriffe))
+        // Mehr als gezeigt werden, als Ersatz für Seiten ohne brauchbaren Text.
+        treffer = Webtext.auswahl(try await quelle.suchen(begriffe), anzahl: 10)
         if !treffer.isEmpty { break }
       } catch {
         fehler = error
@@ -45,20 +48,52 @@ final class Websuche: Plugin {
         ? .fehler("Die Suche hat nichts gefunden. Sag das ehrlich.") : Abruf.gescheitert(fehler, "Die Websuche")
     }
 
-    let seiten = treffer.map(\.seite).joined(separator: ", ")
-    lage.melden("Liest \(seiten)")
-    // Gleichzeitig laden, sonst dauert es dreimal so lang.
-    let texte = await withTaskGroup(of: (Int, String?).self) { gruppe in
-      for (nummer, eintrag) in treffer.enumerated() {
-        gruppe.addTask { [leser] in (nummer, (try? await leser.lesen(eintrag.adresse))?.text) }
-      }
-      return await gruppe.reduce(into: [Int: String]()) { $0[$1.0] = $1.1 }
+    let gelesen = await ganzLesen(treffer, lage)
+    if Task.isCancelled { return .fehler("Abgebrochen.") }
+
+    // Die ersten Treffer und alle gelesenen, auch wenn ein Ersatz weiter hinten steht.
+    var zeigen = Array(treffer.indices.prefix(Webtext.trefferGezeigt))
+    for nummer in gelesen.keys.sorted() where !zeigen.contains(nummer) {
+      if let frei = zeigen.lastIndex(where: { gelesen[$0] == nil }) { zeigen.remove(at: frei) }
+      zeigen.append(nummer)
     }
-    lage.melden("Las \(seiten)")
+    let eintraege = Webtext.reihen(
+      zeigen.map { nummer in
+        let treffer = treffer[nummer]
+        let seite = gelesen[nummer]
+        return Webtext.Eintrag(
+          treffer: treffer, text: seite?.text,
+          datum: seite?.datum ?? Webtext.datumAusKurztext(treffer.auszug, heute: heute))
+      }, frage: lage.frage + " " + begriffe, heute: heute)
+    let ganz = eintraege.filter { $0.text != nil }
+    lage.melden(
+      ganz.isEmpty
+        ? "Las die Kurztexte zu \(begriffe)" : "Las \(ganz.map(\.treffer.seite).joined(separator: ", "))")
     return Werkzeugergebnis(
-      text: Webtext.ergebnis(
-        treffer.enumerated().map { ($1, texte[$0]) }, frage: begriffe + " " + lage.frage, zeichen: lage.zeichen),
-      quellen: treffer.map { Quelle(titel: $0.titel, adresse: $0.adresse) })
+      text: Webtext.ergebnis(eintraege, frage: begriffe + " " + lage.frage, zeichen: lage.zeichen),
+      quellen: (ganz.isEmpty ? eintraege : ganz).map { Quelle(titel: $0.treffer.titel, adresse: $0.treffer.adresse) })
+  }
+
+  /// Liest die besten Seiten, gleichzeitig, sonst dauert es dreimal so lang. Kommt von einer
+  /// kein brauchbarer Text, ist einmal der nächste Treffer dran.
+  private func ganzLesen(_ treffer: [Suchtreffer], _ lage: Pluginlage) async -> [Int: Seitenleser.Seite] {
+    var gelesen: [Int: Seitenleser.Seite] = [:]
+    var naechster = 0
+    for _ in 0..<2 where gelesen.count < Webtext.seitenGelesen && naechster < treffer.count {
+      let bis = min(treffer.count, naechster + Webtext.seitenGelesen - gelesen.count)
+      lage.melden("Liest \(treffer[naechster..<bis].map(\.seite).joined(separator: ", "))")
+      await withTaskGroup(of: (Int, Seitenleser.Seite?).self) { gruppe in
+        for nummer in naechster..<bis {
+          gruppe.addTask { [leser] in (nummer, try? await leser.lesen(treffer[nummer].adresse)) }
+        }
+        for await (nummer, seite) in gruppe {
+          if let seite, Webtext.brauchbar(seite.text) { gelesen[nummer] = seite }
+        }
+      }
+      naechster = bis
+      if Task.isCancelled { break }
+    }
+    return gelesen
   }
 
   private func lesen(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
@@ -77,7 +112,9 @@ final class Websuche: Plugin {
       let seite = try await leser.lesen(adresse)
       let treffer = Suchtreffer(titel: seite.titel, adresse: adresse, auszug: "")
       return Werkzeugergebnis(
-        text: Webtext.ergebnis([(treffer, seite.text)], frage: lage.frage, zeichen: lage.zeichen),
+        text: Webtext.ergebnis(
+          [Webtext.Eintrag(treffer: treffer, text: seite.text, datum: seite.datum)], frage: lage.frage,
+          zeichen: lage.zeichen),
         quellen: [Quelle(titel: seite.titel.isEmpty ? roh : seite.titel, adresse: adresse)])
     } catch {
       return Abruf.gescheitert(error, "Die Seite")
@@ -175,14 +212,23 @@ final class Tavily: Suchquelle {
 /// Lädt eine Seite und gibt nur ihren Haupttext zurück.
 @MainActor
 final class Seitenleser {
-  func lesen(_ adresse: URL) async throws -> (titel: String, text: String) {
+  struct Seite: Sendable {
+    let titel: String
+    let text: String
+    let datum: Date?
+  }
+
+  func lesen(_ adresse: URL) async throws -> Seite {
     let fenster = Webfenster()
     defer { fenster.schliessen() }
     try await fenster.laden(adresse, hoechstens: 8)
     let antwort = try await fenster.ausfuehren(Webskript.haupttext)
     let text = antwort["text"] as? String ?? ""
     guard text.count > 40 else { throw Suchfehler.kaputt("kein Text auf \(adresse.host() ?? "der Seite")") }
-    return (antwort["titel"] as? String ?? "", text)
+    let datum = Webtext.datum(
+      geaendert: antwort["geaendert"] as? [String] ?? [], veroeffentlicht: antwort["veroeffentlicht"] as? [String] ?? [],
+      kopf: antwort["kopf"] as? String ?? "", heute: Date())
+    return Seite(titel: antwort["titel"] as? String ?? "", text: text, datum: datum)
   }
 }
 

@@ -41,7 +41,7 @@ struct Pluginlage: @unchecked Sendable {
   /// Alles, was die Person in diesem Chat geschrieben hat.
   var gesagt = ""
   /// So viele Zeichen darf das Ergebnis höchstens haben.
-  let zeichen: Int
+  var zeichen: Int
   /// Angehängte Dateien und wo ihr ganzer Text liegt.
   let dateien: [(anhang: Anhang, volltext: URL)]
   /// Sagt im Chat, was gerade passiert, zum Beispiel "Liest zeit.de".
@@ -61,7 +61,7 @@ extension Werkzeugergebnis {
 @Observable
 final class Pluginverwaltung {
   let alle: [any Plugin] = [
-    Websuche(), Wikipedia(), Wetter(), Orte(), Kalender(), Erinnerungen(), Dateien(),
+    Websuche(), Wikipedia(), Wetter(), Rechnen(), Orte(), Kalender(), Erinnerungen(), Dateien(),
   ]
   private(set) var an: Set<String>
   /// Warum sich ein Plugin nicht einschalten ließ.
@@ -107,7 +107,15 @@ final class Pluginverwaltung {
       return .fehler("Dieses Werkzeug gibt es nicht. Antworte aus deinem Wissen.")
     }
     var ergebnis = await plugin.ausfuehren(aufruf, lage)
-    ergebnis.text = String(ergebnis.text.prefix(lage.zeichen + 400))
+    // Weiß ein Plugin etwas nicht, das im Web steht, wird gleich danach gesucht.
+    if let suche = ergebnis.nachsuchen, let web = self.plugin(fuer: Werkzeugliste.websuche.name), istAn(web) {
+      var rest = lage
+      rest.zeichen = max(1200, lage.zeichen - ergebnis.text.count)
+      let dazu = await web.ausfuehren(Werkzeugaufruf(Werkzeugliste.websuche.name, ["suche": suche]), rest)
+      ergebnis.text += "\n\nDazu aus der Websuche:\n" + dazu.text
+      ergebnis.quellen += dazu.quellen
+    }
+    ergebnis.text = Webtext.abschneiden(ergebnis.text, lage.zeichen + 400)
     Protokoll.gemeinsam.schreiben(
       "Plugin \(plugin.name): \(ergebnis.geklappt ? "ok" : "kein Ergebnis"), \(ergebnis.text.count) Zeichen")
     return ergebnis

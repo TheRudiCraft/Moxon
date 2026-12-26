@@ -206,6 +206,14 @@
 
     // MARK: Antworten
 
+    func zaehlen(_ auftrag: Auftrag) async -> Int? {
+      guard woerter != nil else { return nil }
+      var chunks: [OpaquePointer] = []
+      defer { for stueck in chunks { mtmd_input_chunks_free(stueck) } }
+      let gespraech = Gemmaformat.gespraech(auftrag, verlauf: auftrag.verlauf, mitBildern: false)
+      return (try? umsetzen(gespraech, &chunks)).map { laenge($0.0) }
+    }
+
     func antworten(
       _ auftrag: Auftrag,
       ausfuehren: @escaping @Sendable (Werkzeugaufruf) async -> String,
@@ -301,8 +309,14 @@
           if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
           ergebnisse.append(antwort)
           if aufrufe > auftrag.aufrufe + 2 { break }
-          let zusatz = try umsetzen((Gemmaformat.ergebnis(aufruf?.werkzeug ?? "unbekannt", antwort), 0), &chunks).0
+          var passend = antwort
+          var zusatz = try umsetzen((Gemmaformat.ergebnis(aufruf?.werkzeug ?? "unbekannt", passend), 0), &chunks).0
           while imSpeicher.count + laenge(zusatz) > platz - 512, try vergroessern(bisher: bisher) {}
+          // Passt es auch dann nicht, lieber ein gekürztes Ergebnis als gar keine Antwort.
+          while imSpeicher.count + laenge(zusatz) > platz - 768, passend.count > 1500 {
+            passend = Webtext.abschneiden(passend, passend.count * 2 / 3)
+            zusatz = try umsetzen((Gemmaformat.ergebnis(aufruf?.werkzeug ?? "unbekannt", passend), 0), &chunks).0
+          }
           guard imSpeicher.count + laenge(zusatz) < platz - 8 else {
             runde.ende = .abgeschnitten
             gesamt.ende = .abgeschnitten

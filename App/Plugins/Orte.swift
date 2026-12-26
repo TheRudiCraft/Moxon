@@ -74,11 +74,18 @@ final class Orte: NSObject, Plugin, CLLocationManagerDelegate {
         if let telefon = ziel.phoneNumber { teile.append("Telefon \(telefon)") }
         return "- " + teile.filter { !$0.isEmpty }.joined(separator: ", ")
       }
-      return Werkzeugergebnis(
+      var ergebnis = Werkzeugergebnis(
         text: Webtext.entschaerft(
           "Von Apple Karten, Entfernung als Luftlinie. Öffnungszeiten stehen hier nicht.\n"
             + zeilen.joined(separator: "\n")),
         quellen: treffer.compactMap { ziel, _ in Self.link(ziel).map { Quelle(titel: ziel.name ?? "Ort", adresse: $0) } })
+      // Apple Karten kennt keine Öffnungszeiten. Ist danach gefragt, wird für den nächsten
+      // Treffer im Web nachgesehen.
+      if Webtext.fragtOeffnungszeiten(lage.frage), let ziel = treffer.first?.0, let ladenname = ziel.name {
+        ergebnis.nachsuchen = [ladenname, ziel.placemark.thoroughfare, ziel.placemark.locality, "Öffnungszeiten"]
+          .compactMap { $0 }.joined(separator: " ")
+      }
+      return ergebnis
     } catch {
       return Abruf.gescheitert(error, "Apple Karten")
     }
