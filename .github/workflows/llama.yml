@@ -76,6 +76,8 @@ jobs:
           pip install -q --break-system-packages jinja2 /tmp/llama/gguf-py
           LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b form > /tmp/faelle.json
           python3 Pruefung/llama/vorlage.py /tmp/e2b/*Q4_K_M.gguf /tmp/faelle.json
+          echo "== E4B"
+          python3 Pruefung/llama/vorlage.py /tmp/e4b/*Q4_K_M.gguf /tmp/faelle.json
 
       - name: Größe des Gesprächsspeichers bei 32K
         if: always()

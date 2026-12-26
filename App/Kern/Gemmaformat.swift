@@ -41,8 +41,8 @@ enum Gemmaformat {
     }
     teile.append(.steuer("<|turn>model\n"))
     let marke = teile.count
-    // Ohne Nachdenken setzt die Vorlage einen leeren Gedankengang davor.
-    if !auftrag.denken { teile.append(.steuer("<|channel>thought\n<channel|>")) }
+    // Auch ohne Nachdenken kommt nichts weiter davor: E2B und E4B haben keinen leeren Gedankengang in
+    // ihrer Vorlage. Setzt man ihn trotzdem, schreiben sie ihre Überlegungen in die Antwort.
     return (teile, marke)
   }
 
