@@ -622,3 +622,46 @@ final class SchritteTests: XCTestCase {
     XCTAssertEqual(mit, "A B")
   }
 }
+
+final class AufrufsiebTests: XCTestCase {
+  private let werkzeuge = ["websuche", "webseite", "wikipedia", "wetter", "rechner", "pruefen"]
+
+  /// Wie im Antrieb: Sobald etwas anderes als Leerraum dasteht, geht der Rest direkt durch.
+  private func durch(_ stuecke: [String]) -> (text: String, aufruf: String?) {
+    var sieb = Aufrufsieb(werkzeuge: werkzeuge)
+    var (text, schrieb) = ("", false)
+    for stueck in stuecke {
+      if schrieb {
+        text += stueck
+        continue
+      }
+      let (frei, aufruf) = sieb.nimm(stueck)
+      if let aufruf { return (text, aufruf) }
+      text += frei
+      schrieb = frei.contains { !$0.isWhitespace }
+    }
+    return (text + sieb.zurueck, nil)
+  }
+
+  func testVomErstenWortGehtNieEtwasVerloren() {
+    let antworten = [
+      "Du siehst eine Katze.", "Siehst du das?", "Cool, das geht.", "call me", "calm down", "Wetter ist schön.",
+      "wetter ist schön", "web ist toll", "websuche ist praktisch", "wikipedia weiß das", "Rechner", "r", "pr", "w",
+      "pruefen wir das", "c", "\n\nDu", " call center", "",
+    ]
+    for antwort in antworten {
+      let zeichen = antwort.map(String.init)
+      XCTAssertEqual(durch(zeichen).text, antwort, "Zeichen für Zeichen: \(antwort.debugDescription)")
+      for schnitt in 0...zeichen.count {
+        let stuecke = [zeichen.prefix(schnitt).joined(), zeichen.dropFirst(schnitt).joined()]
+        XCTAssertEqual(durch(stuecke).text, antwort, "geteilt: \(stuecke)")
+      }
+    }
+  }
+
+  func testEinAufrufOhneAnfangszeichenWirdErkannt() {
+    XCTAssertEqual(durch(["call", ":websuche{"]).aufruf, "call:websuche{")
+    XCTAssertEqual(durch(["wet", "ter{ort:"]).aufruf, "call:wetter{ort:")
+    XCTAssertEqual(durch(["websuche"]).text, "websuche")
+  }
+}

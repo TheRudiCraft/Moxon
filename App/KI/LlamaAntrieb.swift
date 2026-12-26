@@ -208,6 +208,10 @@
     /// Nur für den Tempo-Vergleich, gilt für die laufende Antwort.
     private var messen = false
     private var wahlAufGrafik = false
+    /// Nur für die Prüfung auf Linux: alles, was die KI roh geschrieben hat, samt Steuerzeichen.
+    /// So lässt sich nachweisen, dass auf dem Weg in die Antwort nichts verloren geht.
+    private(set) var mitschnitt: [UInt8]?
+    func mitschneiden() { mitschnitt = [] }
 
     // MARK: Antworten
 
@@ -791,10 +795,9 @@
       var geprueft = gedanken.utf8.count
       var antwort = ""
       var schleifeGeprueft = 0
-      /// Der Anfang der Antwort, solange er noch ein Werkzeugaufruf sein könnte.
-      var zurueck = ""
+      /// Hält den Anfang der Antwort, solange er noch ein Werkzeugaufruf sein könnte.
+      var sieb = Aufrufsieb(werkzeuge: werkzeuge)
       var anfang = ""
-      let aufrufanfaenge = werkzeuge.isEmpty ? [] : ["call:"] + werkzeuge.map { $0 + "{" }
 
       while true {
         if Task.isCancelled || halt.angehalten {
@@ -838,6 +841,7 @@
           }
         }
         let nachWahl = ContinuousClock.now
+        mitschnitt?.append(contentsOf: stueck(naechstes, besonders: true))
         if messen {
           ausbeute.zeiten.wahl += vorWahl.duration(to: nachWahl) / .seconds(1)
           if vorab { ausbeute.zeiten.grafikwahl += 1 }
@@ -875,20 +879,13 @@
           if !kanalname {
             var text = Self.ganzeZeichen(&bytes)
             // Manchmal fehlt das Anfangszeichen, dann stünde der Aufruf als Text in der Antwort.
-            if !denkt, !ausbeute.schrieb, !aufrufanfaenge.isEmpty {
-              zurueck += text
-              let kopf = String(zurueck.drop(while: \.isWhitespace))
-              if let passt = aufrufanfaenge.first(where: { kopf.hasPrefix($0) }) {
+            if !denkt, !ausbeute.schrieb {
+              let (frei, aufruf) = sieb.nimm(text)
+              if let aufruf {
                 Protokoll.gemeinsam.schreiben("llama: Aufruf ohne Anfangszeichen, begann mit \(anfang.debugDescription)")
-                roh = Array(((passt == "call:" ? "" : "call:") + kopf).utf8)
-                (zurueck, text) = ("", "")
-              } else if aufrufanfaenge.contains(where: { $0.hasPrefix(kopf) })
-                || werkzeuge.contains("websuche") && kopf.trimmingCharacters(in: .whitespacesAndNewlines) == "websuche"
-              {
-                text = ""
-              } else {
-                (text, zurueck) = (zurueck, "")
+                roh = Array(aufruf.utf8)
               }
+              text = frei
             }
             if !text.isEmpty {
               halt.textDa()
@@ -938,14 +935,15 @@
       }
       // Manchmal kommt nur das Wort "websuche" und sonst nichts. Gemeint ist eine Suche zur Frage.
       if ausbeute.aufruf == nil, ausbeute.ende == .fertig, ausbeute.eingriff == nil, werkzeuge.contains("websuche"),
-        zurueck.trimmingCharacters(in: .whitespacesAndNewlines) == "websuche"
+        sieb.zurueck.trimmingCharacters(in: .whitespacesAndNewlines) == "websuche"
       {
         Protokoll.gemeinsam.schreiben("llama: nur der Werkzeugname, suche nach der Frage")
-        (ausbeute.aufruf, zurueck) = (Self.nurName, "")
+        ausbeute.aufruf = Self.nurName
+        sieb.verwerfen()
       }
-      if !zurueck.isEmpty {
+      if !sieb.zurueck.isEmpty {
         ausbeute.schrieb = true
-        ereignis(.text(zurueck))
+        ereignis(.text(sieb.zurueck))
       }
       ausbeute.denkt = denkt
       ausbeute.dauer = beginn.duration(to: .now) / .seconds(1)

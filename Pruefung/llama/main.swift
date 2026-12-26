@@ -3,7 +3,7 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
-// Aufruf: llamapruefung ORDNER [form | e2b | fragen STUFE | groesse STUFE | tempo FASSUNG | namen]
+// Aufruf: llamapruefung ORDNER [form | e2b | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR]
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
@@ -101,6 +101,20 @@ if was == "form" {
       "text": text,
     ])
   }
+  // Mit Foto: Das Bild steht in der Vorlage an seiner Stelle im Inhalt der Nachricht.
+  var mitFoto = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Was siehst du?"), anweisung: "Sei nett.")
+  mitFoto.frage.anhaenge = [Anhang(art: .bild, name: "foto.jpg", ablage: "foto.jpg")]
+  let teile = Gemmaformat.gespraech(mitFoto, verlauf: [], mitBildern: true).teile.map { teil -> String in
+    switch teil {
+    case .steuer(let t), .text(let t): t
+    case .bild: "<|image|>"
+    }
+  }.joined()
+  let inhalt: [[String: String]] = [["type": "image"], ["type": "text", "text": "Was siehst du?"]]
+  faelle.append([
+    "denken": false, "werkzeuge": [[String: Any]](), "text": teile,
+    "nachrichten": [["role": "system", "content": "Sei nett."], ["role": "user", "content": inhalt] as [String: Any]],
+  ])
   let daten = try JSONSerialization.data(withJSONObject: faelle, options: [.sortedKeys])
   FileHandle.standardOutput.write(daten)
   exit(0)
@@ -248,15 +262,18 @@ if was == "tempo" {
 // von Fassungen der Anweisung, weil eine einzelne Runde bei Temperature 1.0 Zufall ist.
 if was == "entscheiden" {
   let runden = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1
-  var modell = Modell.kleinLlama
+  let mittel = CommandLine.arguments.count > 4 && CommandLine.arguments[4] == "mittel"
+  var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
   modell.kontext = 8192
+  if CommandLine.arguments.count > 5, let temperatur = Float(CommandLine.arguments[5]) { modell.temperatur = temperatur }
   let ki = try await laden(modell)
-  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichSchnell)
+  let werkzeuge = mittel ? ueblich : ueblichSchnell
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
   var falsche: [String] = []
   for runde in 1...runden {
     for frage in Testfrage.alle {
       var a = auftrag(frage.text, anweisung: mitAllem)
-      a.werkzeuge = ueblichSchnell
+      a.werkzeuge = werkzeuge
       let puffer = Puffer()
       _ = try await ki.antworten(a) { aufruf in
         puffer.aufrufe.append(aufruf.werkzeug)
@@ -277,8 +294,89 @@ if was == "entscheiden" {
       }
     }
   }
-  sagen("ERGEBNIS \(runden * Testfrage.alle.count - falsche.count) von \(runden * Testfrage.alle.count) richtig entschieden")
+  sagen(
+    "ERGEBNIS \(modell.name), Temperatur \(modell.temperatur): \(runden * Testfrage.alle.count - falsche.count) von \(runden * Testfrage.alle.count) richtig entschieden")
   for zeile in falsche { sagen("  FALSCH \(zeile)") }
+  exit(0)
+}
+
+// MARK: Deutsch
+
+/// Was die KI ohne Steuerzeichen geschrieben hat, um es mit dem Gezeigten zu vergleichen.
+func ohneSteuerzeichen(_ roh: String) -> String {
+  var text = roh
+  for (auf, zu) in [("<|channel>", "<channel|>"), ("<|tool_call>", "<tool_call|>")] {
+    while let a = text.range(of: auf), let z = text.range(of: zu, range: a.upperBound..<text.endIndex) {
+      text.removeSubrange(a.lowerBound..<z.upperBound)
+    }
+  }
+  for zeichen in ["<turn|>", "<|tool_response>", "<eos>", "<channel|>"] {
+    text = text.replacingOccurrences(of: zeichen, with: "")
+  }
+  return text.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+// Zehn gewöhnliche Fragen, drei davon mit Foto, jede dreimal. Alles wie in der App: dieselbe
+// Anweisung, dieselben Werkzeuge, nur die Temperatur ist wählbar.
+if was == "deutsch" {
+  let mittel = CommandLine.arguments[3] == "mittel"
+  var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
+  modell.kontext = 8192
+  modell.temperatur = Float(CommandLine.arguments[4]) ?? 1
+  let werkzeuge = mittel ? ueblich : ueblichSchnell
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
+  let fragen: [(text: String, foto: String?)] = [
+    ("Was siehst du?", "katze.jpg"),
+    ("Was ist das und wie bekomme ich den so zu Hause hin?", "espresso.jpg"),
+    ("Schreib mir eine kurze Verkaufsanzeige dafür.", "motorrad.jpg"),
+    ("Erklär mir, warum der Himmel blau ist.", nil),
+    ("Ich habe Eier, Tomaten und Reis. Was kann ich heute Abend kochen?", nil),
+    ("Hilf mir, meinem Chef zu schreiben, dass ich morgen später komme.", nil),
+    ("Was ist der Unterschied zwischen Bakterien und Viren?", nil),
+    ("Gib mir drei Ideen für ein Geschenk für meinen Opa, der gern angelt.", nil),
+    ("Ich kann seit Tagen schlecht einschlafen. Was hilft?", nil),
+    ("Wie war dein Tag?", nil),
+  ]
+  let ki = try await laden(modell)
+  var verloren = 0
+  for (nummer, frage) in fragen.enumerated() {
+    for lauf in 1...3 {
+      var a = auftrag(frage.text, anweisung: mitAllem)
+      a.werkzeuge = werkzeuge
+      if let foto = frage.foto {
+        a.frage.anhaenge = [Anhang(art: .bild, name: foto, ablage: foto)]
+        a.anhaenge = ordner
+        a.bildteil = ordner.appending(path: "mmproj-F16.gguf")
+      }
+      await ki.mitschneiden()
+      let puffer = Puffer()
+      let beginn = Date()
+      _ = try await ki.antworten(a) { aufruf in
+        puffer.aufrufe.append(aufruf.werkzeug)
+        return "Das geht gerade nicht."
+      } ereignis: {
+        switch $0 {
+        case .text(let stueck): puffer.text += stueck
+        case .gedanke(let stueck): puffer.gedanken += stueck
+        default: break
+        }
+      }
+      let roh = String(decoding: await ki.mitschnitt ?? [], as: UTF8.self)
+      let gezeigt = puffer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+      sagen("=== FRAGE \(nummer + 1) LAUF \(lauf) | \(frage.text) | \(frage.foto ?? "ohne Foto") | \(Int(-beginn.timeIntervalSinceNow)) s")
+      sagen(gezeigt)
+      sagen("=== ENDE")
+      sagen("ROHANFANG \(String(roh.prefix(50)).debugDescription)")
+      if !puffer.aufrufe.isEmpty { sagen("AUFRUFE \(puffer.aufrufe.joined(separator: ", "))") }
+      if !puffer.gedanken.isEmpty { sagen("GEDANKEN \(puffer.gedanken.debugDescription)") }
+      // Nur ohne Werkzeug ist der Mitschnitt eine einzige Antwort.
+      if puffer.aufrufe.isEmpty, ohneSteuerzeichen(roh) != gezeigt {
+        verloren += 1
+        sagen("VERLOREN roh \(roh.debugDescription)")
+      }
+    }
+  }
+  sagen("ABWEICHUNGEN zwischen Modell und Anzeige: \(verloren) von \(fragen.count * 3)")
   exit(0)
 }
 

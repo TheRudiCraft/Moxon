@@ -1,0 +1,100 @@
+name: Deutsch vergleichen
+
+# Vorübergehend: Zehn deutsche Fragen (drei mit Foto) je dreimal bei Temperatur 1,0, 0,7 und 0,5,
+# mit E2B und E4B, dazu die 20 Fragen zum Suchen. Läuft nur, wenn sich diese Datei ändert.
+# Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem iPhone.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/deutsch.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  antworten:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        stufe: [klein, mittel]
+        temperatur: ["1.0", "0.7", "0.5"]
+    name: ${{ matrix.stufe }} ${{ matrix.temperatur }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl python3 python3-pip python3-pil >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
+            $kern App/KI/LlamaAntrieb.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Modell und Bildteil laden
+        shell: bash
+        run: |
+          mkdir /tmp/modell
+          name=$([ "${{ matrix.stufe }}" = klein ] && echo kleinLlama || echo mittelLlama)
+          block=$(sed -n "/static let $name/,/kontext:/p" App/Kern/Modelle.swift)
+          ablage=$(echo "$block" | sed -n 's/.*ablage: "\(.*\)",/\1/p')
+          fassung=$(echo "$block" | sed -n 's/.*fassung: "\(.*\)",/\1/p')
+          datei=$(echo "$block" | sed -n 's/.*name: "\(.*\.gguf\)".*/\1/p')
+          summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
+          curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
+          echo "$summe  /tmp/modell/$datei" | sha256sum -c
+          # Der Bildteil, Prüfsummen wie in Modelle.swift.
+          bildsumme=$([ "${{ matrix.stufe }}" = klein ] && echo 140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa || echo ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51)
+          curl -sSfL --retry 3 -o /tmp/modell/mmproj-F16.gguf "https://huggingface.co/$ablage/resolve/$fassung/mmproj-F16.gguf"
+          echo "$bildsumme  /tmp/modell/mmproj-F16.gguf" | sha256sum -c
+
+      - name: Fotos holen
+        run: |
+          # Freie Fotos, die in scikit-image stecken. Verkleinert und gespeichert wie in der App.
+          mkdir /tmp/rad
+          pip download -q --no-deps --only-binary=:all: scikit-image==0.25.2 -d /tmp/rad
+          cd /tmp && python3 -I -c "
+          import glob, io, zipfile
+          from PIL import Image
+          z = zipfile.ZipFile(glob.glob('/tmp/rad/*.whl')[0])
+          for quelle, ziel in [('chelsea.png', 'katze'), ('coffee.png', 'espresso'), ('motorcycle_left.png', 'motorrad')]:
+              bild = Image.open(io.BytesIO(z.read('skimage/data/' + quelle))).convert('RGB')
+              bild.thumbnail((1600, 1600))
+              bild.save('/tmp/modell/' + ziel + '.jpg', quality=85)
+          "
+
+      - name: Gesprächsaufbau mit der echten Vorlage vergleichen, auch mit Foto
+        run: |
+          pip install -q --break-system-packages jinja2 /tmp/llama/gguf-py
+          LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell form > /tmp/faelle.json
+          python3 Pruefung/llama/vorlage.py /tmp/modell/*Q4_K_M.gguf /tmp/faelle.json
+
+      - name: Zehn Fragen, je dreimal
+        if: always()
+        timeout-minutes: 100
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell deutsch ${{ matrix.stufe }} ${{ matrix.temperatur }}
+
+      - name: 20 Fragen zum Suchen, dreimal
+        if: always()
+        timeout-minutes: 60
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell entscheiden 3 ${{ matrix.stufe }} ${{ matrix.temperatur }}
