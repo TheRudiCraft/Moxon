@@ -24,10 +24,6 @@ jobs:
             ablage: deepgrove/maple-preview-GGUF
             datei: maple-preview-TQ1_0-head-Q4_K.gguf
             urmodell: deepgrove/maple-preview
-          - name: GigaChat3.1-10B
-            ablage: ai-sage/GigaChat3.1-10B-A1.8B-GGUF
-            datei: GigaChat3.1-10B-A1.8B-q4_K_M.gguf
-            urmodell: ai-sage/GigaChat3.1-10B-A1.8B
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +76,8 @@ jobs:
               'Zwei Städte liegen 420 km auseinander. Um 8:00 Uhr fährt in A ein Zug los, mit 90 km/h Richtung B. Um 8:30 Uhr fährt in B ein Zug los, mit 120 km/h Richtung A. Um wie viel Uhr treffen sie sich und wie weit von A entfernt?',
               'Was bedeutet das Sprichwort: Morgenstund hat Gold im Mund?',
           ]
-          werte = json.load(open('/tmp/einstellungen.json'))
+          inhalt = open('/tmp/einstellungen.json').read().strip()
+          werte = json.loads(inhalt or '{}')
           for nummer, frage in enumerate(fragen, 1):
               daten = json.dumps({'messages': [{'role': 'system', 'content': anweisung}, {'role': 'user', 'content': frage}],
                                   'temperature': werte.get('temperature', 0.7), 'top_p': werte.get('top_p', 0.95), 'top_k': werte.get('top_k', 64), 'max_tokens': 1500,
