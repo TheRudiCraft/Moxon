@@ -30,10 +30,10 @@ struct Eingabefeld: View {
       } else if case .fehler(let fehler) = zentrale.betrieb.stand, !gespraech.antwortet {
         Startfehler(fehler: fehler)
       }
-      if zentrale.betrieb.technik(gespraech.chat.stufe) == .llama {
-        Text("Hier gehen gerade nur Text und Denken. Bilder, Websuche und Plugins fehlen noch.")
-          .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
-          .padding(.horizontal, Gestalt.Mass.innen)
+      if zentrale.betrieb.technik(gespraech.chat.stufe) == .llama, gespraech.anhaenge.contains(where: { $0.art == .bild }),
+        let teil = zentrale.betrieb.bildlager(gespraech.chat.stufe), teil.stand != .bereit
+      {
+        Bildhinweis(lager: teil)
       }
       feld
     }
@@ -244,6 +244,39 @@ private struct Startfehler: View {
     }
     .padding(Gestalt.Mass.innen)
     .flaeche()
+  }
+}
+
+/// Zum Ansehen von Bildern fehlt noch ein Teil. Ohne ihn beschreibt Apples Modell das Bild.
+private struct Bildhinweis: View {
+  let lager: Modelllager
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text(
+        "Damit \(AppInfo.name) Bilder selbst ansehen kann, fehlt noch ein Teil (\(lager.modell.bytes.alsGroesse))."
+      )
+      .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.text)
+      if let fehler = lager.fehler {
+        Text(fehler).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.warnung)
+      }
+      switch lager.stand {
+      case .laedt:
+        Text("Lädt, \(lager.anteil.formatted(.percent.precision(.fractionLength(0))))")
+          .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
+      case .fehlt, .pausiert:
+        Button(Netz.gemeinsam.stand == .mobil ? "Im WLAN laden" : lager.stand == .fehlt ? "Laden" : "Weiter") {
+          lager.laden(mobilErlaubt: false)
+        }
+        .buttonStyle(Hauptknopf())
+      case .prueft, .importiert:
+        Text("Wird geprüft").font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
+      case .bereit: EmptyView()
+      }
+    }
+    .padding(Gestalt.Mass.innen)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .flaeche(Kante([.obenLinks, .untenRechts], schnitt: 14))
   }
 }
 

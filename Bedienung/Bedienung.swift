@@ -117,12 +117,12 @@ final class Bedienung: XCTestCase {
 
   func testMenues() {
     starten()
-    app.buttons.matching(NSPredicate(format: "label CONTAINS 'Stufe Klein'")).firstMatch.tap()
-    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Groß'")).firstMatch.waitForExistence(timeout: 3))
+    app.buttons.matching(NSPredicate(format: "label CONTAINS 'Stufe Schnell'")).firstMatch.tap()
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Flaggschiff'")).firstMatch.waitForExistence(timeout: 3))
     foto("stufen")
-    app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mittel'")).firstMatch.tap()
-    XCTAssertTrue(app.staticTexts["Mittel muss einmal geladen werden"].waitForExistence(timeout: 3))
-    foto("mittel")
+    app.buttons.matching(NSPredicate(format: "label CONTAINS 'Flaggschiff'")).firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["Flaggschiff muss einmal geladen werden"].waitForExistence(timeout: 3))
+    foto("flaggschiff")
     app.buttons["Anhängen"].tap()
     XCTAssertTrue(app.buttons["Fotos"].waitForExistence(timeout: 3))
     foto("plus")

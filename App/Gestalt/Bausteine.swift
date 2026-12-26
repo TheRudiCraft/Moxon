@@ -159,7 +159,8 @@ extension View {
           .allowsHitTesting(false)
         }
       }
-      .scrollEdgeEffectStyle(.soft, for: .all)
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
+      .scrollEdgeEffectStyle(.hard, for: .top)
     } else {
       safeAreaInset(edge: .bottom, spacing: 0) {
         inhalt().background(Gestalt.Farbe.hintergrund.opacity(0.94), ignoresSafeAreaEdges: .bottom)

@@ -50,6 +50,12 @@ final class Gespraech: Identifiable {
   /// Die Dateien der KI für diese Stufe.
   var lager: Modelllager? { zentrale.betrieb.lager[chat.stufe] }
 
+  /// So lang darf das Gespräch werden. llama.cpp vergrößert seinen Speicher bei Bedarf.
+  private var kontext: Int {
+    let modell = lager?.modell ?? chat.stufe.modell
+    return modell.technik == .llama ? max(modell.kontext, 32_768) : modell.kontext
+  }
+
   // MARK: Einstellungen des Chats
 
   func aendern(_ aenderung: (inout Unterhaltung) -> Void) {
@@ -58,7 +64,6 @@ final class Gespraech: Identifiable {
   }
 
   func stufeWaehlen(_ stufe: Modell.Stufe) {
-    guard stufe.modell != nil else { return }
     aendern { $0.stufe = stufe }
     zentrale.einstellungen.stufe = stufe
     zentrale.betrieb.vorladen(stufe)
@@ -185,19 +190,17 @@ final class Gespraech: Identifiable {
   // MARK: Antworten
 
   private func passt(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Bool {
-    guard let kontext = chat.stufe.modell?.kontext else { return false }
     return Gedaechtnis.fragePasst(auftrag(frage, nach: verlauf), kontext: kontext)
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
-    // llama.cpp kann vorerst nur Text und Nachdenken.
-    let werkzeuge =
-      zentrale.betrieb.technik(chat.stufe) == .llama
-      ? [] : zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
+    let werkzeuge = zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
+    let bild = zentrale.betrieb.bildlager(chat.stufe)
     return Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
       anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
-      denken: chat.denken, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge)
+      denken: chat.denken, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
+      bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil)
   }
 
   private static func dateien(_ nachrichten: [Nachricht]) -> [Anhang] {
@@ -269,7 +272,7 @@ final class Gespraech: Identifiable {
     // Passt ein Bild nicht in den Speicher, beschreibt es Apples Modell.
     let frage = try await bilderVorbereiten(frage, laufend)
     let auftrag = auftrag(frage, nach: verlauf)
-    let kontext = chat.stufe.modell?.kontext ?? 8192
+    let kontext = self.kontext
     let lage = Pluginlage(
       frage: frage.text,
       gesagt: verlauf.filter { $0.rolle == .ich }.map(\.text).joined(separator: "\n"),
@@ -283,7 +286,12 @@ final class Gespraech: Identifiable {
     let plugins = zentrale.plugins
 
     let anzeige = Task { await laufend.anzeigen() }
-    defer { anzeige.cancel() }
+    // Beendet iOS die App mittendrin, etwa bei Hitze, ist der Text bis dahin trotzdem da.
+    let sicherung = Task { await zwischendurchSichern(laufend) }
+    defer {
+      anzeige.cancel()
+      sicherung.cancel()
+    }
     while true {
       laufend.phase = zentrale.betrieb.stand == .bereit ? .wartet : .startet
       let puffer = laufend.puffer
@@ -311,16 +319,33 @@ final class Gespraech: Identifiable {
     await laufend.ausschreiben()
   }
 
+  private func zwischendurchSichern(_ laufend: Laufend) async {
+    var gesichert = 0
+    while !Task.isCancelled {
+      try? await Task.sleep(for: .seconds(3))
+      let (text, gedanken) = (laufend.puffer.text, laufend.puffer.gedanken)
+      guard !Task.isCancelled, text.utf8.count + gedanken.utf8.count != gesichert,
+        let stelle = chat.nachrichten.lastIndex(where: { $0.id == laufend.id })
+      else { continue }
+      gesichert = text.utf8.count + gedanken.utf8.count
+      chat.nachrichten[stelle].text = text
+      chat.nachrichten[stelle].gedanken = gedanken
+      sichern()
+    }
+  }
+
   private func bilderVorbereiten(_ frage: Nachricht, _ laufend: Laufend) async throws -> Nachricht {
     var frage = frage
-    guard !frage.bilder.isEmpty, zentrale.betrieb.technik(chat.stufe) == .mlx, let modell = chat.stufe.modell,
-      Geraet.ramFrei > 0
-    else { return frage }
-    // Der Platz zählt erst, wenn die KI geladen ist.
-    laufend.phase = .startet
-    try await zentrale.betrieb.dran("Bild vorbereiten", chat.stufe) { _ in }
-    guard Geraet.ramFrei < modell.bildBedarf else { return frage }
-    Protokoll.gemeinsam.schreiben("Zu wenig RAM für den Bildteil, frei \(Geraet.ramFrei.alsGroesse)")
+    guard !frage.bilder.isEmpty, let modell = lager?.modell else { return frage }
+    // llama.cpp sieht Bilder nur mit dem Bildteil. Fehlt er, beschreibt Apples Modell das Bild.
+    if modell.technik != .llama || zentrale.betrieb.bildlager(chat.stufe)?.stand == .bereit {
+      guard Geraet.ramFrei > 0 else { return frage }
+      // Der Platz zählt erst, wenn die KI geladen ist.
+      laufend.phase = .startet
+      try await zentrale.betrieb.dran("Bild vorbereiten", chat.stufe) { _ in }
+      guard Geraet.ramFrei < modell.bildBedarf else { return frage }
+      Protokoll.gemeinsam.schreiben("Zu wenig RAM für den Bildteil, frei \(Geraet.ramFrei.alsGroesse)")
+    }
     laufend.phase = .bild
     for stelle in frage.anhaenge.indices where frage.anhaenge[stelle].art == .bild {
       frage.anhaenge[stelle].auszug = await Bildbeschreiber.beschreiben(

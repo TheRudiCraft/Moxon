@@ -43,7 +43,7 @@ final class ArchivTests: XCTestCase {
     var chat = Unterhaltung()
     chat.nachrichten = [Nachricht(rolle: .ich, text: "a"), Nachricht(rolle: .ki, text: "halb", stand: .laeuft)]
     try archiv.sichern(chat)
-    XCTAssertEqual(archiv.laden()[0].nachrichten[1].stand, .gestoppt)
+    XCTAssertEqual(archiv.laden()[0].nachrichten[1].stand, .fehler("Die App wurde mittendrin beendet."))
   }
 
   func testKaputteDateiReisstNichtsMitUndBleibtLiegen() throws {

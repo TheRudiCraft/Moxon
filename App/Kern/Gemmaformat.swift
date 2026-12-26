@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
+import Foundation
+
+/// So sieht ein Gespräch für Gemma 4 aus, wenn man es ohne die Vorlage des Modells aufbaut.
+/// llama.cpp kann die Vorlage nicht lesen, deshalb steht sie hier nachgebaut. `KI prüfen` mit
+/// llama.cpp vergleicht das Ergebnis mit der echten Vorlage aus der Datei des Modells.
+enum Gemmaformat {
+  enum Teil: Equatable, Sendable {
+    /// Steuerzeichen wie `<turn|>`.
+    case steuer(String)
+    /// Text von Menschen, KI und Plugins. Wird nie als Steuerzeichen gelesen.
+    case text(String)
+    /// Ein Bild, mit dem Dateinamen im Ordner für Anhänge.
+    case bild(String)
+  }
+
+  /// Das Gespräch bis zum Anfang der neuen Antwort. `marke` zeigt auf die Stelle, bis zu der
+  /// bei der nächsten Frage alles gleich bleibt: nach dem Beginn der Antwort, vor allem, was
+  /// später nicht in den Verlauf kommt.
+  static func gespraech(
+    _ auftrag: Auftrag, verlauf: [Nachricht], mitBildern: Bool
+  ) -> (teile: [Teil], marke: Int) {
+    var teile: [Teil] = [.steuer("<bos>")]
+    if !auftrag.anweisung.isEmpty || auftrag.denken || !auftrag.werkzeuge.isEmpty {
+      teile.append(.steuer("<|turn>system\n" + (auftrag.denken ? "<|think|>\n" : "")))
+      teile.append(.text(auftrag.anweisung.trimmingCharacters(in: .whitespacesAndNewlines)))
+      for werkzeug in auftrag.werkzeuge { teile += beschreibung(werkzeug) }
+      teile.append(.steuer("<turn|>\n"))
+    }
+    for nachricht in verlauf + [auftrag.frage] {
+      let ich = nachricht.rolle == .ich
+      teile.append(.steuer("<|turn>\(ich ? "user" : "model")\n"))
+      if ich, mitBildern {
+        for bild in nachricht.bilder where bild.auszug == nil { teile.append(.bild(bild.ablage)) }
+      }
+      teile.append(.text(nachricht.fuerKI.trimmingCharacters(in: .whitespacesAndNewlines)))
+      teile.append(.steuer("<turn|>\n"))
+    }
+    teile.append(.steuer("<|turn>model\n"))
+    let marke = teile.count
+    // Ohne Nachdenken setzt die Vorlage einen leeren Gedankengang davor.
+    if !auftrag.denken { teile.append(.steuer("<|channel>thought\n<channel|>")) }
+    return (teile, marke)
+  }
+
+  /// Text in den Anführungszeichen von Gemma 4.
+  private static func zitat(_ text: String) -> [Teil] {
+    [.steuer("<|\"|>"), .text(text), .steuer("<|\"|>")]
+  }
+
+  private static func beschreibung(_ werkzeug: Werkzeug) -> [Teil] {
+    var teile: [Teil] = [.steuer("<|tool>"), .text("declaration:\(werkzeug.name){description:")]
+    teile += zitat(werkzeug.erklaerung)
+    teile.append(.text(",parameters:{"))
+    if !werkzeug.angaben.isEmpty {
+      teile.append(.text("properties:{"))
+      let sortiert = werkzeug.angaben.sorted { $0.name.lowercased() < $1.name.lowercased() }
+      for (nummer, angabe) in sortiert.enumerated() {
+        teile.append(.text((nummer > 0 ? "," : "") + "\(angabe.name):{"))
+        if !angabe.erklaerung.isEmpty {
+          teile.append(.text("description:"))
+          teile += zitat(angabe.erklaerung)
+          teile.append(.text(","))
+        }
+        teile.append(.text("type:"))
+        teile += zitat(angabe.art.rawValue.uppercased())
+        teile.append(.text("}"))
+      }
+      teile.append(.text("},"))
+    }
+    let pflicht = werkzeug.angaben.filter(\.pflicht)
+    if !pflicht.isEmpty {
+      teile.append(.text("required:["))
+      for (nummer, angabe) in pflicht.enumerated() {
+        if nummer > 0 { teile.append(.text(",")) }
+        teile += zitat(angabe.name)
+      }
+      teile.append(.text("],"))
+    }
+    teile.append(.text("type:"))
+    teile += zitat("OBJECT")
+    teile += [.text("}}"), .steuer("<tool|>")]
+    return teile
+  }
+
+  /// Was die KI nach einem Werkzeug zu lesen bekommt.
+  static func ergebnis(_ werkzeug: String, _ text: String) -> [Teil] {
+    [.steuer("<|tool_response>"), .text("response:\(werkzeug){value:")] + zitat(text)
+      + [.text("}"), .steuer("<tool_response|>")]
+  }
+
+  /// Liest, was zwischen `<|tool_call>` und `<tool_call|>` steht:
+  /// `call:name{ort:<|"|>Köln<|"|>,tage:3}`. `nil`, wenn es nicht zu verstehen ist.
+  static func aufruf(_ roh: String) -> Werkzeugaufruf? {
+    let zeichen = Array(roh.trimmingCharacters(in: .whitespacesAndNewlines))
+    let anfuehrung = Array("<|\"|>")
+    guard roh.contains("call:"), let klammer = zeichen.firstIndex(of: "{"), zeichen.last == "}" else { return nil }
+    let kopf = String(zeichen[..<klammer])
+    guard let start = kopf.range(of: "call:") else { return nil }
+    let name = kopf[start.upperBound...].trimmingCharacters(in: .whitespaces)
+    guard !name.isEmpty else { return nil }
+
+    var stelle = klammer + 1
+    let ende = zeichen.count - 1
+    func istAnfuehrung(_ i: Int) -> Bool {
+      i + anfuehrung.count <= ende && Array(zeichen[i..<i + anfuehrung.count]) == anfuehrung
+    }
+    var angaben: [String: String] = [:]
+    while stelle < ende {
+      guard let punkt = zeichen[stelle..<ende].firstIndex(of: ":") else { return nil }
+      let schluessel = String(zeichen[stelle..<punkt]).trimmingCharacters(in: CharacterSet(charactersIn: " ,\n\"'"))
+      stelle = punkt + 1
+      var wert = ""
+      var tiefe = 0
+      var imText = false
+      while stelle < ende {
+        if istAnfuehrung(stelle) {
+          imText.toggle()
+          stelle += anfuehrung.count
+          continue
+        }
+        let c = zeichen[stelle]
+        if !imText {
+          if c == "{" || c == "[" { tiefe += 1 }
+          if c == "}" || c == "]" { tiefe -= 1 }
+          if c == ",", tiefe == 0 { break }
+        }
+        wert.append(c)
+        stelle += 1
+      }
+      stelle += 1
+      if !schluessel.isEmpty { angaben[schluessel] = wert.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+    return Werkzeugaufruf(name, angaben)
+  }
+}

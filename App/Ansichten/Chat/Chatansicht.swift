@@ -33,6 +33,9 @@ struct Chatansicht: View {
       .background(Gestalt.Farbe.hintergrund)
       .untereLeiste { Eingabefeld(gespraech: gespraech).id(gespraech.id) }
       .navigationBarTitleDisplayMode(.inline)
+      // Hinter dem Chatnamen darf beim Scrollen kein Text durchscheinen.
+      .toolbarBackground(Gestalt.Farbe.hintergrund, for: .navigationBar)
+      .toolbarBackgroundVisibility(.visible, for: .navigationBar)
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button(action: menue) { Image(systemName: "line.3.horizontal.decrease").symbolVariant(.none) }
@@ -65,7 +68,7 @@ struct Chatansicht: View {
             Text(stufe.name)
             Text(stufe.beschreibung)
           }
-          .disabled(stufe.modell == nil || gespraech.antwortet)
+          .disabled(gespraech.antwortet)
         }
       }
       if !gespraech.chat.nachrichten.isEmpty, !gespraech.chat.privat {

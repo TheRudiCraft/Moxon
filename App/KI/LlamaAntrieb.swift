@@ -7,10 +7,12 @@
   import Foundation
   import llama
 
-  /// Rechnet mit llama.cpp auf der Grafikeinheit, zum Vergleich mit MLX.
+  /// Rechnet mit llama.cpp auf der Grafikeinheit.
   ///
-  /// Kann nur Text und Nachdenken. Bilder und Werkzeuge fehlen noch. Der Aufbau des Gesprächs
-  /// entspricht dem, was die Vorlage von Gemma 4 ergibt.
+  /// Gemma 4 schaut meist nur auf die letzten paar hundert Token (Sliding Window). llama.cpp hält
+  /// dafür nur einen kleinen Ring (`swa_full = false`), das spart viel RAM. Zurückspulen geht dann
+  /// nur ein kurzes Stück. Damit bei der nächsten Frage trotzdem nicht der ganze Chat neu gelesen
+  /// werden muss, merkt sich der Antrieb den Ring an der Stelle, bis zu der alles gleich bleibt.
   actor LlamaAntrieb: Antrieb {
     nonisolated let rechnet = DispatchGroup()
     private nonisolated let halt = Haltesignal()
@@ -20,14 +22,53 @@
     private var lauf: OpaquePointer?
     private var woerter: OpaquePointer?
     private var modell: Modell?
-    /// Was gerade im Gesprächsspeicher steht, Token für Token.
+    /// Was gerade im Gesprächsspeicher steht, Token für Token. Bilder stehen mit ihrer eigenen
+    /// negativen Nummer darin, so oft wie sie Platz brauchen.
     private var imSpeicher: [llama_token] = []
+    /// Der Ring an der letzten Stelle, bis zu der bei der nächsten Frage alles gleich bleibt.
+    private var zwischenstand: Zwischenstand?
+    /// Der ganze Gesprächsspeicher, solange das Modell nicht im RAM ist.
+    private var gemerkt: Gemerkt?
+    /// Der Bildteil, nur während eine Antwort mit Bildern entsteht.
+    private var sehen: OpaquePointer?
+
+    private struct Zwischenstand {
+      let ids: [llama_token]
+      let daten: [UInt8]
+    }
+
+    private struct Gemerkt {
+      let kennung: String
+      let genauigkeit: Modell.Genauigkeit
+      let ids: [llama_token]
+      let daten: [UInt8]
+    }
+
+    /// Ein Stück der Eingabe.
+    private enum Eingabe {
+      case token([llama_token])
+      case bild(OpaquePointer, nummer: llama_token, anzahl: Int)
+
+      var ids: [llama_token] {
+        switch self {
+        case .token(let token): token
+        case .bild(_, let nummer, let anzahl): Array(repeating: nummer, count: anzahl)
+        }
+      }
+    }
 
     private static let einmal: Void = {
       llama_log_set(
         { stufe, text, _ in
+          guard let text else { return }
+          let zeile = String(cString: text)
+          Speicherbericht.gemeinsam.lesen(zeile)
+          if stufe == GGML_LOG_LEVEL_ERROR { Protokoll.gemeinsam.schreiben("llama: \(zeile)") }
+        }, nil)
+      mtmd_helper_log_set(
+        { stufe, text, _ in
           guard stufe == GGML_LOG_LEVEL_ERROR, let text else { return }
-          Protokoll.gemeinsam.schreiben("llama: \(String(cString: text))")
+          Protokoll.gemeinsam.schreiben("llama Bildteil: \(String(cString: text))")
         }, nil)
       llama_backend_init()
     }()
@@ -49,7 +90,15 @@
         try Task.checkCancellation()
         throw Llamafehler.laden
       }
-      guard let lauf = Self.rahmen(daten, groesse: modell.kontext) else {
+      // Reicht es nicht für die volle Größe, dann eben kleiner.
+      var groesse = modell.kontext
+      var lauf = Self.rahmen(daten, groesse: groesse, genauigkeit: modell.genauigkeit)
+      while lauf == nil, groesse > 4096 {
+        groesse /= 2
+        Protokoll.gemeinsam.schreiben("llama: versuche es mit \(groesse) Token")
+        lauf = Self.rahmen(daten, groesse: groesse, genauigkeit: modell.genauigkeit)
+      }
+      guard let lauf else {
         llama_model_free(daten)
         throw Llamafehler.laden
       }
@@ -57,41 +106,100 @@
       self.lauf = lauf
       woerter = llama_model_get_vocab(daten)
       self.modell = modell
+      Protokoll.gemeinsam.schreiben(
+        "llama: \(platz) Token, Gesprächsspeicher \(modell.genauigkeit.name), "
+          + "\(Speicherbericht.gemeinsam.bytes / 1_000_000) MB, Fenster \(llama_model_n_swa(daten))")
+
+      if let gemerkt, gemerkt.kennung == modell.kennung, gemerkt.genauigkeit == modell.genauigkeit,
+        gemerkt.ids.count < platz, zustandSetzen(gemerkt.daten, flags: 0)
+      {
+        imSpeicher = gemerkt.ids
+      } else {
+        zwischenstand = nil
+      }
+      gemerkt = nil
     }
 
     func entladen() async {
-      if let lauf { llama_free(lauf) }
+      if let lauf, let modell, imSpeicher.count >= 1000, let daten = zustand(flags: 0, hoechstens: 700_000_000) {
+        gemerkt = Gemerkt(kennung: modell.kennung, genauigkeit: modell.genauigkeit, ids: imSpeicher, daten: daten)
+        llama_free(lauf)
+      } else if let lauf {
+        llama_free(lauf)
+      }
       if let daten { llama_model_free(daten) }
+      bildteilFreigeben()
       lauf = nil
       daten = nil
       woerter = nil
       imSpeicher = []
     }
 
-    private static func rahmen(_ daten: OpaquePointer, groesse: Int) -> OpaquePointer? {
+    func verwerfen() async {
+      gemerkt = nil
+      zwischenstand = nil
+      if lauf != nil { vergessen() }
+    }
+
+    private static func rahmen(
+      _ daten: OpaquePointer, groesse: Int, genauigkeit: Modell.Genauigkeit
+    ) -> OpaquePointer? {
       var rahmen = llama_context_default_params()
       rahmen.n_ctx = UInt32(groesse)
       rahmen.n_batch = 512
       rahmen.n_ubatch = 512
+      rahmen.swa_full = false
+      switch genauigkeit {
+      case .voll: break
+      case .acht: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q8_0, GGML_TYPE_Q8_0)
+      case .fuenf: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q5_0, GGML_TYPE_Q5_0)
+      case .vier: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q4_0, GGML_TYPE_Q4_0)
+      }
+      Speicherbericht.gemeinsam.leeren()
       return llama_init_from_model(daten, rahmen)
     }
 
     private var platz: Int { lauf.map { Int(llama_n_ctx($0)) } ?? 0 }
 
-    /// Verdoppelt den Gesprächsspeicher, solange genug RAM frei ist, und liest alles neu hinein.
-    private func vergroessern() throws -> Bool {
+    /// Verdoppelt den Gesprächsspeicher, solange genug RAM frei ist. Der berechnete Inhalt zieht
+    /// mit um, nur wenn das nicht klappt, wird `bisher` neu gelesen.
+    private func vergroessern(bisher: [Eingabe], bis grenze: Int = Denkwaechter.modellgrenze) throws -> Bool {
+      let neu = min(platz * 2, grenze)
+      guard let daten, let modell, modell.waechst, neu > platz else { return false }
+      let groesse = lauf.map { Int(llama_state_seq_get_size_ext($0, 0, 0)) } ?? 0
       let frei = Geraet.ramFrei
-      let neu = min(platz * 2, Denkwaechter.modellgrenze)
-      guard let daten, neu > platz, frei == 0 || frei > 2 * Denkwaechter.ramReserve else { return false }
-      let bisher = imSpeicher
+      guard frei == 0 || frei > 2 * Denkwaechter.ramReserve + Int64(groesse) else { return false }
+      let ids = imSpeicher
+      let inhalt = ids.isEmpty ? nil : zustand(flags: 0, hoechstens: .max)
       let alt = platz
       llama_free(lauf)
-      lauf = Self.rahmen(daten, groesse: neu) ?? Self.rahmen(daten, groesse: alt)
+      lauf =
+        Self.rahmen(daten, groesse: neu, genauigkeit: modell.genauigkeit)
+        ?? Self.rahmen(daten, groesse: alt, genauigkeit: modell.genauigkeit)
       imSpeicher = []
       guard lauf != nil else { throw Llamafehler.rechnen }
-      _ = try einlesen(bisher + [0], nur: bisher.count)
+      if let inhalt, zustandSetzen(inhalt, flags: 0) {
+        imSpeicher = ids
+      } else if !ids.isEmpty {
+        zwischenstand = nil
+        _ = try einlesen(bisher, marke: 0)
+      }
       Protokoll.gemeinsam.schreiben("llama: Gesprächsspeicher jetzt \(platz) Token")
       return platz > alt
+    }
+
+    private func zustand(flags: llama_state_seq_flags, hoechstens: Int) -> [UInt8]? {
+      guard let lauf else { return nil }
+      let groesse = llama_state_seq_get_size_ext(lauf, 0, flags)
+      guard groesse > 0, groesse <= hoechstens else { return nil }
+      var puffer = [UInt8](repeating: 0, count: groesse)
+      let geschrieben = llama_state_seq_get_data_ext(lauf, &puffer, groesse, 0, flags)
+      return geschrieben == groesse ? puffer : nil
+    }
+
+    private func zustandSetzen(_ daten: [UInt8], flags: llama_state_seq_flags) -> Bool {
+      guard let lauf else { return false }
+      return llama_state_seq_set_data_ext(lauf, daten, daten.count, 0, flags) == daten.count
     }
 
     nonisolated func jetztAntworten() { sofort.setzen(true) }
@@ -104,9 +212,13 @@
       ereignis: @escaping @Sendable (Ereignis) -> Void
     ) async throws -> Antwortergebnis {
       rechnet.enter()
+      var drin = true
+      var chunks: [OpaquePointer] = []
       defer {
         halt.fertig()
-        rechnet.leave()
+        for stueck in chunks { mtmd_input_chunks_free(stueck) }
+        bildteilFreigeben()
+        if drin { rechnet.leave() }
       }
       halt.beginnen()
       sofort.setzen(false)
@@ -114,14 +226,21 @@
       guard let modell, lauf != nil else { throw Antriebsfehler.nichtGeladen }
 
       let beginn = ContinuousClock.now
-      var verlauf = Gedaechtnis.behalten(auftrag, kontext: modell.kontext)
-      var frage = gespraech(auftrag, verlauf: verlauf)
-      if frage.count > platz - 512, !verlauf.isEmpty {
+      bildteilLaden(auftrag)
+
+      // Erst wachsen, dann vergessen: Der Verlauf bleibt, bis es wirklich eng wird.
+      let alles = auftrag.verlauf.reduce(Gedaechtnis.schaetzung(vorspann: auftrag)) { $0 + zaehlen($1) }
+      while alles + zaehlen(auftrag.frage) + Gedaechtnis.reserve > platz,
+        try vergroessern(bisher: imSpeicherAlsEingabe, bis: max(modell.kontext, 32_768))
+      {}
+      var verlauf = Gedaechtnis.behalten(auftrag, kontext: platz) { zaehlen($0) }
+      var (frage, marke) = try umsetzen(Gemmaformat.gespraech(auftrag, verlauf: verlauf, mitBildern: sehen != nil), &chunks)
+      while laenge(frage) > platz - 512, try vergroessern(bisher: imSpeicherAlsEingabe) {}
+      if laenge(frage) > platz - 512, !verlauf.isEmpty {
         verlauf = []
-        frage = gespraech(auftrag, verlauf: verlauf)
+        (frage, marke) = try umsetzen(Gemmaformat.gespraech(auftrag, verlauf: [], mitBildern: sehen != nil), &chunks)
       }
-      while frage.count > platz - 512, try vergroessern() {}
-      guard frage.count <= platz - 64 else { throw Llamafehler.zuLang }
+      guard laenge(frage) <= platz - 64 else { throw Llamafehler.zuLang }
 
       var waechter = Denkwaechter()
       var gesamt = Ausbeute()
@@ -133,26 +252,91 @@
       var denkende: Denkende?
       var zusammengefasst = false
       var erste = true
+      var aufrufe = 0
+      var nachgehakt = false
+      var ergebnisse: [String] = []
+      var versuche = 0
 
       while true {
-        let schon = try einlesen(frage + vorsatz)
-        if erste { (wiederverwendet, gelesen, erste) = (schon, frage.count - schon, false) }
+        var bisher = frage + [.token(vorsatz)]
+        let schon: Int
+        do {
+          schon = try einlesen(bisher, marke: marke)
+        } catch Llamafehler.rechnen where versuche < 2 && !Task.isCancelled {
+          versuche += 1
+          try neuAufbauen()
+          continue
+        }
+        if erste { (wiederverwendet, gelesen, erste) = (schon, laenge(frage) - schon, false) }
         if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
 
-        let runde = try schreiben(
-          hoechstens: Gedaechtnis.laengsteAntwort, temperatur: modell.temperatur,
-          gedanken: gedanken, denkt: denkt, waechter: &waechter, ereignis: ereignis)
-        gesamt.dazu(runde)
-        if !runde.gedanken.isEmpty { denkende = denkende ?? (runde.fertigGedacht ? .fertig : nil) }
+        // Eine Antwort kann aus mehreren Runden bestehen, nach jedem Werkzeug geht es weiter.
+        var runde: Ausbeute
+        while true {
+          runde = try schreiben(
+            werkzeuge: !auftrag.werkzeuge.isEmpty, temperatur: modell.temperatur, gedanken: gedanken,
+            denkt: denkt, waechter: &waechter, bisher: &bisher, versuche: &versuche, ereignis: ereignis)
+          gesamt.dazu(runde)
+          (gedanken, denkt) = (runde.gedanken, runde.denkt)
+          if !runde.gedanken.isEmpty { denkende = denkende ?? (runde.fertigGedacht ? .fertig : nil) }
+          guard let roh = runde.aufruf else { break }
+
+          aufrufe += 1
+          let aufruf = Gemmaformat.aufruf(roh)
+          if aufruf == nil { Protokoll.gemeinsam.schreiben("llama: unbrauchbarer Werkzeugaufruf") }
+          // Solange die Werkzeuge arbeiten, ist die Grafikeinheit frei.
+          llama_synchronize(lauf)
+          rechnet.leave()
+          drin = false
+          let antwort =
+            if let aufruf, aufrufe <= auftrag.aufrufe {
+              await ausfuehren(aufruf)
+            } else if aufruf == nil {
+              "Der Aufruf war nicht zu verstehen. Antworte ohne Werkzeug."
+            } else {
+              "Mehr Aufrufe gehen nicht. Antworte jetzt mit dem, was du schon weißt."
+            }
+          rechnet.enter()
+          drin = true
+          if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
+          ergebnisse.append(antwort)
+          if aufrufe > auftrag.aufrufe + 2 { break }
+          let zusatz = try umsetzen((Gemmaformat.ergebnis(aufruf?.werkzeug ?? "unbekannt", antwort), 0), &chunks).0
+          while imSpeicher.count + laenge(zusatz) > platz - 512, try vergroessern(bisher: bisher) {}
+          guard imSpeicher.count + laenge(zusatz) < platz - 8 else {
+            runde.ende = .abgeschnitten
+            gesamt.ende = .abgeschnitten
+            break
+          }
+          try anhaengen(zusatz, &bisher, &versuche)
+        }
+
+        // Kleine Modelle hören nach einem Werkzeug manchmal auf, ohne etwas zu schreiben.
+        if runde.eingriff == nil, aufrufe > 0, !gesamt.schrieb, runde.ende == .fertig, !nachgehakt {
+          nachgehakt = true
+          Protokoll.gemeinsam.schreiben("llama: keine Antwort nach dem Werkzeug, hakt nach")
+          var mit = auftrag
+          mit.werkzeuge = []
+          mit.frage.text += "\n\n[Ergebnisse der Plugins]\n" + ergebnisse.joined(separator: "\n\n")
+          (frage, marke) = try umsetzen(Gemmaformat.gespraech(mit, verlauf: verlauf, mitBildern: sehen != nil), &chunks)
+          (gedanken, denkt, vorsatz) = ("", false, [])
+          continue
+        }
         guard var eingriff = runde.eingriff else { break }
 
+        // Beim Weiterdenken beginnt die Antwort neu, die Ergebnisse der Plugins stehen dann in der Frage.
+        var mit = auftrag
+        if !ergebnisse.isEmpty {
+          mit.frage.text += "\n\n[Ergebnisse der Plugins]\n" + ergebnisse.joined(separator: "\n\n")
+          mit.werkzeuge = []
+        }
         // Ist es nur eng, hilft es vielleicht, den alten Chat zusammenzufassen.
         if case .antworten(let stand, .kontextVoll) = eingriff, !zusammengefasst, !verlauf.isEmpty {
           zusammengefasst = true
           verlauf = try zusammenfassen(verlauf)
-          frage = gespraech(auftrag, verlauf: verlauf)
           eingriff = .zurueck(String(stand.dropLast(Denkwaechter.schlussVoll.count)))
         }
+        (frage, marke) = try umsetzen(Gemmaformat.gespraech(mit, verlauf: verlauf, mitBildern: sehen != nil), &chunks)
         switch eingriff {
         case .zurueck(let stand):
           (gedanken, denkt) = (stand, true)
@@ -171,10 +355,12 @@
 
       var messung: Antwortmessung?
       if gesamt.token > 0 {
-        messung = Antwortmessung(
+        var werte = Antwortmessung(
           bisErstesWort: beginn.duration(to: gesamt.erstesWortUm ?? .now) / .seconds(1), schreibdauer: gesamt.dauer,
           token: gesamt.token, gelesen: gelesen, wiederverwendet: wiederverwendet, gedacht: gesamt.gedacht,
           denkende: denkende, ramSpitze: gesamt.ramSpitze)
+        werte.kv = Speicherbericht.gemeinsam.bytes
+        messung = werte
       }
       return Antwortergebnis(ende: gesamt.ende, messung: messung, denkende: denkende)
     }
@@ -186,21 +372,31 @@
       return [Nachricht(rolle: .ich, text: "Worum ging es bisher?"), Nachricht(rolle: .ki, text: kurz)]
     }
 
-    /// Eine kleine Frage neben dem Gespräch. Danach muss der Speicher neu gefüllt werden.
+    /// Eine kleine Frage neben dem Gespräch. Der berechnete Chat liegt so lange beiseite.
     private func kurzfragen(_ frage: String, hoechstens token: Int) throws -> String {
       let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: "")
-      let gelesen = gespraech(auftrag, verlauf: [])
-      guard gelesen.count < platz - token else { return "" }
-      _ = try einlesen(gelesen)
+      var chunks: [OpaquePointer] = []
+      let (gelesen, _) = try umsetzen(Gemmaformat.gespraech(auftrag, verlauf: [], mitBildern: false), &chunks)
+      guard laenge(gelesen) < platz - token else { return "" }
+      let ids = imSpeicher
+      let stand = zwischenstand
+      let beiseite = ids.isEmpty ? nil : zustand(flags: 0, hoechstens: 300_000_000)
+      _ = try einlesen(gelesen, marke: 0)
       let antwort = Sammler()
       var waechter = Denkwaechter()
+      var (bisher, versuche) = (gelesen, 2)
       _ = try schreiben(
-        hoechstens: token, temperatur: 0, gedanken: "", denkt: false, waechter: &waechter
+        werkzeuge: false, temperatur: 0, gedanken: "", denkt: false, waechter: &waechter, bisher: &bisher,
+        versuche: &versuche, hoechstens: token
       ) {
         if case .text(let text) = $0 { antwort.text += text }
       }
       llama_synchronize(lauf)
       vergessen()
+      if let beiseite, zustandSetzen(beiseite, flags: 0) {
+        imSpeicher = ids
+        zwischenstand = stand
+      }
       return antwort.text
     }
 
@@ -220,25 +416,105 @@
 
     nonisolated func stoppen() async -> Bool { halt.anhalten() }
 
+    // MARK: Bilder
+
+    private func bildteilLaden(_ auftrag: Auftrag) {
+      let bilder = (auftrag.verlauf + [auftrag.frage]).flatMap(\.bilder).filter { $0.auszug == nil }
+      guard !bilder.isEmpty, let daten, let pfad = auftrag.bildteil?.path else { return }
+      var angaben = mtmd_context_params_default()
+      angaben.use_gpu = true
+      angaben.print_timings = false
+      sehen = mtmd_init_from_file(pfad, daten, angaben)
+      if sehen == nil { Protokoll.gemeinsam.schreiben("llama: Bildteil ließ sich nicht laden") }
+      ordnerDerBilder = auftrag.anhaenge
+    }
+
+    private var ordnerDerBilder = URL(fileURLWithPath: "/")
+
+    private func bildteilFreigeben() {
+      if let sehen { mtmd_free(sehen) }
+      sehen = nil
+    }
+
+    /// Ein Bild als Stücke der Eingabe. Die Stücke leben, bis die Antwort fertig ist.
+    private func bild(_ name: String, _ chunks: inout [OpaquePointer]) -> [Eingabe] {
+      guard let sehen else { return [] }
+      let pfad = ordnerDerBilder.appending(path: name).path
+      let huelle = mtmd_helper_bitmap_init_from_file(sehen, pfad, false, mtmd_helper_init_opt_default())
+      guard let karte = huelle.bitmap, let stuecke = mtmd_input_chunks_init() else {
+        Protokoll.gemeinsam.schreiben("llama: Bild nicht lesbar")
+        return []
+      }
+      chunks.append(stuecke)
+      defer { mtmd_bitmap_free(karte) }
+      let ergebnis = String(cString: mtmd_default_marker()).withCString { marke -> Int32 in
+        var text = mtmd_input_text()
+        text.text = marke
+        text.text_len = strlen(marke)
+        text.add_special = false
+        text.parse_special = true
+        var bilder: [OpaquePointer?] = [karte]
+        return mtmd_tokenize(sehen, stuecke, &text, &bilder, 1)
+      }
+      guard ergebnis == 0 else {
+        Protokoll.gemeinsam.schreiben("llama: Bild nicht zerlegt, Status \(ergebnis)")
+        return []
+      }
+      // Jedes Bild bekommt eine feste Nummer, damit dasselbe Bild beim nächsten Mal erkannt wird.
+      let nummer = -llama_token(truncatingIfNeeded: name.utf8.reduce(5381) { ($0 &* 33 &+ Int($1)) % 1_000_000_007 }) - 1
+      return (0..<mtmd_input_chunks_size(stuecke)).compactMap { stelle in
+        guard let stueck = mtmd_input_chunks_get(stuecke, stelle) else { return nil }
+        if mtmd_input_chunk_get_type(stueck) == MTMD_INPUT_CHUNK_TYPE_TEXT {
+          var anzahl = 0
+          guard let zeiger = mtmd_input_chunk_get_tokens_text(stueck, &anzahl) else { return nil }
+          return .token(Array(UnsafeBufferPointer(start: zeiger, count: anzahl)))
+        }
+        return .bild(stueck, nummer: nummer, anzahl: Int(mtmd_input_chunk_get_n_pos(stueck)))
+      }
+    }
+
     // MARK: Gespräch
 
-    private func gespraech(_ auftrag: Auftrag, verlauf: [Nachricht]) -> [llama_token] {
-      var ergebnis = zerlegen("<bos>", besonders: true)
-      func runde(_ wer: String, _ text: String, denken: Bool = false) {
-        ergebnis += zerlegen("<|turn>\(wer)\n" + (denken ? "<|think|>\n" : ""), besonders: true)
-        // Text von Menschen und KI wird nie als Steuerzeichen gelesen.
-        ergebnis += zerlegen(text.trimmingCharacters(in: .whitespacesAndNewlines), besonders: false)
-        ergebnis += zerlegen("<turn|>\n", besonders: true)
+    private func umsetzen(
+      _ gespraech: (teile: [Gemmaformat.Teil], marke: Int), _ chunks: inout [OpaquePointer]
+    ) throws -> ([Eingabe], Int) {
+      var eingaben: [Eingabe] = []
+      var marke = 0
+      var offen: [llama_token] = []
+      func abschliessen() {
+        if !offen.isEmpty { eingaben.append(.token(offen)) }
+        offen = []
       }
-      if !auftrag.anweisung.isEmpty || auftrag.denken {
-        runde("system", auftrag.anweisung, denken: auftrag.denken)
+      for (nummer, teil) in gespraech.teile.enumerated() {
+        switch teil {
+        case .steuer(let text): offen += zerlegen(text, besonders: true)
+        case .text(let text): offen += zerlegen(text, besonders: false)
+        case .bild(let name):
+          abschliessen()
+          eingaben += bild(name, &chunks)
+        }
+        if nummer + 1 == gespraech.marke { marke = laenge(eingaben) + offen.count }
       }
-      for nachricht in verlauf + [auftrag.frage] {
-        runde(nachricht.rolle == .ich ? "user" : "model", nachricht.fuerKI)
-      }
-      ergebnis += zerlegen("<|turn>model\n", besonders: true)
-      return ergebnis
+      abschliessen()
+      return (eingaben, marke)
     }
+
+    private func laenge(_ eingaben: [Eingabe]) -> Int {
+      eingaben.reduce(0) { summe, eingabe in
+        switch eingabe {
+        case .token(let token): summe + token.count
+        case .bild(_, _, let anzahl): summe + anzahl
+        }
+      }
+    }
+
+    private func zaehlen(_ nachricht: Nachricht) -> Int {
+      zerlegen(nachricht.fuerKI, besonders: false).count + 8
+        + nachricht.bilder.filter { $0.auszug == nil }.count * Gedaechtnis.jeBild
+    }
+
+    /// Nur zum Weiterlesen nach dem Vergrößern, Bilder gehen dabei nicht.
+    private var imSpeicherAlsEingabe: [Eingabe] { imSpeicher.contains { $0 < 0 } ? [] : [.token(imSpeicher)] }
 
     private func zerlegen(_ text: String, besonders: Bool) -> [llama_token] {
       let laenge = Int32(text.utf8.count)
@@ -253,31 +529,93 @@
       return token.count == 1 ? token[0] : nil
     }
 
+    // MARK: Lesen
+
     private func vergessen() {
       llama_memory_clear(llama_get_memory(lauf), true)
       imSpeicher = []
     }
 
-    /// Liest, was noch nicht im Speicher steht. Gibt zurück, wie viele Token schon da waren.
-    private func einlesen(_ frage: [llama_token], nur: Int? = nil) throws -> Int {
-      let bis = nur ?? frage.count
+    /// Lässt sich der Gesprächsspeicher noch bis hierher zurückspulen? Beim Sliding Window nur,
+    /// wenn die Token davor noch im Ring liegen.
+    private func zurueckspulbar(_ stelle: Int) -> Bool {
+      guard let daten else { return false }
+      let fenster = Int(llama_model_n_swa(daten))
+      if fenster == 0 { return true }
+      let aeltestes = Int(llama_memory_seq_pos_min(llama_get_memory(lauf), 0))
+      return aeltestes <= max(0, stelle - fenster + 1)
+    }
+
+    /// Kürzt den Gesprächsspeicher auf den Teil, der zu `ziel` passt. Gibt dessen Länge zurück.
+    private func zurueckspulen(auf ziel: [llama_token]) -> Int {
       var gleich = 0
       // Mindestens ein Token muss neu gelesen werden, sonst gibt es nichts zum Weiterschreiben.
-      while gleich < min(imSpeicher.count, frage.count - 1), imSpeicher[gleich] == frage[gleich] { gleich += 1 }
+      while gleich < min(imSpeicher.count, ziel.count - 1), imSpeicher[gleich] == ziel[gleich] { gleich += 1 }
+      // Ein Bild nie in der Mitte teilen.
+      while gleich > 0, ziel[gleich] < 0, ziel[gleich - 1] == ziel[gleich] { gleich -= 1 }
+
+      if gleich < imSpeicher.count, gleich > 0, !zurueckspulbar(gleich) {
+        if let stand = zwischenstand, stand.ids.count <= gleich, ziel.starts(with: stand.ids),
+          llama_memory_seq_rm(llama_get_memory(lauf), 0, llama_pos(stand.ids.count), -1),
+          zustandSetzen(stand.daten, flags: llama_state_seq_flags(LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY))
+        {
+          imSpeicher = stand.ids
+          return stand.ids.count
+        }
+        gleich = 0
+      }
       if gleich == 0 || !llama_memory_seq_rm(llama_get_memory(lauf), 0, llama_pos(gleich), -1) {
         vergessen()
-        gleich = 0
-      } else {
-        imSpeicher = Array(imSpeicher.prefix(gleich))
+        return 0
       }
-      var stelle = gleich
-      while stelle < bis {
+      imSpeicher = Array(imSpeicher.prefix(gleich))
+      return gleich
+    }
+
+    /// Liest, was noch nicht im Speicher steht. An der Stelle `marke` entsteht ein neuer
+    /// Zwischenstand. Gibt zurück, wie viele Token schon da waren.
+    private func einlesen(_ eingaben: [Eingabe], marke: Int) throws -> Int {
+      let ziel = eingaben.flatMap(\.ids)
+      let gleich = zurueckspulen(auf: ziel)
+      var anfang = 0
+      for eingabe in eingaben {
         if Task.isCancelled { break }
-        let ende = min(stelle + 512, bis)
-        try rechnen(Array(frage[stelle..<ende]))
-        stelle = ende
+        switch eingabe {
+        case .token(let token):
+          var stelle = max(anfang, gleich)
+          let ende = anfang + token.count
+          while stelle < ende {
+            if Task.isCancelled { break }
+            var bis = min(stelle + 512, ende)
+            if stelle < marke, marke < bis { bis = marke }
+            try rechnen(Array(token[(stelle - anfang)..<(bis - anfang)]))
+            stelle = bis
+            if stelle == marke { merken() }
+          }
+          anfang = ende
+        case .bild(let stueck, let nummer, let anzahl):
+          if anfang >= gleich {
+            var neu = llama_pos(0)
+            let status = mtmd_helper_eval_chunk_single(sehen, lauf, stueck, llama_pos(anfang), 0, 512, false, &neu)
+            guard status == 0 else {
+              vergessen()
+              Protokoll.gemeinsam.schreiben("llama: Bild nicht gelesen, Status \(status)")
+              throw Llamafehler.rechnen
+            }
+            imSpeicher += Array(repeating: nummer, count: anzahl)
+          }
+          anfang += anzahl
+        }
       }
       return gleich
+    }
+
+    private func merken() {
+      guard let daten, llama_model_n_swa(daten) > 0 else { return }
+      let flags = llama_state_seq_flags(LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)
+      if let ring = zustand(flags: flags, hoechstens: 500_000_000) {
+        zwischenstand = Zwischenstand(ids: imSpeicher, daten: ring)
+      }
     }
 
     private func rechnen(_ token: [llama_token]) throws {
@@ -287,11 +625,40 @@
       }
       guard status == 0 else {
         vergessen()
-        Protokoll.gemeinsam.schreiben("llama: Rechnen fehlgeschlagen, Status \(status)")
+        Protokoll.gemeinsam.schreiben("llama: Rechnen fehlgeschlagen, Status \(status), iPhone \(Geraet.waerme)")
         throw Llamafehler.rechnen
       }
       imSpeicher += token
     }
+
+    /// Nach einem Rechenfehler, etwa wenn die Grafikeinheit bei Hitze aussetzt: kurz warten und
+    /// den Gesprächsspeicher neu anlegen.
+    private func neuAufbauen() throws {
+      guard let daten, let modell else { throw Llamafehler.rechnen }
+      let groesse = max(platz, 4096)
+      llama_free(lauf)
+      lauf = nil
+      imSpeicher = []
+      zwischenstand = nil
+      Thread.sleep(forTimeInterval: 3)
+      lauf = Self.rahmen(daten, groesse: groesse, genauigkeit: modell.genauigkeit)
+      guard lauf != nil else { throw Llamafehler.rechnen }
+      Protokoll.gemeinsam.schreiben("llama: nach dem Fehler neu aufgebaut, iPhone \(Geraet.waerme)")
+    }
+
+    /// Hängt an die laufende Antwort an. Klappt das Rechnen nicht, wird alles neu gelesen.
+    private func anhaengen(_ neu: [Eingabe], _ bisher: inout [Eingabe], _ versuche: inout Int) throws {
+      bisher += neu
+      do {
+        for eingabe in neu { if case .token(let token) = eingabe { try rechnen(token) } }
+      } catch Llamafehler.rechnen where versuche < 2 {
+        versuche += 1
+        try neuAufbauen()
+        _ = try einlesen(bisher, marke: 0)
+      }
+    }
+
+    // MARK: Schreiben
 
     private struct Ausbeute {
       var ende = Antwortende.fertig
@@ -301,8 +668,12 @@
       var ramSpitze: Int64 = 0
       var gedanken = ""
       var gedacht = 0
+      var denkt = false
       var fertigGedacht = false
       var eingriff: Denkwaechter.Eingriff?
+      /// Was zwischen den Zeichen für einen Werkzeugaufruf stand.
+      var aufruf: String?
+      var schrieb = false
 
       mutating func dazu(_ runde: Ausbeute) {
         ende = runde.ende
@@ -311,12 +682,13 @@
         dauer += runde.dauer
         erstesWortUm = erstesWortUm ?? runde.erstesWortUm
         ramSpitze = max(ramSpitze, runde.ramSpitze)
+        schrieb = schrieb || runde.schrieb
       }
     }
 
     private func schreiben(
-      hoechstens: Int, temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
-      ereignis: (Ereignis) -> Void
+      werkzeuge: Bool, temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
+      bisher: inout [Eingabe], versuche: inout Int, hoechstens: Int = .max, ereignis: (Ereignis) -> Void
     ) throws -> Ausbeute {
       guard let modell, let wahl = llama_sampler_chain_init(llama_sampler_chain_default_params()) else {
         throw Antriebsfehler.nichtGeladen
@@ -334,28 +706,32 @@
       }
 
       let (kanalAuf, kanalZu, rundeZu) = (zeichen("<|channel>"), zeichen("<channel|>"), zeichen("<turn|>"))
+      let (aufrufAuf, aufrufZu, antwortAuf) = (zeichen("<|tool_call>"), zeichen("<tool_call|>"), zeichen("<|tool_response>"))
       let beginn = ContinuousClock.now
       var ausbeute = Ausbeute()
       ausbeute.gedanken = gedanken
       var bytes: [UInt8] = []
+      var roh: [UInt8]?
       var denkt = denkt
       /// Vor den Gedanken steht noch eine Zeile mit dem Namen des Kanals.
       var kanalname = false
       var geprueft = gedanken.utf8.count
+      var antwort = ""
+      var schleifeGeprueft = 0
 
       while true {
         if Task.isCancelled || halt.angehalten {
           ausbeute.ende = .gestoppt
           break
         }
-        // Die Grenze gilt nur für die Antwort, nie für das Nachdenken.
-        if !denkt, ausbeute.token - ausbeute.gedacht >= hoechstens {
+        if ausbeute.token >= hoechstens {
           ausbeute.ende = .abgeschnitten
           break
         }
+        // Keine feste Grenze für die Länge. Schluss ist erst, wenn der Platz wirklich aus ist.
         var knapp = false
         if imSpeicher.count > platz - 768 {
-          let ging = try vergroessern()
+          let ging = try vergroessern(bisher: bisher)
           knapp = !ging
           if imSpeicher.count >= platz - 8 {
             ausbeute.ende = .abgeschnitten
@@ -373,17 +749,31 @@
           }
         }
         let naechstes = llama_sampler_sample(wahl, lauf, -1)
-        if llama_vocab_is_eog(woerter, naechstes) || naechstes == rundeZu { break }
+        if naechstes == rundeZu || (naechstes != aufrufZu && naechstes == antwortAuf)
+          || llama_vocab_is_eog(woerter, naechstes) && naechstes != aufrufZu
+        {
+          break
+        }
         ausbeute.token += 1
         if denkt { ausbeute.gedacht += 1 }
 
-        if naechstes == kanalAuf {
+        var fertig = false
+        if werkzeuge, naechstes == aufrufAuf {
+          roh = []
+        } else if roh != nil {
+          if naechstes == aufrufZu {
+            ausbeute.aufruf = String(decoding: roh ?? [], as: UTF8.self)
+            fertig = true
+          } else {
+            roh?.append(contentsOf: stueck(naechstes, besonders: true))
+          }
+        } else if naechstes == kanalAuf {
           (denkt, kanalname, bytes) = (true, true, [])
         } else if naechstes == kanalZu {
           if denkt { ausbeute.fertigGedacht = true }
           (denkt, kanalname, bytes) = (false, false, [])
         } else {
-          bytes += stueck(naechstes)
+          bytes += stueck(naechstes, besonders: false)
           if kanalname, let umbruch = bytes.firstIndex(of: 10) {
             bytes.removeSubrange(...umbruch)
             kanalname = false
@@ -397,22 +787,42 @@
                 ereignis(.gedanke(text))
               } else {
                 if ausbeute.erstesWortUm == nil { ausbeute.erstesWortUm = .now }
+                ausbeute.schrieb = ausbeute.schrieb || text.contains { !$0.isWhitespace }
+                antwort += text
                 ereignis(.text(text))
               }
             }
           }
         }
         if ausbeute.token % 16 == 1 { ausbeute.ramSpitze = max(ausbeute.ramSpitze, Geraet.ram().jetzt) }
-        try rechnen([naechstes])
+        do {
+          try rechnen([naechstes])
+          bisher.append(.token([naechstes]))
+        } catch Llamafehler.rechnen where versuche < 2 {
+          versuche += 1
+          try neuAufbauen()
+          bisher.append(.token([naechstes]))
+          _ = try einlesen(bisher, marke: 0)
+        }
+        if fertig { break }
+        // Nur bei sehr langen Antworten: dreht sich die KI im Kreis, ist Schluss.
+        if !denkt, antwort.utf8.count > 8000, antwort.utf8.count - schleifeGeprueft >= 400 {
+          schleifeGeprueft = antwort.utf8.count
+          if Schleife.davor(antwort) != nil {
+            ausbeute.ende = .abgeschnitten
+            break
+          }
+        }
       }
+      ausbeute.denkt = denkt
       ausbeute.dauer = beginn.duration(to: .now) / .seconds(1)
       ausbeute.ramSpitze = max(ausbeute.ramSpitze, Geraet.ram().jetzt)
       return ausbeute
     }
 
-    private func stueck(_ token: llama_token) -> [UInt8] {
+    private func stueck(_ token: llama_token, besonders: Bool) -> [UInt8] {
       var puffer = [CChar](repeating: 0, count: 256)
-      let laenge = llama_token_to_piece(woerter, token, &puffer, Int32(puffer.count), 0, false)
+      let laenge = llama_token_to_piece(woerter, token, &puffer, Int32(puffer.count), 0, besonders)
       return laenge > 0 ? puffer.prefix(Int(laenge)).map { UInt8(bitPattern: $0) } : []
     }
 
@@ -438,9 +848,24 @@
     var errorDescription: String? {
       switch self {
       case .laden: "Die KI konnte nicht starten."
-      case .rechnen: "Da ist beim Rechnen etwas schiefgegangen."
+      case .rechnen: "Beim Rechnen ist etwas schiefgegangen, vielleicht war das iPhone zu heiß."
       case .zuLang: "Das ist zu lang für einmal."
       }
+    }
+  }
+
+  /// Liest aus den Meldungen von llama.cpp, wie groß der Gesprächsspeicher ist.
+  private final class Speicherbericht: @unchecked Sendable {
+    static let gemeinsam = Speicherbericht()
+    private let sperre = NSLock()
+    private var mib = 0.0
+
+    var bytes: Int64 { sperre.withLock { Int64(mib * 1_048_576) } }
+    func leeren() { sperre.withLock { mib = 0 } }
+    func lesen(_ zeile: String) {
+      guard zeile.contains("KV buffer size"), let gleich = zeile.lastIndex(of: "=") else { return }
+      let zahl = zeile[zeile.index(after: gleich)...].split(separator: " ").first
+      if let wert = zahl.flatMap({ Double($0) }) { sperre.withLock { mib += wert } }
     }
   }
 

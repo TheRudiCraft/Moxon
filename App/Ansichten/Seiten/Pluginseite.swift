@@ -28,7 +28,7 @@ struct Pluginseite: View {
             Label {
               Text(plugin.daten)
             } icon: {
-              Image(systemName: plugin.daten.hasPrefix("Keine") ? "iphone" : "arrow.up.right")
+              Image(systemName: plugin.daten.hasPrefix("Alles bleibt") ? "iphone" : "arrow.up.right")
             }
             .font(Gestalt.Schrift.klein)
             .foregroundStyle(Gestalt.Farbe.nebentext)

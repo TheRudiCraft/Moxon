@@ -34,6 +34,11 @@ final class KIBetrieb {
     }
   }
 
+  struct Messvorgabe {
+    let kontext: Int
+    let genauigkeit: Modell.Genauigkeit
+  }
+
   struct Messung: Identifiable {
     let id = UUID()
     let zeit = Date()
@@ -42,8 +47,12 @@ final class KIBetrieb {
   }
 
   private let ablagen: [Modell.Technik: [Modell.Stufe: Modelllager]]
-  /// Womit jede Stufe rechnet. Stellt man auf der Testseite um.
+  /// Die Bildteile für llama.cpp, eigene Dateien.
+  private let bildablagen: [Modell.Stufe: Modelllager]
+  /// Womit jede Stufe rechnen soll, wenn man es auf der Testseite festgelegt hat.
   private(set) var wahl: [Modell.Stufe: Modell.Technik]
+  /// Für Tests: so groß und so genau soll der Gesprächsspeicher beim nächsten Laden sein.
+  @ObservationIgnored var messvorgabe: Messvorgabe?
   /// Die Dateien, die zur gewählten Technik gehören.
   var lager: [Modell.Stufe: Modelllager] {
     Dictionary(
@@ -51,9 +60,16 @@ final class KIBetrieb {
         ablagen[technik(stufe)]?[stufe].map { (stufe, $0) }
       })
   }
-  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) }
+  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) + bildablagen.values }
+  func bildlager(_ stufe: Modell.Stufe) -> Modelllager? { bildablagen[stufe] }
   func dateien(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> Modelllager? { ablagen[technik]?[stufe] }
-  func technik(_ stufe: Modell.Stufe) -> Modell.Technik { wahl[stufe] ?? .mlx }
+  /// llama.cpp, solange nichts anderes gewählt ist. Liegt nur das Modell für MLX auf dem iPhone,
+  /// rechnet bis zum Download der neuen Datei noch MLX weiter.
+  func technik(_ stufe: Modell.Stufe) -> Modell.Technik {
+    if let gewaehlt = wahl[stufe] { return gewaehlt }
+    if ablagen[.llama]?[stufe]?.stand == .bereit { return .llama }
+    return ablagen[.mlx]?[stufe]?.stand == .bereit ? .mlx : .llama
+  }
   private(set) var stand = Stand.aus
   /// Welche Stufe im RAM liegt oder gerade geladen wird.
   private(set) var geladen: Modell.Stufe?
@@ -63,7 +79,7 @@ final class KIBetrieb {
   private(set) var ladezeit: Double?
 
   @ObservationIgnored private var ki: any Antrieb
-  @ObservationIgnored private var antriebTechnik = Modell.klein.technik
+  @ObservationIgnored private var antriebTechnik = Modell.Technik.llama
   @ObservationIgnored private let protokoll = Protokoll.gemeinsam
   @ObservationIgnored private var ladeaufgabe: Task<Void, Never>?
   /// Bricht ab, was gerade rechnet.
@@ -80,20 +96,29 @@ final class KIBetrieb {
     ablagen = Dictionary(
       uniqueKeysWithValues: Modell.Technik.allCases.map { technik in
         (technik, Dictionary(
-          uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
-            stufe.modell(technik).map { (stufe, Modelllager($0)) }
+          uniqueKeysWithValues: Modell.Stufe.allCases.map { stufe in
+            (stufe, Modelllager(stufe.modell(technik)))
           }))
       })
-    wahl = Dictionary(
-      uniqueKeysWithValues: Modell.Stufe.allCases.map { stufe in
-        (stufe, UserDefaults.standard.string(forKey: "technik.\(stufe.rawValue)").flatMap(Modell.Technik.init) ?? .mlx)
+    bildablagen = Dictionary(
+      uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
+        stufe.modell(.llama).bildteil.map { (stufe, Modelllager($0)) }
       })
-    ki = KI.antrieb(fuer: .klein)
+    wahl = Dictionary(
+      uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
+        UserDefaults.standard.string(forKey: "technik2.\(stufe.rawValue)").flatMap(Modell.Technik.init)
+          .map { (stufe, $0) }
+      })
+    ki = KI.antrieb(fuer: .kleinLlama)
     if let abbruch = protokoll.letzterAbbruch {
       protokoll.schreiben("Beim letzten Mal wurde die App mittendrin beendet: \(abbruch)")
       // Nicht von selbst neu versuchen, sonst stürzt die App womöglich in Endlosschleife ab.
       if abbruch.hasPrefix(Self.ladeMerker) { stand = .fehler(.unterbrochen) }
     }
+    // Damit man später im Protokoll sieht, ob eine Antwort an der Hitze gescheitert ist.
+    NotificationCenter.default.addObserver(
+      forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil
+    ) { _ in Protokoll.gemeinsam.schreiben("Temperatur: \(Geraet.waerme)") }
     // Ohne Warteschlange, damit es noch vor dem Einfrieren der App auf dem Hauptfaden läuft.
     NotificationCenter.default.addObserver(
       forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
@@ -109,7 +134,8 @@ final class KIBetrieb {
     if let stufe { gewuenscht = stufe }
     guard imVordergrund, !raeumtAuf, !belegt, lager[gewuenscht]?.stand == .bereit else { return }
     if case .fehler = stand, geladen == nil || geladen == gewuenscht { return }
-    guard stand != .laedt, stand != .bereit || geladen != gewuenscht else { return }
+    guard stand != .laedt, stand != .bereit || geladen != gewuenscht || antriebTechnik != technik(gewuenscht)
+    else { return }
     belegt = true
     Task {
       await laden(gewuenscht)
@@ -120,11 +146,11 @@ final class KIBetrieb {
 
   /// Wechselt die Technik einer Stufe. Das geladene Modell verlässt dafür den RAM.
   /// Tests wählen mit `merken: false`, dann gilt nach einem Neustart wieder die alte Wahl.
-  func waehlen(_ neu: Modell.Technik, fuer stufe: Modell.Stufe, merken: Bool = true) async {
-    guard neu != technik(stufe) else { return }
+  func waehlen(_ neu: Modell.Technik?, fuer stufe: Modell.Stufe, merken: Bool = true) async {
+    guard neu != wahl[stufe] else { return }
     await entladen()
     wahl[stufe] = neu
-    if merken { UserDefaults.standard.set(neu.rawValue, forKey: "technik.\(stufe.rawValue)") }
+    if merken { UserDefaults.standard.set(neu?.rawValue, forKey: "technik2.\(stufe.rawValue)") }
     vorladen()
   }
 
@@ -137,7 +163,7 @@ final class KIBetrieb {
 
   private func laden(_ stufe: Modell.Stufe) async {
     await ladeaufgabe?.value
-    if stand == .bereit, geladen == stufe { return }
+    if stand == .bereit, geladen == stufe, antriebTechnik == technik(stufe) { return }
     let aufgabe = Task { await wirklichLaden(stufe) }
     ladeaufgabe = aufgabe
     await aufgabe.value
@@ -149,7 +175,12 @@ final class KIBetrieb {
       stand = .fehler(.nichtGeladen)
       return
     }
-    let modell = lager.modell
+    var modell = lager.modell
+    if let messvorgabe {
+      (modell.kontext, modell.genauigkeit) = (messvorgabe.kontext, messvorgabe.genauigkeit)
+      // Ohne Zufall, damit sich Antworten verschiedener Genauigkeit vergleichen lassen.
+      (modell.temperatur, modell.waechst) = (0, false)
+    }
     // Immer nur ein Modell im RAM.
     if geladen != nil, geladen != stufe { await ki.entladen() }
     if modell.technik != antriebTechnik {
@@ -188,13 +219,15 @@ final class KIBetrieb {
     UIApplication.shared.isIdleTimerDisabled = false
   }
 
-  /// Gibt den RAM frei, etwa vor dem Löschen der Dateien oder für den Kontext-Test.
-  func entladen() async {
+  /// Gibt den RAM frei, etwa vor dem Löschen der Dateien oder für den Kontext-Test. Mit `alles`
+  /// ist auch der berechnete Chat weg.
+  func entladen(alles: Bool = false) async {
     while belegt { try? await Task.sleep(for: .milliseconds(50)) }
     // Solange freigegeben wird, darf nichts neu laden.
     belegt = true
     defer { belegt = false }
     await ki.entladen()
+    if alles { await ki.verwerfen() }
     stand = .aus
     geladen = nil
   }
@@ -219,7 +252,7 @@ final class KIBetrieb {
       while !imVordergrund || raeumtAuf { try await Task.sleep(for: .milliseconds(100)) }
       await laden(stufe)
       try Task.checkCancellation()
-      if stand == .bereit, geladen == stufe { break }
+      if stand == .bereit, geladen == stufe, antriebTechnik == technik(stufe) { break }
       if case .fehler(let fehler) = stand { throw fehler }
     }
 

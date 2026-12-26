@@ -42,6 +42,7 @@ final class Modelllager {
   private static func zusatz(_ modell: Modell) -> String {
     (modell.technik == .mlx ? "" : "." + modell.technik.rawValue)
       + (modell.stufe == .klein ? "" : "." + modell.stufe.rawValue)
+      + (modell.zweck.isEmpty ? "" : "." + modell.zweck)
   }
 
   /// Unter diesem Namen meldet iOS der App, dass ein Download fertig ist.

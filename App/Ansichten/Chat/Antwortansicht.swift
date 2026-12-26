@@ -54,25 +54,29 @@ struct Antwortansicht: View {
     case .fertig, .laeuft: EmptyView()
     case .gestoppt: hinweis("Angehalten")
     case .abgeschnitten:
-      hinweis("Hier war Schluss, die Antwort wurde zu lang.")
-      if letzte {
-        Button("Weiterschreiben") { gespraech.weiterschreiben() }
-          .font(Gestalt.Schrift.betont)
-          .foregroundStyle(Gestalt.Farbe.text)
-          .padding(.horizontal, Gestalt.Mass.innen)
-          .frame(minHeight: Gestalt.Mass.tippflaeche)
-          .flaeche()
-          .buttonStyle(Drueckbar())
-          .disabled(gespraech.antwortet)
-          .padding(.top, 8)
-      }
+      hinweis("Hier war Schluss, der Platz ist voll.")
+      if letzte { weiterknopf }
     case .fehler(let grund):
       HStack(alignment: .top, spacing: 10) {
         Image(systemName: "exclamationmark.triangle").foregroundStyle(Gestalt.Farbe.warnung)
         Text(grund).font(Gestalt.Schrift.text).foregroundStyle(Gestalt.Farbe.text)
       }
       .accessibilityElement(children: .combine)
+      // Was schon dastand, bleibt und lässt sich fortsetzen.
+      if letzte, !nachricht.text.isEmpty { weiterknopf }
     }
+  }
+
+  private var weiterknopf: some View {
+    Button("Weiterschreiben") { gespraech.weiterschreiben() }
+      .font(Gestalt.Schrift.betont)
+      .foregroundStyle(Gestalt.Farbe.text)
+      .padding(.horizontal, Gestalt.Mass.innen)
+      .frame(minHeight: Gestalt.Mass.tippflaeche)
+      .flaeche()
+      .buttonStyle(Drueckbar())
+      .disabled(gespraech.antwortet)
+      .padding(.top, 8)
   }
 
   private func hinweis(_ text: String) -> some View {

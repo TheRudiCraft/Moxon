@@ -33,7 +33,10 @@ final class Pruefstand {
     for technik in Modell.Technik.allCases {
       for stufe in Modell.Stufe.allCases {
         let schluessel = Self.schluessel(stufe, technik)
-        kontexte[schluessel] = lesen("kontexttest." + schluessel) ?? []
+        for genauigkeit in Modell.Genauigkeit.allCases {
+          let name = Self.kontextname(stufe, technik, genauigkeit)
+          kontexte[name] = lesen("kontexttest." + name) ?? []
+        }
         antworten[schluessel] = lesen(Self.fragenname(schluessel)) ?? []
         vergleiche[schluessel] = lesen("vergleich." + schluessel)
       }
@@ -41,8 +44,16 @@ final class Pruefstand {
     nachAbsturz()
   }
 
-  func kontext(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> [Kontexttest.Ergebnis] {
-    kontexte[Self.schluessel(stufe, technik)] ?? []
+  func kontext(
+    _ stufe: Modell.Stufe, _ technik: Modell.Technik, _ genauigkeit: Modell.Genauigkeit = .voll
+  ) -> [Kontexttest.Ergebnis] {
+    kontexte[Self.kontextname(stufe, technik, genauigkeit)] ?? []
+  }
+
+  private static func kontextname(
+    _ stufe: Modell.Stufe, _ technik: Modell.Technik, _ genauigkeit: Modell.Genauigkeit
+  ) -> String {
+    schluessel(stufe, technik) + (genauigkeit == .voll ? "" : "." + genauigkeit.rawValue)
   }
 
   func fragen(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> [Testfrage.Ergebnis] {
@@ -64,7 +75,7 @@ final class Pruefstand {
 
   /// Rechnet mit der gewählten Technik und stellt danach die alte wieder ein.
   private func mit(_ technik: Modell.Technik, _ stufe: Modell.Stufe, _ arbeit: () async -> Void) async {
-    let vorher = betrieb.technik(stufe)
+    let vorher = betrieb.wahl[stufe]
     await betrieb.waehlen(technik, fuer: stufe, merken: false)
     await arbeit()
     await betrieb.waehlen(vorher, fuer: stufe, merken: false)
@@ -78,9 +89,11 @@ final class Pruefstand {
     guard teile.count >= 2, let stufe = Modell.Stufe(rawValue: String(teile[0])), let groesse = Int(teile[1])
     else { return }
     let technik = teile.count > 2 ? Modell.Technik(rawValue: String(teile[2])) ?? .mlx : .mlx
+    let genauigkeit = teile.count > 3 ? Modell.Genauigkeit(rawValue: String(teile[3])) ?? .voll : .voll
     var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
+    ergebnis.genauigkeit = genauigkeit.rawValue
     ergebnis.fehler = "Die App ist dabei abgestürzt, vermutlich zu wenig RAM"
-    eintragen(ergebnis, stufe, technik)
+    eintragen(ergebnis, stufe, technik, genauigkeit)
     abgestuerztBei = "\(stufe.name), \(ergebnis.name)"
   }
 
@@ -89,12 +102,15 @@ final class Pruefstand {
   // MARK: Kontext-Test
 
   func kontextTesten(
-    _ stufe: Modell.Stufe, _ technik: Modell.Technik, _ groessen: [Int] = Kontexttest.groessen
+    _ stufe: Modell.Stufe, _ technik: Modell.Technik, _ genauigkeit: Modell.Genauigkeit = .voll,
+    _ groessen: [Int] = Kontexttest.groessen
   ) {
     guard laeuft == nil else { return }
     laeuft = "Bereitet vor"
     abgestuerztBei = nil
-    for groesse in groessen { kontexte[Self.schluessel(stufe, technik)]?.removeAll { $0.groesse == groesse } }
+    for groesse in groessen {
+      kontexte[Self.kontextname(stufe, technik, genauigkeit)]?.removeAll { $0.groesse == groesse }
+    }
     aufgabe = Task {
       await mit(technik, stufe) {
       do {
@@ -102,13 +118,18 @@ final class Pruefstand {
         for (nummer, groesse) in groessen.enumerated() {
           if nummer > 0 { try await abkuehlen() }
           var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
+          ergebnis.genauigkeit = genauigkeit.rawValue
           laeuft = "\(ergebnis.name), lädt"
-          ablage.set("\(stufe.rawValue)|\(groesse)|\(technik.rawValue)", forKey: Self.merker)
+          ablage.set("\(stufe.rawValue)|\(groesse)|\(technik.rawValue)|\(genauigkeit.rawValue)", forKey: Self.merker)
           // Gleich auf den Speicher schreiben, sonst weiß die App nach einem Absturz nichts davon.
           CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+          await betrieb.entladen(alles: true)
+          betrieb.messvorgabe = .init(kontext: groesse, genauigkeit: genauigkeit)
           await messen(&ergebnis, stufe, absaetze: laenge(groesse - Kontexttest.frei))
+          betrieb.messvorgabe = nil
+          await betrieb.entladen(alles: true)
           ablage.removeObject(forKey: Self.merker)
-          eintragen(ergebnis, stufe, technik)
+          eintragen(ergebnis, stufe, technik, genauigkeit)
           try Task.checkCancellation()
         }
       } catch is CancellationError {
@@ -116,6 +137,7 @@ final class Pruefstand {
         Protokoll.gemeinsam.schreiben("Kontext-Test abgebrochen: \(error)")
       }
       }
+      betrieb.messvorgabe = nil
       ablage.removeObject(forKey: Self.merker)
       UIApplication.shared.isIdleTimerDisabled = false
       laeuft = nil
@@ -140,16 +162,15 @@ final class Pruefstand {
 
   /// Der Text steht wirklich im Chat, die Größe ist also nicht nur eingestellt. Jede Größe fängt
   /// mit anderen Worten an, damit die KI nichts vom letzten Mal wiederverwenden kann.
-  private nonisolated static func auftrag(absaetze: Int, frage: String) -> Auftrag {
+  private nonisolated static func auftrag(absaetze: Int, frage: String, chat: UUID = UUID()) -> Auftrag {
     Auftrag(
-      chat: UUID(),
+      chat: chat,
       frage: Nachricht(
         rolle: .ich, text: "Heft mit \(absaetze) Notizen:\n\(Kontexttest.text(absaetze: absaetze))\n\n\(frage)"),
       anweisung: "Du beantwortest Fragen zu einem Text auf Deutsch.")
   }
 
   private func messen(_ ergebnis: inout Kontexttest.Ergebnis, _ stufe: Modell.Stufe, absaetze: Int) async {
-    await betrieb.entladen()
     // Der Höchstwert beim Lesen zählt, nicht nur der am Ende.
     let spitze = Spitzenmesser()
     let messer = Task.detached {
@@ -161,12 +182,13 @@ final class Pruefstand {
     defer { messer.cancel() }
     let (puffer, name) = (Antwortpuffer(), ergebnis.name)
     var beginn = ContinuousClock.now
+    let erste = Self.auftrag(absaetze: absaetze, frage: Kontexttest.ganzeFrage(absaetze: absaetze))
     do {
       let antwort = try await betrieb.dran("Kontext-Test \(name)", stufe) {
         beginn = .now
         laeuft = "\(name), liest und antwortet"
       } _: { ki in
-        try await ki.antworten(Self.auftrag(absaetze: absaetze, frage: Kontexttest.frage)) { _ in "" } ereignis: {
+        try await ki.antworten(erste) { _ in "" } ereignis: {
           puffer.annehmen($0)
         }
       }
@@ -175,11 +197,29 @@ final class Pruefstand {
         ergebnis.gelesen = messung.gelesen
         ergebnis.bisErstesWort = messung.bisErstesWort
         ergebnis.tokenProSekunde = messung.tokenProSekunde
+        ergebnis.kv = messung.kv
         betrieb.merken(messung, art: "Kontext-Test \(name)", ende: antwort.ende)
       } else {
         ergebnis.fehler = "Abgebrochen, bevor die Antwort fertig war"
       }
       ergebnis.gefunden = Kontexttest.gefunden(puffer.text)
+      ergebnis.notizen = Kontexttest.notizenRichtig(puffer.text, absaetze: absaetze)
+      ergebnis.antwort = Reintext.kopieren(puffer.text)
+      if antwort.messung != nil {
+        laeuft = "\(name), Folgefrage"
+        var folge = erste
+        folge.verlauf = [erste.frage, Nachricht(rolle: .ki, text: puffer.text)]
+        folge.frage = Nachricht(rolle: .ich, text: Kontexttest.folgefrage)
+        let auftrag = folge
+        let zweite = try await betrieb.dran("Kontext-Test \(name), Folgefrage", stufe) { ki in
+          try await ki.antworten(auftrag) { _ in "" } ereignis: { _ in }
+        }
+        if let messung = zweite.messung {
+          ergebnis.folgeGelesen = messung.gelesen
+          ergebnis.folgeBehalten = messung.wiederverwendet
+          ergebnis.folgeErstesWort = messung.bisErstesWort
+        }
+      }
     } catch {
       ergebnis.fehler = error is CancellationError ? "Abgebrochen" : error.localizedDescription
     }
@@ -200,11 +240,15 @@ final class Pruefstand {
     }
   }
 
-  private func eintragen(_ ergebnis: Kontexttest.Ergebnis, _ stufe: Modell.Stufe, _ technik: Modell.Technik) {
-    var liste = kontext(stufe, technik).filter { $0.groesse != ergebnis.groesse } + [ergebnis]
+  private func eintragen(
+    _ ergebnis: Kontexttest.Ergebnis, _ stufe: Modell.Stufe, _ technik: Modell.Technik,
+    _ genauigkeit: Modell.Genauigkeit
+  ) {
+    var liste = kontext(stufe, technik, genauigkeit).filter { $0.groesse != ergebnis.groesse } + [ergebnis]
     liste.sort { $0.groesse < $1.groesse }
-    kontexte[Self.schluessel(stufe, technik)] = liste
-    sichern(liste, "kontexttest." + Self.schluessel(stufe, technik))
+    let name = Self.kontextname(stufe, technik, genauigkeit)
+    kontexte[name] = liste
+    sichern(liste, "kontexttest." + name)
     CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
   }
 
@@ -225,6 +269,7 @@ final class Pruefstand {
     var antwort = ""
     var fehler: String?
     var frage: String?
+    var waerme: String?
   }
 
   /// Stellt dieselbe Frage mit jeder gewählten Technik, jedes Mal frisch geladen.
@@ -286,12 +331,18 @@ final class Pruefstand {
         ergebnis.tokenProSekunde = messung.tokenProSekunde
         ergebnis.token = messung.token
         betrieb.merken(messung, art: "Vergleich \(technik.name)", ende: antwort.ende)
-      } else {
-        ergebnis.fehler = "Abgebrochen"
+      }
+      // Eine Antwort, die nicht zu Ende ging, darf nicht wie eine fertige aussehen.
+      switch antwort.ende {
+      case .fertig: if antwort.messung == nil { ergebnis.fehler = "Abgebrochen" }
+      case .gestoppt: ergebnis.fehler = "Abgebrochen, die Antwort ist unvollständig"
+      case .abgeschnitten: ergebnis.fehler = "Abgeschnitten, die Antwort ist unvollständig"
       }
     } catch {
-      ergebnis.fehler = error is CancellationError ? "Abgebrochen" : error.localizedDescription
+      let grund = error is CancellationError ? "" : " \(error.localizedDescription)"
+      ergebnis.fehler = "Abgebrochen, die Antwort ist unvollständig.\(grund)"
     }
+    ergebnis.waerme = Geraet.waerme
     spitze.messen()
     grafik.messen()
     frei.messen()
@@ -324,8 +375,7 @@ final class Pruefstand {
 
   private func stellen(_ frage: Testfrage, _ stufe: Modell.Stufe) async -> Testfrage.Ergebnis {
     let (laufend, plugins) = (Laufend(UUID()), plugins)
-    // llama.cpp kann noch keine Plugins, wie im Chat.
-    let werkzeuge = betrieb.technik(stufe) == .llama ? [] : plugins.werkzeuge(dateien: [])
+    let werkzeuge = plugins.werkzeuge(dateien: [])
     let nachricht = Nachricht(rolle: .ich, text: frage.text)
     let auftrag = Auftrag(
       chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge)

@@ -161,7 +161,8 @@ final class SonstigeTests: XCTestCase {
   }
 
   func testAngabenZumModell() {
-    for modell in Modell.Stufe.allCases.compactMap(\.modell) {
+    let alle = Modell.Stufe.allCases.flatMap { stufe in Modell.Technik.allCases.map { stufe.modell($0) } }
+    for modell in alle + alle.compactMap(\.bildteil) {
     XCTAssertEqual(Set(modell.dateien.map(\.name)).count, modell.dateien.count)
     for datei in modell.dateien {
       XCTAssertEqual(modell.adresse(datei).host, "huggingface.co")
@@ -169,7 +170,7 @@ final class SonstigeTests: XCTestCase {
       XCTAssertEqual(datei.sha256.count, 64)
     }
     }
-    XCTAssertNil(Modell.Stufe.gross.modell)
+    XCTAssertEqual(Set((alle + alle.compactMap(\.bildteil)).map(\.kennung)).count, 6)
     // Hängt an diesem Ordnernamen: das schon geladene Modell auf Leons iPhone.
     XCTAssertEqual(Modell.klein.kennung, "klein-238767527555")
   }

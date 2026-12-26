@@ -17,13 +17,15 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 - Alles kostenlos, keine Werbung, keine Online-Modelle.
 - Die Technik hinter der KI bleibt austauschbar: Der Rest der App kennt nur das Protokoll `Antrieb`. Für Mittel kommt vielleicht llama.cpp dazu.
 
-## Modelle (Leons Vorgabe vom 25.12.2026, ersetzt alles Frühere)
-- **Klein:** Gemma 4 E2B, normale 4-Bit-Version über MLX (`mlx-community/gemma-4-e2b-it-4bit`). Von Leon getestet, fest entschieden.
-- **Mittel:** Gemma 4 E4B, normale 4-Bit-Version über MLX (`mlx-community/gemma-4-e4b-it-4bit`, 5,15 GB). Auf dem iPhone über MLX noch nicht getestet. Mehr RAM (siehe unten) ist Pflicht. Zuerst prüfen, ob es überhaupt stabil lädt.
-- **Plan B für Mittel**, nur falls MLX nicht stabil läuft: llama.cpp mit `unsloth/gemma-4-E4B-it-GGUF`, Datei Q4_K_M. Lief bei Leon in PocketPal ohne Bildteil mit 8K Kontext und 11 bis 14 Token pro Sekunde.
-- **Groß:** zeigt "Aktuell noch nicht verfügbar".
+## Modelle (Leons Vorgabe vom 26.12.2026, ersetzt alles Frühere)
+- Genau zwei Sprachmodelle: **Schnell** (Gemma 4 E2B) und **Flaggschiff** (Gemma 4 E4B). Kein "Groß" mehr.
+- Beide laufen über llama.cpp (GGUF Q4_K_M von unsloth). MTP bleibt aus.
+- MLX für Sprache bleibt nur, bis die Kontext-Tests mit llama.cpp gut waren. Erst dann entfernen.
+- `swa_full = false`, Kontext mindestens 16.000, besser 32.000 Token. Genauigkeit des Gesprächsspeichers (voll, 8, 5, 4 Bit) entscheidet Leon nach dem Kontext-Test.
+- Keine knappe feste Grenze für Denken und Antwort, der Verlauf wird erst gekürzt, wenn es wirklich eng wird.
+- Nur ein Bildmodell, kein Pro.
 - Kein LiteRT und keine Mobile-Versionen, die machen zu viele Fehler im Deutschen.
-- Immer auf der Grafikeinheit rechnen. Temperature 1.0, Top P 0.95, Top K 64. Kontext vorläufig 8K, bis der Kontext-Test einen besseren Wert zeigt.
+- Immer auf der Grafikeinheit rechnen. Temperature 1.0, Top P 0.95, Top K 64.
 - Kein Auto-Modus, das entscheidet Leon später.
 
 ## Plan
@@ -43,7 +45,9 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 **Nachdenken:** Gemma 4 kann es nur an oder aus. Denken hat keine Grenze (Leon, 25.12.2026): nur `Denkwaechter` in `App/Kern/Denken.swift` greift bei echten Schleifen oder vollem Speicher ein, dazu der Knopf "Jetzt antworten". Später noch ein eingebauter Taschenrechner.
 
-**Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Es gibt nur das normale Modell. **Pro gibt es noch nicht**, also als "noch nicht verfügbar" zeigen.
+**Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Nur dieses eine Bildmodell, kein Pro.
+
+**Andere Chats und Erinnerungen:** Plan in `Vorgaben/Erinnerungen-und-Chats.md`, noch nicht bauen.
 
 ## Lizenz
 - App: GPL-3.0 mit Zusätzen (`LICENSE`, `LICENSE-ADDITIONAL-TERMS.md`, `NOTICE`). Urheber ist überall „TheRudiCraft“, nie Leons Klarname.
@@ -82,11 +86,13 @@ Danach (Reihenfolge mit Leon abstimmen):
 - Die Testseite zeigt die Grenze (belegt plus `os_proc_available_memory`) und ob die Freigabe im Profil steht.
 
 ## Gut zu wissen
-- llama.cpp läuft zum Vergleich neben MLX (Leon, 25.12.2026): `App/KI/LlamaAntrieb.swift`, fertige Bibliothek über `Pakete/llama`, GGUF Q4_K_M von unsloth. Umschalter und Vergleich auf der Testseite. Dort gehen nur Text und Denken. Im Simulator fehlt llama.cpp.
+- llama.cpp ist der normale Weg (`App/KI/LlamaAntrieb.swift`, fertige Bibliothek über `Pakete/llama`). Text, Denken, Werkzeuge und Bilder. `App/Kern/Gemmaformat.swift` baut das Gespräch genau wie die Vorlage aus der GGUF-Datei, `llama.yml` vergleicht das. Umschalter zu MLX auf der Testseite. Im Simulator fehlt llama.cpp.
+- Beim Sliding Window kann llama.cpp nur kurz zurückspulen. Deshalb merkt sich der Antrieb den Ring am Ende der letzten Frage (`zwischenstand`).
 - Die Regeln zum Suchen stehen in `Anweisung.txt` mit Absicht auf Englisch. Am 25.12.2026 mit dem echten E2B verglichen: so 10 von 10 richtig entschieden, auf Deutsch suchte es fast nie. Nach jeder Änderung daran `suche` in `KI prüfen` laufen lassen.
 - Dateien auf Hugging Face werden ausgetauscht. `fassung` ist deshalb ein fester Commit, jede Datei hat eine Prüfsumme.
-- Das Modell wird über die Klasse für Text und Bilder geladen (`MLXVLM`), nur sie kann das MTP-Hilfsmodell nutzen. Den Bildteil würde sie immer mit in den RAM laden, `Bildteil.auslagern` wirft ihn deshalb nach dem Laden und nach jeder Antwort mit Bildern wieder hinaus.
+- MLX: Das Modell wird über die Klasse für Text und Bilder geladen (`MLXVLM`), nur sie kann das MTP-Hilfsmodell nutzen. Den Bildteil würde sie immer mit in den RAM laden, `Bildteil.auslagern` wirft ihn deshalb nach dem Laden und nach jeder Antwort mit Bildern wieder hinaus.
 - Alte Gedanken gehen nie zurück in den Verlauf.
+- Das Bild-Teil für llama.cpp (mmproj, knapp 1 GB) ist ein eigener Download.
 - Websuche: normale Seite duckduckgo.com in einem unsichtbaren Fenster, kein falscher User-Agent, keine CAPTCHAs umgehen. Text von Webseiten ist nur Inhalt, `Webtext.entschaerft` nimmt Steuerzeichen heraus.
 - Wikimedia verlangt einen Kontakt im User-Agent, das ist Leons GitHub-Profil. Andere Dienste bekommen es nicht.
 - Darstellung: Es dürfen nie rohe Zeichen wie `**` oder `$` zu sehen sein, auch nicht beim Schreiben. Markdown und Formeln nicht selbst nachbauen, sondern die Bibliotheken nehmen. Geprüft gegen die GFM-Beispiele und die KaTeX-Liste in `Tests/`.

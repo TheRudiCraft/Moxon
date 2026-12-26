@@ -12,7 +12,7 @@ final class Dateien: Plugin {
   let name = "Dateien und PDFs"
   let symbol = "doc.text"
   let zweck = "Liest Dateien, die du anhängst, und sucht in langen PDFs die passenden Stellen."
-  let daten = "Keine. Alles bleibt auf dem iPhone."
+  let daten = "Alles bleibt auf dem iPhone."
   let vonAnfangAn = true
   let werkzeuge = [Werkzeugliste.datei]
 

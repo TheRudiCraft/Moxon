@@ -8,51 +8,50 @@ import Foundation
 ///
 /// Im Chat sieht man davon nichts, nur die Lizenzseite zeigt `name` und die Lizenz.
 struct Modell: Identifiable, Equatable, Sendable {
-  /// Stufe, die man in der App auswählen kann.
+  /// Stufe, die man in der App auswählen kann. Die Namen dahinter sind die, unter denen Chats
+  /// und geladene Dateien gespeichert sind, sie bleiben deshalb.
   enum Stufe: String, Sendable, Codable, CaseIterable, Identifiable {
-    case klein, mittel, gross
+    case klein, mittel
 
     var id: String { rawValue }
-    var name: String {
-      switch self {
-      case .klein: "Klein"
-      case .mittel: "Mittel"
-      case .gross: "Groß"
-      }
-    }
+    var name: String { self == .klein ? "Schnell" : "Flaggschiff" }
     /// Steht unter dem Namen in der Auswahl.
-    var beschreibung: String {
-      switch self {
-      case .klein: "Schnell, für den Alltag"
-      case .mittel: "Gründlicher, braucht länger"
-      case .gross: "Aktuell noch nicht verfügbar"
-      }
-    }
+    var beschreibung: String { self == .klein ? "Für den Alltag" : "Gründlicher, braucht länger" }
     /// Dasselbe Modell, gerechnet mit `technik`.
-    func modell(_ technik: Technik) -> Modell? {
+    func modell(_ technik: Technik) -> Modell {
       switch (self, technik) {
+      case (.klein, .mlx): .klein
+      case (.mittel, .mlx): .mittel
       case (.klein, .llama): .kleinLlama
       case (.mittel, .llama): .mittelLlama
-      default: modell
       }
     }
-    /// Das Modell zu dieser Stufe. `nil`, solange es noch keines gibt.
-    var modell: Modell? {
-      switch self {
-      case .klein: .klein
-      case .mittel: .mittel
-      case .gross: nil
-      }
-    }
+    /// Womit die Stufe gerechnet wird, wenn nichts anderes gewählt ist.
+    var modell: Modell { modell(.llama) }
   }
 
   /// Womit das Modell gerechnet wird, siehe Antrieb.swift.
   enum Technik: String, Sendable, Codable, CaseIterable, Identifiable {
-    case mlx, llama
+    case llama, mlx
 
     var id: String { rawValue }
     /// Nur für die versteckte Testseite.
     var name: String { self == .mlx ? "MLX" : "llama.cpp" }
+  }
+
+  /// Wie genau llama.cpp den berechneten Verlauf speichert. Weniger Bits brauchen weniger RAM.
+  enum Genauigkeit: String, Sendable, Codable, CaseIterable, Identifiable {
+    case voll, acht, fuenf, vier
+
+    var id: String { rawValue }
+    var name: String {
+      switch self {
+      case .voll: "Voll"
+      case .acht: "8 Bit"
+      case .fuenf: "5 Bit"
+      case .vier: "4 Bit"
+      }
+    }
   }
 
   struct Datei: Equatable, Sendable {
@@ -73,8 +72,12 @@ struct Modell: Identifiable, Equatable, Sendable {
   let fassung: String
   let dateien: [Datei]
 
-  /// Längstes Gespräch in Token. Danach fällt der älteste Teil weg.
+  /// So groß wird der Gesprächsspeicher beim Laden. llama.cpp vergrößert ihn bei Bedarf.
   var kontext: Int
+  /// Darf der Gesprächsspeicher wachsen? Nur der Kontext-Test hält ihn fest.
+  var waechst = true
+  /// Genauigkeit des Gesprächsspeichers, nur für llama.cpp.
+  var genauigkeit = Genauigkeit.voll
   /// Wie viel Zufall beim Schreiben erlaubt ist.
   var temperatur: Float
   let topP: Float
@@ -83,11 +86,33 @@ struct Modell: Identifiable, Equatable, Sendable {
   let ramBedarf: Int64
   /// So viel RAM kommt dazu, solange die KI ein Bild ansieht.
   let bildBedarf: Int64
+  /// Leer für das Modell selbst, "bild" für den Teil, mit dem llama.cpp Bilder ansieht.
+  var zweck = ""
 
   var id: String { stufe.rawValue }
   var bytes: Int64 { dateien.reduce(0) { $0 + $1.bytes } }
   /// Ordnername auf dem iPhone. Hängt an der Fassung, damit sich zwei Fassungen nie mischen.
-  var kennung: String { "\(stufe.rawValue)-\(fassung.prefix(12))" }
+  var kennung: String { "\(stufe.rawValue)-\(zweck.isEmpty ? "" : zweck + "-")\(fassung.prefix(12))" }
+
+  /// Der Bildteil für llama.cpp, eine eigene Datei mit eigenem Download. `nil` bei MLX, da steckt
+  /// er im Modell.
+  var bildteil: Modell? {
+    guard technik == .llama else { return nil }
+    let datei =
+      stufe == .klein
+      ? Datei(
+        name: "mmproj-F16.gguf", bytes: 985_654_080,
+        sha256: "140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa")
+      : Datei(
+        name: "mmproj-F16.gguf", bytes: 990_372_672,
+        sha256: "ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51")
+    var teil = Modell(
+      stufe: stufe, technik: technik, name: name, anbieter: anbieter, lizenz: lizenz, ablage: ablage,
+      fassung: fassung, dateien: [datei], kontext: kontext, temperatur: temperatur, topP: topP, topK: topK,
+      ramBedarf: 0, bildBedarf: 0)
+    teil.zweck = "bild"
+    return teil
+  }
 
   func adresse(_ datei: Datei) -> URL {
     URL(string: "https://huggingface.co/\(ablage)/resolve/\(fassung)/\(datei.name)?download=true")!
@@ -187,13 +212,14 @@ struct Modell: Identifiable, Equatable, Sendable {
         name: "gemma-4-E2B-it-Q4_K_M.gguf", bytes: 3_106_738_272,
         sha256: "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8")
     ],
-    kontext: 8192,
+    // Vorläufig, bis der Kontext-Test auf dem iPhone den besten Wert zeigt.
+    kontext: 32_768,
     temperatur: 1.0,
     topP: 0.95,
     topK: 64,
     // Geschätzt, die Datei wird nur eingeblendet. Auf dem iPhone noch nicht nachgemessen.
     ramBedarf: 1_500_000_000,
-    bildBedarf: 0
+    bildBedarf: 1_200_000_000
   )
 
   static let mittelLlama = Modell(
@@ -209,12 +235,12 @@ struct Modell: Identifiable, Equatable, Sendable {
         name: "gemma-4-E4B-it-Q4_K_M.gguf", bytes: 4_977_171_584,
         sha256: "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87")
     ],
-    kontext: 8192,
+    kontext: 16_384,
     temperatur: 1.0,
     topP: 0.95,
     topK: 64,
     // Geschätzt, die Datei wird nur eingeblendet. Auf dem iPhone noch nicht nachgemessen.
     ramBedarf: 3_000_000_000,
-    bildBedarf: 0
+    bildBedarf: 1_200_000_000
   )
 }

@@ -47,7 +47,8 @@ struct Unterhaltung: Identifiable, Equatable, Sendable, Codable {
     nachrichten = try werte.decode([Nachricht].self, forKey: .nachrichten)
     // Beendet iOS die App mitten in einer Antwort, bleibt sie sonst für immer auf "läuft".
     for stelle in nachrichten.indices where nachrichten[stelle].stand == .laeuft {
-      nachrichten[stelle].stand = .gestoppt
+      nachrichten[stelle].stand =
+        nachrichten[stelle].text.isEmpty ? .gestoppt : .fehler("Die App wurde mittendrin beendet.")
     }
   }
 

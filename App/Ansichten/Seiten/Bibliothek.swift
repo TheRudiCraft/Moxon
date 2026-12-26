@@ -50,14 +50,16 @@ struct Bibliothek: View {
         .padding(.horizontal, Gestalt.Mass.rand)
         .padding(.top, 12)
       } else if art == .bilder {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 3), spacing: 3) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
           ForEach(funde) { fund in
             knopf(fund) {
               Vorschaubild(datei: zentrale.archiv.adresse(fund.anhang)).aspectRatio(1, contentMode: .fit)
+                .clipShape(Kante(schnitt: 10))
             }
             .accessibilityLabel("Bild aus \(fund.chat.anzeigetitel)")
           }
         }
+        .padding(.horizontal, Gestalt.Mass.rand)
       } else {
         LazyVStack(alignment: .leading, spacing: 0) {
           ForEach(funde) { fund in

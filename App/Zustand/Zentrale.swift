@@ -231,10 +231,12 @@ final class Zentrale {
 
   func kiLoeschen(_ stufe: Modell.Stufe) {
     guard let lager = betrieb.lager[stufe] else { return }
+    let bild = lager.modell.technik == .llama ? betrieb.bildlager(stufe) : nil
     gespraech.stoppen()
     Task {
-      if betrieb.geladen == stufe { await betrieb.entladen() }
+      if betrieb.geladen == stufe { await betrieb.entladen(alles: true) }
       lager.loeschen()
+      bild?.loeschen()
     }
   }
 }

@@ -82,6 +82,39 @@ enum Kontexttest {
     Wo findet das Sommerfest statt?
     """
 
+  /// Die Notizen, nach denen zusätzlich gefragt wird: eine vorne, eine in der Mitte, eine hinten.
+  static func notizen(absaetze: Int) -> [Int] {
+    [0.2, 0.55, 0.85].map { max(1, Int(Double(max(3, absaetze)) * $0)) }
+  }
+
+  /// Die ganze erste Frage. Sie prüft auch Genaues und lässt etwas Längeres schreiben, damit man
+  /// die Antworten verschiedener Genauigkeiten vergleichen kann.
+  static func ganzeFrage(absaetze: Int) -> String {
+    let n = notizen(absaetze: absaetze)
+    return frage
+      + " Und was steht in den Notizen Nummer \(n[0]), \(n[1]) und \(n[2]), wer hat was getan? "
+      + "Fass danach in ein paar Sätzen zusammen, worum es in dem Heft geht."
+  }
+
+  /// Wie viele der drei Notizen in der Antwort richtig stehen.
+  static func notizenRichtig(_ antwort: String, absaetze: Int) -> Int {
+    let wer = [
+      "Nachbarin", "Bäcker", "Lehrer", "Ärztin", "Hausmeister", "Schülerin", "Gärtner", "Bürgermeisterin",
+      "Busfahrer", "Bibliothekarin", "Tischler",
+    ]
+    let was = [
+      "Marktplatz", "Radio", "Brief", "Blumenkästen", "Fahrplan", "Fotos", "Küste", "Kartoffelsuppe", "Regale",
+      "Drachen", "Landkarte", "Zaun", "Schlüssel",
+    ]
+    return notizen(absaetze: absaetze).filter { nummer in
+      antwort.range(of: wer[(nummer - 1) % wer.count], options: .caseInsensitive) != nil
+        && antwort.range(of: was[(nummer - 1) % was.count], options: .caseInsensitive) != nil
+    }.count
+  }
+
+  /// Danach im selben Chat: Muss die KI alles noch einmal lesen?
+  static let folgefrage = "Wie lautete nochmal der Code für den Fahrradkeller? Nur die Zahl."
+
   /// Ein langer deutscher Text aus vielen verschiedenen Sätzen. `absaetze` bestimmt die Länge.
   static func text(absaetze: Int) -> String {
     let wer = [
@@ -135,6 +168,16 @@ enum Kontexttest {
     var waerme = ""
     /// Warum es nicht geklappt hat, zum Beispiel ein Absturz.
     var fehler: String?
+    /// Genauigkeit des Gesprächsspeichers, nur bei llama.cpp.
+    var genauigkeit: String?
+    /// Größe des Gesprächsspeichers in Bytes.
+    var kv: Int64?
+    /// Wie viele der drei Notizen richtig waren.
+    var notizen: Int?
+    var antwort: String?
+    var folgeGelesen: Int?
+    var folgeBehalten: Int?
+    var folgeErstesWort: Double?
 
     var id: Int { groesse }
     var name: String { "\(groesse / 1024)K" }
@@ -155,12 +198,21 @@ enum Kontexttest {
     let zeilen = ergebnisse.map { e -> String in
       if let fehler = e.fehler { return "\(e.name): \(fehler)" }
       let stellen = zip(["Anfang", "Mitte", "Ende"], e.gefunden).map { "\($0) \($1 ? "ja" : "nein")" }
-      return String(
+      let grund = String(
         format: "%@: %d Token gelesen, laden %.1f s, erstes Wort %.1f s, ganze Antwort %.1f s, %@, "
           + "RAM-Spitze %d von %d MB, gefunden: %@, iPhone %@",
         e.name, e.gelesen, e.ladezeit, e.bisErstesWort, e.antwortzeit,
         e.tokenProSekunde.map { String(format: "%.1f Token/s", $0) } ?? "zu kurz zum Messen",
         Int(e.ramSpitze / 1_000_000), Int(e.ramGrenze / 1_000_000), stellen.joined(separator: ", "), e.waerme)
+      var mehr = ""
+      if let kv = e.kv, kv > 0 { mehr += ", Gesprächsspeicher \(kv / 1_000_000) MB" }
+      if let notizen = e.notizen { mehr += ", Notizen \(notizen) von 3" }
+      if let wort = e.folgeErstesWort {
+        mehr += String(
+          format: ", Folgefrage: erstes Wort %.1f s, %d neu gelesen, %d behalten", wort, e.folgeGelesen ?? 0,
+          e.folgeBehalten ?? 0)
+      }
+      return grund + mehr + (e.antwort.map { "\n  Antwort: \($0)" } ?? "")
     }
     let ende = vorschlag(ergebnisse).map { "Vorschlag: \($0.name)" } ?? "Kein Vorschlag, keine Größe lief sauber."
     return (["Kontext-Test"] + zeilen + [ende]).joined(separator: "\n")

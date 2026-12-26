@@ -21,6 +21,8 @@ struct Antwortmessung: Equatable, Sendable {
   var denkende: Denkende?
   /// Höchster RAM-Verbrauch der App während der Antwort in Bytes.
   var ramSpitze: Int64 = 0
+  /// Größe des Gesprächsspeichers bei llama.cpp in Bytes, 0 wenn unbekannt.
+  var kv: Int64 = 0
 
   /// Länge des ganzen Gesprächs nach der Antwort.
   var gespraech: Int { wiederverwendet + gelesen + token }

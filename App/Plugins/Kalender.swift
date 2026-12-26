@@ -12,7 +12,7 @@ final class Kalender: Plugin {
   let name = "Kalender"
   let symbol = "calendar"
   let zweck = "Liest deine Termine und trägt neue ein, wenn du sie bestätigst."
-  let daten = "Keine. Alles bleibt auf dem iPhone."
+  let daten = "Alles bleibt auf dem iPhone."
   let vonAnfangAn = false
   let werkzeuge = [Werkzeugliste.termine, Werkzeugliste.terminAnlegen]
 
@@ -99,7 +99,7 @@ final class Erinnerungen: Plugin {
   let name = "Erinnerungen"
   let symbol = "checklist"
   let zweck = "Liest deine offenen Erinnerungen und legt neue an, wenn du sie bestätigst."
-  let daten = "Keine. Alles bleibt auf dem iPhone."
+  let daten = "Alles bleibt auf dem iPhone."
   let vonAnfangAn = false
   let werkzeuge = [Werkzeugliste.erinnerungen, Werkzeugliste.erinnerungAnlegen]
 

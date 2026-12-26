@@ -68,11 +68,12 @@ struct Einstellungsseite: View {
     ) {
       Button("Alle löschen", role: .destructive) { zentrale.alleLoeschen() }
     }
-    .confirmationDialog(
-      "KI löschen? Du musst sie danach neu laden. Deine Chats bleiben.",
-      isPresented: Binding(get: { loeschtKI != nil }, set: { if !$0 { loeschtKI = nil } }), titleVisibility: .visible
-    ) {
+    // Mitten auf dem Bildschirm, damit man nicht aus Versehen Gigabytes wegwirft.
+    .alert("KI löschen?", isPresented: Binding(get: { loeschtKI != nil }, set: { if !$0 { loeschtKI = nil } })) {
       Button("Löschen", role: .destructive) { loeschtKI.map(zentrale.kiLoeschen) }
+      Button("Abbrechen", role: .cancel) {}
+    } message: {
+      Text("Du musst sie danach neu laden. Deine Chats bleiben.")
     }
   }
 }

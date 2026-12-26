@@ -133,13 +133,17 @@ private struct Listenansicht: View {
       Text(verbatim: "\(ab + nummer).").font(Gestalt.Schrift.text).monospacedDigit()
         .foregroundStyle(Gestalt.Farbe.nebentext)
     } else {
-      // Ein kleines Quadrat, passend zum kantigen Zeichen. In der zweiten Ebene hohl.
-      let seite = tiefe > 1 ? punktgroesse * 0.7 : punktgroesse
-      Rectangle()
-        .fill(tiefe == 1 ? Color.clear : akzent.zweittext)
-        .strokeBorder(akzent.zweittext, lineWidth: tiefe == 1 ? 1 : 0)
-        .frame(width: seite, height: seite)
-        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 0.27 * spalte - seite / 2 }
+      // Passend zum kantigen Zeichen: Quadrat, in der zweiten Ebene hohl, ab der dritten ein Strich.
+      let hoehe = tiefe > 1 ? punktgroesse * 0.35 : punktgroesse
+      Group {
+        if tiefe == 1 {
+          Rectangle().strokeBorder(akzent.zweittext, lineWidth: 1.5)
+        } else {
+          Rectangle().fill(akzent.zweittext)
+        }
+      }
+        .frame(width: punktgroesse, height: hoehe)
+        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 0.27 * spalte - hoehe / 2 }
         .padding(.leading, 6)
         .accessibilityHidden(true)
     }

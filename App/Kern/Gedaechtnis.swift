@@ -4,9 +4,9 @@
 
 /// Rechnet aus, wie viel vom bisherigen Chat noch in den Gesprächsspeicher passt.
 enum Gedaechtnis {
-  /// Obergrenze für eine Antwort ohne Nachdenken in Token, falls die KI kein Ende findet. Das sind mehrere
-  /// Seiten Text.
-  static let laengsteAntwort = 4096
+  /// Nur ein Notanker für MLX, falls die KI kein Ende findet. llama.cpp kennt keine feste Grenze,
+  /// dort darf die Antwort den ganzen freien Platz nutzen.
+  static let laengsteAntwort = 16384
   /// So viel Platz bleibt vor jeder Frage frei, für Gedanken und Antwort.
   static let reserve = 2560
   /// So viel Platz braucht ein Bild, in Token.
@@ -46,19 +46,48 @@ enum Gedaechtnis {
     min(9000, max(1200, (kontext - belegt - reserve / 2) * 3))
   }
 
-  /// Was vom Verlauf ins neu aufgesetzte Gespräch kommt: alles, wenn es passt. Sonst nur die
-  /// neuesten Paare bis zu einem Viertel des Speichers, damit nicht gleich nach der nächsten Frage
-  /// wieder gekürzt werden muss.
-  static func behalten(_ auftrag: Auftrag, kontext: Int) -> [Nachricht] {
-    let frei = max(0, kontext - reserve - schaetzung(auftrag.frage) - schaetzung(vorspann: auftrag))
-    let alles = letztePaare(auftrag.verlauf, platz: .max)
-    if alles.reduce(0, { $0 + schaetzung($1) }) <= frei { return alles }
-    return letztePaare(auftrag.verlauf, platz: min(frei, kontext / 4))
+  /// Was vom Verlauf ins neu aufgesetzte Gespräch kommt: alles, solange es passt. Erst wenn es
+  /// wirklich eng wird, fallen die ältesten Paare weg, gleich ein Viertel des Platzes auf einmal.
+  /// So bleibt der Anfang danach lange derselbe, und die KI muss nicht bei jeder Frage alles neu
+  /// lesen.
+  static func behalten(
+    _ auftrag: Auftrag, kontext: Int, zaehlen: (Nachricht) -> Int = { schaetzung($0) }
+  ) -> [Nachricht] {
+    let platz = max(0, kontext - reserve - schaetzung(vorspann: auftrag))
+    let frei = max(0, platz - zaehlen(auftrag.frage))
+    var paare = paare(auftrag.verlauf)
+    let groessen = paare.map { zaehlen($0.0) + zaehlen($0.1) }
+    let gesamt = groessen.reduce(0, +)
+    if gesamt > frei {
+      let block = max(1, platz / 4)
+      let zuviel = (gesamt - frei + block - 1) / block * block
+      var weg = 0
+      var anzahl = 0
+      while anzahl < paare.count, weg < zuviel {
+        weg += groessen[anzahl]
+        anzahl += 1
+      }
+      paare.removeFirst(anzahl)
+    }
+    return paare.flatMap { [$0.0, $0.1] }
   }
 
   /// Die letzten vollständigen Frage-Antwort-Paare, die in `platz` passen, älteste zuerst.
-  /// Fragen ohne Antwort fallen weg, weil sich Frage und Antwort immer abwechseln müssen.
   static func letztePaare(_ verlauf: [Nachricht], platz: Int) -> [Nachricht] {
+    var ergebnis: [Nachricht] = []
+    var belegt = 0
+    for (frage, antwort) in paare(verlauf).reversed() {
+      let bedarf = schaetzung(frage) + schaetzung(antwort)
+      guard belegt + bedarf <= platz else { break }
+      belegt += bedarf
+      ergebnis.insert(contentsOf: [frage, antwort], at: 0)
+    }
+    return ergebnis
+  }
+
+  /// Vollständige Frage-Antwort-Paare, älteste zuerst. Fragen ohne Antwort fallen weg, weil sich
+  /// Frage und Antwort immer abwechseln müssen.
+  private static func paare(_ verlauf: [Nachricht]) -> [(Nachricht, Nachricht)] {
     var paare: [(Nachricht, Nachricht)] = []
     var frage: Nachricht?
     for nachricht in verlauf where nachricht.stand != .laeuft {
@@ -70,15 +99,6 @@ enum Gedaechtnis {
         frage = nil
       }
     }
-
-    var ergebnis: [Nachricht] = []
-    var belegt = 0
-    for (frage, antwort) in paare.reversed() {
-      let bedarf = schaetzung(frage) + schaetzung(antwort)
-      guard belegt + bedarf <= platz else { break }
-      belegt += bedarf
-      ergebnis.insert(contentsOf: [frage, antwort], at: 0)
-    }
-    return ergebnis
+    return paare
   }
 }

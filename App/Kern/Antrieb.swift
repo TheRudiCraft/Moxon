@@ -41,6 +41,13 @@ protocol Antrieb: Sendable {
 
   /// Beendet nur das Nachdenken, die Antwort kommt danach.
   func jetztAntworten()
+
+  /// Vergisst alles, was vom Chat noch berechnet im RAM liegt, damit ein Test frisch beginnt.
+  func verwerfen() async
+}
+
+extension Antrieb {
+  func verwerfen() async {}
 }
 
 struct Auftrag: Sendable {
@@ -54,6 +61,8 @@ struct Auftrag: Sendable {
   var werkzeuge: [Werkzeug] = []
   /// Wo die Bilder liegen.
   var anhaenge = URL(fileURLWithPath: "/")
+  /// Der Bildteil für llama.cpp, wenn er geladen ist. Ohne ihn sieht die KI keine Bilder.
+  var bildteil: URL?
   /// Höchstens so viele Werkzeugaufrufe je Antwort.
   var aufrufe = 4
 }

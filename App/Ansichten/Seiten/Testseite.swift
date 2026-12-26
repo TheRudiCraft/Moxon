@@ -33,7 +33,8 @@ struct Testseite: View {
             Wertzeile("Denken beendet", letzte.werte.denkende?.text ?? "ohne Denken")
             Wertzeile("Neu gelesen", "\(letzte.werte.gelesen) Token")
             Wertzeile("Aus dem Speicher", "\(letzte.werte.wiederverwendet) Token")
-            Wertzeile("Gespräch", "\(letzte.werte.gespraech) von \(stufe.modell?.kontext ?? 0) Token")
+            Wertzeile("Gespräch", "\(letzte.werte.gespraech) Token")
+            if letzte.werte.kv > 0 { Wertzeile("Gesprächsspeicher", letzte.werte.kv.alsGroesse) }
             Wertzeile("RAM dabei", letzte.werte.ramSpitze.alsGroesse)
             Wertzeile("Gemessen bei", letzte.art)
           } else {
@@ -95,9 +96,11 @@ struct Testseite: View {
     zeilen += betrieb.messungen.suffix(20).map { "\($0.art): \($0.werte.zeile)" }
     for stufe in Modell.Stufe.allCases {
       for technik in Modell.Technik.allCases {
-        let ergebnisse = zentrale.pruefstand.kontext(stufe, technik)
-        if !ergebnisse.isEmpty {
-          zeilen += ["", "\(stufe.name), \(technik.name)", Kontexttest.bericht(ergebnisse)]
+        for genauigkeit in Modell.Genauigkeit.allCases {
+          let ergebnisse = zentrale.pruefstand.kontext(stufe, technik, genauigkeit)
+          if !ergebnisse.isEmpty {
+            zeilen += ["", "\(stufe.name), \(technik.name), \(genauigkeit.name)", Kontexttest.bericht(ergebnisse)]
+          }
         }
       }
     }
@@ -115,13 +118,13 @@ private func sekunden(_ wert: Double) -> String {
 }
 
 /// Knopf zum Starten, der während des Tests zum Abbrechen dient.
-/// Klein oder Mittel, MLX oder llama.cpp, für jeden Test frei wählbar.
+/// Schnell oder Flaggschiff, MLX oder llama.cpp, für jeden Test frei wählbar.
 private struct Stufenwahl: View {
   @Binding var stufe: Modell.Stufe
 
   var body: some View {
     Picker("Stufe", selection: $stufe) {
-      ForEach(Modell.Stufe.allCases.filter { $0.modell != nil }) { Text($0.name).tag($0) }
+      ForEach(Modell.Stufe.allCases) { Text($0.name).tag($0) }
     }
     .pickerStyle(.segmented)
     .padding(.bottom, 8)
@@ -170,41 +173,69 @@ private struct Teststart: View {
 
 struct Kontexttestseite: View {
   @State var stufe: Modell.Stufe
-  @State private var technik = Modell.Technik.mlx
+  @State private var technik = Modell.Technik.llama
+  @State private var genauigkeit = Modell.Genauigkeit.voll
   @Environment(Zentrale.self) private var zentrale
 
-  /// Erst MLX, darunter llama.cpp, nur was schon gemessen wurde.
-  private var alle: [(technik: Modell.Technik, ergebnisse: [Kontexttest.Ergebnis])] {
-    Modell.Technik.allCases.map { ($0, zentrale.pruefstand.kontext(stufe, $0)) }.filter { !$0.1.isEmpty }
+  private struct Messreihe: Identifiable {
+    let name: String
+    let ergebnisse: [Kontexttest.Ergebnis]
+    var id: String { name }
   }
 
+  /// Nur was schon gemessen wurde, llama.cpp je Genauigkeit.
+  private var alle: [Messreihe] {
+    Modell.Technik.allCases.flatMap { technik in
+      Modell.Genauigkeit.allCases.map { genauigkeit in
+        Messreihe(
+          name: technik == .mlx ? technik.name : "\(technik.name), \(genauigkeit.name)",
+          ergebnisse: technik == .mlx && genauigkeit != .voll
+            ? [] : zentrale.pruefstand.kontext(stufe, technik, genauigkeit))
+      }
+    }.filter { !$0.ergebnisse.isEmpty }
+  }
+
+  private var gewaehlt: Modell.Genauigkeit { technik == .mlx ? .voll : genauigkeit }
+
   var body: some View {
-    let ergebnisse = zentrale.pruefstand.kontext(stufe, technik)
+    let ergebnisse = zentrale.pruefstand.kontext(stufe, technik, gewaehlt)
     let offen = Kontexttest.groessen.filter { groesse in !ergebnisse.contains { $0.groesse == groesse } }
     Abschnittsseite(titel: "Kontext-Test") {
       Stufenwahl(stufe: $stufe)
       Technikwahl(stufe: stufe, technik: $technik)
+      if technik == .llama {
+        Picker("Gesprächsspeicher", selection: $genauigkeit) {
+          ForEach(Modell.Genauigkeit.allCases) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .padding(.bottom, 12)
+      }
       Text(
-        "Füllt den Chat wirklich mit 4K, 8K, 16K und 32K Text, versteckt am Anfang, in der Mitte und am Ende je eine Information und fragt danach. Dauert mehrere Minuten. Lass die App dabei offen."
+        "Füllt den Chat wirklich mit 4K, 8K, 16K und 32K Text, versteckt am Anfang, in der Mitte und am Ende je eine Information und fragt danach, dazu drei Notizen und eine Folgefrage. Dauert mehrere Minuten. Lass die App dabei offen."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
       Teststart(name: ergebnisse.isEmpty ? "Test starten" : "Alles neu testen") {
-        zentrale.pruefstand.kontextTesten(stufe, technik)
+        zentrale.pruefstand.kontextTesten(stufe, technik, gewaehlt)
       }
       if !ergebnisse.isEmpty, !offen.isEmpty, zentrale.pruefstand.laeuft == nil {
         Button("Nur den Rest testen (\(offen.map { "\($0 / 1024)K" }.joined(separator: ", ")))") {
-          zentrale.pruefstand.kontextTesten(stufe, technik, offen)
+          zentrale.pruefstand.kontextTesten(stufe, technik, gewaehlt, offen)
         }
         .foregroundStyle(Gestalt.Farbe.text)
         .padding(.bottom, 28)
       }
-      ForEach(alle, id: \.technik) { eintrag in
-        Text(eintrag.technik.name).font(Gestalt.Schrift.betont).padding(.bottom, 8)
+      ForEach(alle) { eintrag in
+        Text(eintrag.name).font(Gestalt.Schrift.betont).padding(.bottom, 8)
         Tabellenansicht(tabelle: Self.tabelle(eintrag.ergebnisse)).messeBreite().padding(.bottom, 20)
         Text(Self.fazit(eintrag.ergebnisse)).padding(.bottom, 8)
         ForEach(eintrag.ergebnisse.filter { $0.fehler != nil }) { ergebnis in
           Text("\(ergebnis.name): \(ergebnis.fehler ?? "")").foregroundStyle(Gestalt.Farbe.warnung)
+        }
+        ForEach(eintrag.ergebnisse.filter { $0.antwort != nil }) { ergebnis in
+          Text("\(ergebnis.name): \(ergebnis.antwort ?? "")")
+            .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).textSelection(.enabled)
+            .padding(.top, 8)
         }
         Color.clear.frame(height: 20)
       }
@@ -214,7 +245,7 @@ struct Kontexttestseite: View {
         ToolbarItem(placement: .topBarTrailing) {
           Kopierknopf(name: "Ergebnis kopieren") {
             (["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), Stufe \(stufe.name)"]
-              + alle.map { "\($0.technik.name)\n" + Kontexttest.bericht($0.ergebnisse) })
+              + alle.map { "\($0.name)\n" + Kontexttest.bericht($0.ergebnisse) })
               .joined(separator: "\n\n")
           }
         }
@@ -240,7 +271,11 @@ struct Kontexttestseite: View {
         zeile("Gelesen") { "\($0.gelesen)" }, zeile("Laden") { sekunden($0.ladezeit) },
         zeile("Erstes Wort") { sekunden($0.bisErstesWort) }, zeile("Ganze Antwort") { sekunden($0.antwortzeit) },
         zeile("Token pro s") { $0.tokenProSekunde?.formatted(.number.precision(.fractionLength(1))) ?? "" },
-        zeile("RAM-Spitze") { $0.ramSpitze.alsGroesse }, zeile("Anfang") { gefunden($0, 0) },
+        zeile("RAM-Spitze") { $0.ramSpitze.alsGroesse },
+        zeile("Gesprächsspeicher") { ($0.kv ?? 0) > 0 ? ($0.kv ?? 0).alsGroesse : "" },
+        zeile("Folgefrage, erstes Wort") { $0.folgeErstesWort.map(sekunden) ?? "" },
+        zeile("Folgefrage, neu gelesen") { $0.folgeGelesen.map { "\($0)" } ?? "" },
+        zeile("Notizen") { $0.notizen.map { "\($0) von 3" } ?? "" }, zeile("Anfang") { gefunden($0, 0) },
         zeile("Mitte") { gefunden($0, 1) }, zeile("Ende") { gefunden($0, 2) }, zeile("iPhone") { $0.waerme },
       ])
   }
@@ -252,7 +287,7 @@ struct Kontexttestseite: View {
 
 struct Fragenseite: View {
   @State var stufe: Modell.Stufe
-  @State private var technik = Modell.Technik.mlx
+  @State private var technik = Modell.Technik.llama
   @Environment(Zentrale.self) private var zentrale
 
   private var alle: [(technik: Modell.Technik, ergebnisse: [Testfrage.Ergebnis])] {
@@ -264,7 +299,7 @@ struct Fragenseite: View {
       Stufenwahl(stufe: $stufe)
       Technikwahl(stufe: stufe, technik: $technik)
       Text(
-        "Zehn Fragen brauchen das Web, zehn nicht. Richtig ist, wenn \(AppInfo.name) das selbst merkt. llama.cpp kann noch nicht suchen."
+        "Zehn Fragen brauchen das Web, zehn nicht. Richtig ist, wenn \(AppInfo.name) das selbst merkt."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
@@ -319,11 +354,11 @@ private struct Technikabschnitt: View {
   @State private var mobil: Modelllager?
   @State private var loescht: Modelllager?
 
-  private var stufen: [Modell.Stufe] { Modell.Stufe.allCases.filter { $0.modell != nil } }
+  private var stufen: [Modell.Stufe] { Modell.Stufe.allCases }
 
   var body: some View {
     let betrieb = zentrale.betrieb
-    Abschnitt(titel: "Technik", fuss: "Die Auswahl gilt auch im Chat. llama.cpp kann nur Text und Denken.") {
+    Abschnitt(titel: "Technik", fuss: "Die Auswahl gilt auch im Chat. MLX bleibt, bis die Kontext-Tests gut waren.") {
       ForEach(stufen) { stufe in
         HStack {
           Text(stufe.name)
@@ -343,7 +378,8 @@ private struct Technikabschnitt: View {
     }
     Abschnitt(titel: "GGUF-Dateien für llama.cpp") {
       ForEach(stufen) { stufe in
-        if let lager = betrieb.dateien(stufe, .llama) { zeile(stufe, lager) }
+        if let lager = betrieb.dateien(stufe, .llama) { zeile(stufe.name, lager) }
+        if let lager = betrieb.bildlager(stufe) { zeile("\(stufe.name), Bildteil", lager) }
       }
     }
     .confirmationDialog(
@@ -353,18 +389,18 @@ private struct Technikabschnitt: View {
       Button("Trotzdem laden") { mobil?.laden(mobilErlaubt: true) }
       Button("Auf WLAN warten") { mobil?.laden(mobilErlaubt: false) }
     }
-    .confirmationDialog(
-      "GGUF-Datei löschen?",
-      isPresented: Binding(get: { loescht != nil }, set: { if !$0 { loescht = nil } }), titleVisibility: .visible
-    ) {
+    .alert("GGUF-Datei löschen?", isPresented: Binding(get: { loescht != nil }, set: { if !$0 { loescht = nil } })) {
       Button("Löschen", role: .destructive) { loescht.map(loeschen) }
+      Button("Abbrechen", role: .cancel) {}
+    } message: {
+      Text("Du musst sie danach neu laden.")
     }
   }
 
-  private func zeile(_ stufe: Modell.Stufe, _ lager: Modelllager) -> some View {
+  private func zeile(_ name: String, _ lager: Modelllager) -> some View {
     HStack {
       VStack(alignment: .leading, spacing: 2) {
-        Text("\(stufe.name), \(lager.modell.bytes.alsGroesse)")
+        Text("\(name), \(lager.modell.bytes.alsGroesse)")
         Text(lager.fehler ?? stand(lager))
           .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
       }
@@ -433,7 +469,7 @@ struct Vergleichsseite: View {
         .padding(Gestalt.Mass.innen)
         .flaeche()
         .padding(.bottom, 12)
-      Text("Jedes Mal frisch geladen. Gleiche Temperature, Top P, Top K und 8K Kontext.")
+      Text("Jedes Mal frisch geladen, mit gleicher Temperature, Top P und Top K.")
         .foregroundStyle(Gestalt.Farbe.nebentext)
         .padding(.bottom, 18)
       Teststart(name: "Vergleichen") {
@@ -445,6 +481,7 @@ struct Vergleichsseite: View {
           if let ergebnis = zentrale.pruefstand.vergleich(stufe, technik) {
             if let fehler = ergebnis.fehler { Text(fehler).foregroundStyle(Gestalt.Farbe.warnung) }
             ForEach(Self.werte(ergebnis), id: \.0) { Wertzeile($0.0, $0.1) }
+            if let waerme = ergebnis.waerme { Wertzeile("iPhone danach", waerme) }
             Text(ergebnis.antwort).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
               .textSelection(.enabled).padding(.vertical, 8)
           } else {
