@@ -277,11 +277,11 @@ struct Modell: Identifiable, Equatable, Sendable {
     return modell
   }()
 
+  /// Frühere Versuche. Ihre geladenen Dateien räumt die App beim Start weg.
+  static let entfernt = ["gemma26", "lfm2", "lfm25gross"]
+
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
-  /// Frühere Versuche. Ihre geladenen Dateien räumt die App beim Start weg.
-  static let entfernt = ["gemma26", "lfm2"]
-
   static let versuche: [Modell] = [
     versuch(
       "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
@@ -348,15 +348,6 @@ struct Modell: Identifiable, Equatable, Sendable {
         sha256: "4923ec14f06b968b74d663e5949867d2d9c3bf13a20b8be1a9f9af39989b2bb0"),
       temperatur: 0.2, topK: 80, moe: true, ram: 2_000_000_000,
       chatml: .init(anfangszeichen: true, kannDenken: true, denktImmer: true)),
-    versuch(
-      "lfm25gross", "LFM2.5 24B (MoE, 2B aktiv)", "Liquid AI", "LFM Open License 1.0",
-      "LiquidAI/LFM2.5-24B-A2B-GGUF", "d790f111166905bfb36a81e12a403701ac23a1ca",
-      Datei(
-        name: "LFM2.5-24B-A2B-Q4_K_M.gguf", bytes: 14_526_258_464,
-        sha256: "d3334405b96228eb9908cdebb5c6194908f2da64282bda852afc3a3910c64e7d"),
-      temperatur: 0.1, topK: 50, moe: true, ram: 3_000_000_000,
-      chatml: .init(
-        anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true, denktImmer: true, denkAnfang: "<think>")),
     versuch(
       "lfm3", "LFM3 1,7B", "Liquid AI", "LFM Open License 1.0",
       "LiquidAI/LFM3-1.7B-GGUF", "cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
