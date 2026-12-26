@@ -274,7 +274,7 @@
         var runde: Ausbeute
         while true {
           runde = try schreiben(
-            werkzeuge: !auftrag.werkzeuge.isEmpty, temperatur: modell.temperatur, gedanken: gedanken,
+            werkzeuge: auftrag.werkzeuge.map(\.name), temperatur: modell.temperatur, gedanken: gedanken,
             denkt: denkt, waechter: &waechter, bisher: &bisher, versuche: &versuche, ereignis: ereignis)
           gesamt.dazu(runde)
           (gedanken, denkt) = (runde.gedanken, runde.denkt)
@@ -386,7 +386,7 @@
       var waechter = Denkwaechter()
       var (bisher, versuche) = (gelesen, 2)
       _ = try schreiben(
-        werkzeuge: false, temperatur: 0, gedanken: "", denkt: false, waechter: &waechter, bisher: &bisher,
+        werkzeuge: [], temperatur: 0, gedanken: "", denkt: false, waechter: &waechter, bisher: &bisher,
         versuche: &versuche, hoechstens: token
       ) {
         if case .text(let text) = $0 { antwort.text += text }
@@ -687,7 +687,7 @@
     }
 
     private func schreiben(
-      werkzeuge: Bool, temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
+      werkzeuge: [String], temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
       bisher: inout [Eingabe], versuche: inout Int, hoechstens: Int = .max, ereignis: (Ereignis) -> Void
     ) throws -> Ausbeute {
       guard let modell, let wahl = llama_sampler_chain_init(llama_sampler_chain_default_params()) else {
@@ -718,6 +718,10 @@
       var geprueft = gedanken.utf8.count
       var antwort = ""
       var schleifeGeprueft = 0
+      /// Der Anfang der Antwort, solange er noch ein Werkzeugaufruf sein könnte.
+      var zurueck = ""
+      var anfang = ""
+      let aufrufanfaenge = werkzeuge.isEmpty ? [] : ["call:"] + werkzeuge.map { $0 + "{" }
 
       while true {
         if Task.isCancelled || halt.angehalten {
@@ -758,7 +762,8 @@
         if denkt { ausbeute.gedacht += 1 }
 
         var fertig = false
-        if werkzeuge, naechstes == aufrufAuf {
+        if ausbeute.token <= 6 { anfang += String(decoding: stueck(naechstes, besonders: true), as: UTF8.self) }
+        if !werkzeuge.isEmpty, naechstes == aufrufAuf {
           roh = []
         } else if roh != nil {
           if naechstes == aufrufZu {
@@ -779,7 +784,21 @@
             kanalname = false
           }
           if !kanalname {
-            let text = Self.ganzeZeichen(&bytes)
+            var text = Self.ganzeZeichen(&bytes)
+            // Manchmal fehlt das Anfangszeichen, dann stünde der Aufruf als Text in der Antwort.
+            if !denkt, !ausbeute.schrieb, !aufrufanfaenge.isEmpty {
+              zurueck += text
+              let kopf = String(zurueck.drop(while: \.isWhitespace))
+              if let passt = aufrufanfaenge.first(where: { kopf.hasPrefix($0) }) {
+                Protokoll.gemeinsam.schreiben("llama: Aufruf ohne Anfangszeichen, begann mit \(anfang.debugDescription)")
+                roh = Array(((passt == "call:" ? "" : "call:") + kopf).utf8)
+                (zurueck, text) = ("", "")
+              } else if aufrufanfaenge.contains(where: { $0.hasPrefix(kopf) }) {
+                text = ""
+              } else {
+                (text, zurueck) = (zurueck, "")
+              }
+            }
             if !text.isEmpty {
               halt.textDa()
               if denkt {
@@ -813,6 +832,14 @@
             break
           }
         }
+      }
+      // Ohne Schlusszeichen: trotzdem als Aufruf nehmen. Sonst war es doch nur Text.
+      if ausbeute.aufruf == nil, ausbeute.ende == .fertig, ausbeute.eingriff == nil, let roh {
+        ausbeute.aufruf = String(decoding: roh, as: UTF8.self)
+      }
+      if !zurueck.isEmpty {
+        ausbeute.schrieb = true
+        ereignis(.text(zurueck))
       }
       ausbeute.denkt = denkt
       ausbeute.dauer = beginn.duration(to: .now) / .seconds(1)
