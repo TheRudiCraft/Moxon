@@ -29,30 +29,32 @@ jobs:
             unsloth/gemma-4-E4B-it-GGUF \
             unsloth/gemma-4-E2B-it-qat-GGUF
 
-      # Vorübergehend: welche Versuchsmodelle Denkstufen haben, steht in ihrer Vorlage.
-      - name: Vorlagen und Denkstufen
+      # Vorübergehend: NVIDIA Dory 2.0 4B für die Testliste.
+      - name: Dory
         run: |
           python3 - <<'PY'
-          import json, re, urllib.request
-          text = open('App/Kern/Modelle.swift', encoding='utf-8').read()
-          block = text[text.index('static let versuche'):]
-          ablagen = dict.fromkeys(re.findall(r'"([\w.-]+/[\w.-]+)", "[0-9a-f]{40}"', block))
+          import json, urllib.request
           def holen(adresse):
               return urllib.request.urlopen(adresse, timeout=60).read().decode('utf-8', 'replace')
-          for ablage in ablagen:
-              print('=== MODELL', ablage)
-              info = json.loads(holen('https://huggingface.co/api/models/' + ablage))
-              print((info.get('gguf') or {}).get('chat_template'))
-              grund = (info.get('cardData') or {}).get('base_model')
-              grund = grund[0] if isinstance(grund, list) else grund
-              for quelle in filter(None, [ablage, grund]):
-                  try:
-                      karte = holen(f'https://huggingface.co/{quelle}/raw/main/README.md')
-                  except Exception as fehler:
-                      print('--- KARTE', quelle, fehler)
-                      continue
-                  print('--- KARTE', quelle)
-                  for zeile in karte.splitlines():
-                      if re.search(r'(?i)reasoning|thinking|think_|effort|budget', zeile):
-                          print(zeile[:300])
+          treffer = json.loads(holen('https://huggingface.co/api/models?search=Dory2.0-4B&filter=gguf&sort=downloads&limit=20'))
+          for m in treffer:
+              print('TREFFER', m['id'], m.get('downloads'))
+          namen = ['nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF', 'bartowski/nvidia_NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF',
+                   'unsloth/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF'] + [m['id'] for m in treffer[:5]]
+          for ablage in dict.fromkeys(namen):
+              try:
+                  info = json.loads(holen(f'https://huggingface.co/api/models/{ablage}?blobs=true'))
+              except Exception as fehler:
+                  print('=== MODELL', ablage, fehler)
+                  continue
+              gguf = info.get('gguf') or {}
+              print('=== MODELL', ablage, info.get('sha'), gguf.get('architecture'), 'Kontext', gguf.get('context_length'))
+              for datei in info.get('siblings', []):
+                  if 'Q4' in datei['rfilename'] or 'BF16' in datei['rfilename'].upper():
+                      print('DATEI', datei['rfilename'], datei.get('size'), (datei.get('lfs') or {}).get('sha256'))
+          offiziell = 'https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF'
+          print(holen(offiziell + '/raw/main/README.md')[:12000])
+          info = json.loads(holen('https://huggingface.co/api/models/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF'))
+          print('=== VORLAGE')
+          print((info.get('gguf') or {}).get('chat_template'))
           PY
