@@ -1,0 +1,83 @@
+name: MoE ausprobieren
+
+# Vorübergehend: Wie gut ist das Deutsch kleiner MoE-Modelle? Rechnet auf dem Prozessor und sagt
+# nichts über Tempo oder RAM auf dem iPhone. Läuft nur, wenn sich diese Datei ändert.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/moe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fragen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: MiniCPM5-15B-A2.5B
+            ablage: openbmb/MiniCPM5-15B-A2.5B-GGUF
+            datei: MiniCPM5-15B-A2.5B-Q4_K_M.gguf
+          - name: LFM2-8B-A1B
+            ablage: LiquidAI/LFM2-8B-A1B-GGUF
+            datei: LFM2-8B-A1B-Q4_K_M.gguf
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen, dieselbe Fassung wie in der App
+        run: |
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF >/dev/null
+          cmake --build /tmp/llama/bau -j 4 --target llama-server >/dev/null
+
+      - name: Modell laden
+        run: |
+          curl -sSfL --retry 3 -o /tmp/modell.gguf "https://huggingface.co/${{ matrix.ablage }}/resolve/main/${{ matrix.datei }}"
+          ls -l /tmp/modell.gguf
+          df -h /tmp
+
+      - name: Zehn deutsche Fragen
+        run: |
+          /tmp/llama/bau/bin/llama-server -m /tmp/modell.gguf -c 8192 --jinja --port 8080 > /tmp/server.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; sleep 2; done
+          cat > /tmp/fragen.py <<'PY'
+          import json, re, datetime, urllib.request
+          vorlage = open('App/Texte/Anweisung.txt', encoding='utf-8').read()
+          vorlage = re.sub(r'\{MIT_WERKZEUGEN\}.*\{/MIT_WERKZEUGEN\}', '', vorlage, flags=re.S)
+          vorlage = vorlage.replace('{OHNE_WERKZEUGE}', '').replace('{/OHNE_WERKZEUGE}', '')
+          anweisung = vorlage.replace('{APP_NAME}', 'Moxon').replace('{DATUM}', datetime.date.today().strftime('%d.%m.%Y'))
+          fragen = [
+              'Erklär mir, warum der Himmel blau ist.',
+              'Ich habe Eier, Tomaten und Reis. Was kann ich heute Abend kochen?',
+              'Hilf mir, meinem Chef zu schreiben, dass ich morgen später komme.',
+              'Was ist der Unterschied zwischen Bakterien und Viren?',
+              'Gib mir drei Ideen für ein Geschenk für meinen Opa, der gern angelt.',
+              'Ich kann seit Tagen schlecht einschlafen. Was hilft?',
+              'Wie war dein Tag?',
+              'Schreib mir eine kurze Verkaufsanzeige für mein altes Fahrrad.',
+              'Zwei Städte liegen 420 km auseinander. Um 8:00 Uhr fährt in A ein Zug los, mit 90 km/h Richtung B. Um 8:30 Uhr fährt in B ein Zug los, mit 120 km/h Richtung A. Um wie viel Uhr treffen sie sich und wie weit von A entfernt?',
+              'Was bedeutet das Sprichwort: Morgenstund hat Gold im Mund?',
+          ]
+          for nummer, frage in enumerate(fragen, 1):
+              daten = json.dumps({'messages': [{'role': 'system', 'content': anweisung}, {'role': 'user', 'content': frage}],
+                                  'temperature': 1.0, 'top_p': 0.95, 'top_k': 64, 'max_tokens': 1500}).encode()
+              anfrage = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', daten, {'Content-Type': 'application/json'})
+              antwort = json.load(urllib.request.urlopen(anfrage, timeout=1200))
+              nachricht = antwort['choices'][0]['message']
+              zeiten = antwort.get('timings', {})
+              gedacht = nachricht.get('reasoning_content') or ''
+              print('=== FRAGE %d | %s | %.1f Token/s, Gedanken %d Zeichen, Ende %s' % (
+                  nummer, frage[:60], zeiten.get('predicted_per_second', 0), len(gedacht), antwort['choices'][0]['finish_reason']))
+              print(nachricht.get('content') or '')
+              print('=== ENDE', flush=True)
+          PY
+          python3 /tmp/fragen.py
+          grep -E "VmPeak|VmHWM" /proc/$(pgrep llama-server)/status
