@@ -28,3 +28,24 @@ jobs:
             unsloth/gemma-4-E2B-it-GGUF \
             unsloth/gemma-4-E4B-it-GGUF \
             unsloth/gemma-4-E2B-it-qat-GGUF
+
+      # Vorübergehend: was für die MoE-Versuche auf der Testseite gebraucht wird.
+      - name: MoE-Modelle
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          def holen(pfad):
+              return json.load(urllib.request.urlopen('https://huggingface.co/api/' + pfad, timeout=60))
+          marco = holen('models?search=Marco-Nano-Instruct&filter=gguf&sort=downloads&limit=20')
+          print('Fassungen von Marco-Nano als GGUF:', [m['id'] for m in marco])
+          ablagen = ['openbmb/MiniCPM5-15B-A2.5B-GGUF', 'LiquidAI/LFM2-8B-A1B-GGUF'] + [m['id'] for m in marco[:3]]
+          for ablage in ablagen:
+              m = holen('models/%s?blobs=true' % ablage)
+              print('=== %s | Fassung %s | Lizenz %s' % (ablage, m['sha'], m.get('cardData', {}).get('license')))
+              for d in m['siblings']:
+                  if 'q4_k_m' in d['rfilename'].lower() or 'q4_0' in d['rfilename'].lower():
+                      print('  %s | %d | %s' % (d['rfilename'], d['size'], d.get('lfs', {}).get('sha256')))
+              g = holen('models/%s?expand[]=gguf' % ablage).get('gguf', {})
+              print('  Bauart %s, Parameter %s' % (g.get('architecture'), g.get('total')))
+              print('  Vorlage: %r' % g.get('chat_template', '')[:6000])
+          PY
