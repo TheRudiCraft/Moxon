@@ -30,22 +30,26 @@ jobs:
             unsloth/gemma-4-E2B-it-qat-GGUF
 
       # Vorübergehend: was für die MoE-Versuche auf der Testseite gebraucht wird.
-      - name: MoE-Modelle
+      - name: Bienenelfe
         run: |
           python3 - <<'PY'
           import json, urllib.request
-          def holen(pfad):
-              return json.load(urllib.request.urlopen('https://huggingface.co/api/' + pfad, timeout=60))
-          marco = holen('models?search=Marco-Nano-INSTRUCT-8B-A0.6B-V2-GGUF&limit=20')
-          print('Fassungen von Marco-Nano als GGUF:', [m['id'] for m in marco])
-          ablagen = ['openbmb/MiniCPM5-15B-A2.5B-GGUF', 'LiquidAI/LFM2-8B-A1B-GGUF'] + [m['id'] for m in marco[:3]]
-          for ablage in ablagen:
-              m = holen('models/%s?blobs=true' % ablage)
+          def holen(pfad, roh=False):
+              daten = urllib.request.urlopen('https://huggingface.co/' + pfad, timeout=60).read()
+              return daten.decode() if roh else json.loads(daten)
+          gefunden = holen('api/models?search=bienenelfe-mini&sort=downloads&limit=30')
+          print('Ablagen:', [(m['id'], m.get('downloads')) for m in gefunden])
+          gguf = [m['id'] for m in gefunden if 'gguf' in m['id'].lower()]
+          for ablage in gguf[:4]:
+              m = holen('api/models/%s?blobs=true' % ablage)
+              g = holen('api/models/%s?expand[]=gguf' % ablage).get('gguf', {})
               print('=== %s | Fassung %s | Lizenz %s' % (ablage, m['sha'], m.get('cardData', {}).get('license')))
               for d in m['siblings']:
-                  if 'q4_k_m' in d['rfilename'].lower() or 'q4_0' in d['rfilename'].lower():
+                  if d['rfilename'].lower().endswith('.gguf'):
                       print('  %s | %d | %s' % (d['rfilename'], d['size'], d.get('lfs', {}).get('sha256')))
-              g = holen('models/%s?expand[]=gguf' % ablage).get('gguf', {})
               print('  Bauart %s, Parameter %s' % (g.get('architecture'), g.get('total')))
-              print('  Vorlage: %r' % g.get('chat_template', '')[-1500:])
+              print('  Vorlage: %r' % g.get('chat_template', '')[-2500:])
+          for ablage in gguf[:2]:
+              print('--- Karte', ablage)
+              print(holen('%s/raw/main/README.md' % ablage, roh=True)[:5000])
           PY
