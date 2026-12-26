@@ -29,32 +29,32 @@ jobs:
             unsloth/gemma-4-E4B-it-GGUF \
             unsloth/gemma-4-E2B-it-qat-GGUF
 
-      # Vorübergehend: NVIDIA Dory 2.0 4B für die Testliste.
-      - name: Dory
+      # Vorübergehend: MoE mit 15 bis 17B gesamt und 0,5 bis 2B aktiv für die Testliste.
+      - name: MoE-Suche
         run: |
           python3 - <<'PY'
           import json, urllib.request
           def holen(adresse):
               return urllib.request.urlopen(adresse, timeout=60).read().decode('utf-8', 'replace')
-          treffer = json.loads(holen('https://huggingface.co/api/models?search=Dory2.0-4B&filter=gguf&sort=downloads&limit=20'))
-          for m in treffer:
-              print('TREFFER', m['id'], m.get('downloads'))
-          namen = ['nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF', 'bartowski/nvidia_NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF',
-                   'unsloth/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF'] + [m['id'] for m in treffer[:5]]
+          namen = []
+          for suche in ['Marco-Mini', 'Ling-mini-2.0', 'Ring-mini-2.0', '15B-A', '16B-A', '17B-A']:
+              treffer = json.loads(holen(f'https://huggingface.co/api/models?search={suche}&filter=gguf&sort=downloads&limit=8'))
+              for m in treffer:
+                  print('TREFFER', suche, m['id'], m.get('downloads'))
+              if suche in ('Marco-Mini', 'Ling-mini-2.0'):
+                  namen += [m['id'] for m in treffer[:4]]
           for ablage in dict.fromkeys(namen):
-              try:
-                  info = json.loads(holen(f'https://huggingface.co/api/models/{ablage}?blobs=true'))
-              except Exception as fehler:
-                  print('=== MODELL', ablage, fehler)
-                  continue
+              info = json.loads(holen(f'https://huggingface.co/api/models/{ablage}?blobs=true'))
               gguf = info.get('gguf') or {}
-              print('=== MODELL', ablage, info.get('sha'), gguf.get('architecture'), 'Kontext', gguf.get('context_length'))
+              print('=== MODELL', ablage, info.get('sha'), gguf.get('architecture'), 'Parameter', gguf.get('total'))
               for datei in info.get('siblings', []):
-                  if 'Q4' in datei['rfilename'] or 'BF16' in datei['rfilename'].upper():
+                  if 'Q4' in datei['rfilename']:
                       print('DATEI', datei['rfilename'], datei.get('size'), (datei.get('lfs') or {}).get('sha256'))
-          offiziell = 'https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF'
-          print(holen(offiziell + '/raw/main/README.md')[:12000])
-          info = json.loads(holen('https://huggingface.co/api/models/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF'))
-          print('=== VORLAGE')
-          print((info.get('gguf') or {}).get('chat_template'))
+          for ablage in ['AIDC-AI/Marco-Mini-Instruct', 'inclusionAI/Ling-mini-2.0']:
+              try:
+                  print('=== KARTE', ablage)
+                  print(holen(f'https://huggingface.co/{ablage}/raw/main/README.md')[:5000])
+                  print('=== EINSTELLUNGEN', holen(f'https://huggingface.co/{ablage}/raw/main/generation_config.json'))
+              except Exception as fehler:
+                  print(ablage, fehler)
           PY
