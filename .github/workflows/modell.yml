@@ -45,8 +45,7 @@ jobs:
               n = m['id']
               if 'LFM3' in n or 'LFM2.5' in n or 'A1B' in n or '-8B' in n or '24B' in n:
                   print('LIQUID', m.get('createdAt', '')[:10], n)
-          for n in [m['id'] for m in alle if m['id'].endswith('-GGUF')
-                    and ('LFM3' in m['id'] or ('LFM2.5' in m['id'] and ('A1B' in m['id'] or '8B' in m['id'])))][:8]:
+          for n in ['LiquidAI/LFM2.5-8B-A1B-GGUF', 'LiquidAI/LFM2.5-24B-A2B-GGUF', 'LiquidAI/LFM2.5-2.6B-GGUF']:
               try:
                   i = holen(f'https://huggingface.co/api/models/{n}?blobs=true')
                   g = holen(f'https://huggingface.co/api/models/{n}?expand[]=gguf').get('gguf', {})
