@@ -1,6 +1,6 @@
 name: Anweisung vergleichen
 
-# Vorübergehend: die Anweisung der App gegen den Entwurf in Vorgaben/Anweisung-Entwurf.txt, mit E2B
+# Vorübergehend: der Entwurf in Vorgaben/Anweisung-Entwurf.txt (die App plus zwei Sätze), mit E2B
 # und E4B: Stil, Namensfragen und die 20 Fragen zum Suchen. Läuft nur, wenn sich diese Datei ändert.
 # Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem iPhone.
 on:
@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein, mittel]
-        fassung: [alt, neu]
+        fassung: [neu]
     name: ${{ matrix.stufe }} ${{ matrix.fassung }}
     steps:
       - uses: actions/checkout@v4
