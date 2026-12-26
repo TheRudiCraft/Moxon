@@ -403,8 +403,21 @@ private struct Technikabschnitt: View {
     Abschnitt(
       titel: "Versuchsmodelle",
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
-        + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind."
+        + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind. "
+        + "Kerne und Prozessor gelten ab dem nächsten Öffnen eines Testchats."
     ) {
+      HStack {
+        Text("Prozessorkerne")
+        Spacer()
+        Picker("Prozessorkerne", selection: Bindable(betrieb).versuchKerne) {
+          ForEach([2, 3, 4, 6], id: \.self) { Text("\($0)").tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 200)
+      }
+      .padding(.vertical, 6)
+      Toggle("Alles auf dem Prozessor", isOn: Bindable(betrieb).versuchNurProzessor)
+        .padding(.vertical, 6)
       ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
         Dateizeile(name: lager.modell.name, lager: lager)
         if lager.stand == .bereit {

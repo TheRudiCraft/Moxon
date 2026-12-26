@@ -58,6 +58,11 @@ final class KIBetrieb {
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
+  /// Stellschrauben zum Messen im Testchat, gelten ab dem nächsten Öffnen.
+  var versuchKerne = 4
+  var versuchNurProzessor = false
+  /// Steht bei der Messung dabei.
+  var versuchsart: String { "Testchat, \(versuchKerne) Kerne\(versuchNurProzessor ? ", nur Prozessor" : "")" }
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""
   /// Womit jede Stufe rechnen soll, wenn man es auf der Testseite festgelegt hat.
@@ -207,6 +212,7 @@ final class KIBetrieb {
       return
     }
     var modell = lager.modell
+    if lager === versuch { (modell.kerne, modell.nurProzessor) = (versuchKerne, versuchNurProzessor) }
     if let messvorgabe {
       (modell.kontext, modell.genauigkeit) = (messvorgabe.kontext, messvorgabe.genauigkeit)
       // Ohne Zufall, damit sich Antworten verschiedener Genauigkeit vergleichen lassen.

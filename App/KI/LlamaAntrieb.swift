@@ -94,7 +94,7 @@
       Speicherbericht.gemeinsam.grafikLeeren()
 
       var angaben = llama_model_default_params()
-      angaben.n_gpu_layers = -1
+      angaben.n_gpu_layers = modell.nurProzessor ? 0 : -1
       angaben.progress_callback = { _, _ in !Task.isCancelled }
       if modell.expertenAufSpeicher {
         // Eingeblendet und nicht umgepackt, sonst läge am Ende doch alles im RAM.
@@ -168,6 +168,9 @@
       rahmen.swa_full = false
       // Sonst kopiert llama.cpp die Experten zum Rechnen doch auf die Grafikeinheit.
       if modell.expertenAufSpeicher { rahmen.op_offload = false }
+      if modell.nurProzessor { (rahmen.op_offload, rahmen.offload_kqv) = (false, false) }
+      // Ohne Vorgabe nimmt llama.cpp vier.
+      if let kerne = modell.kerne { (rahmen.n_threads, rahmen.n_threads_batch) = (Int32(kerne), Int32(kerne)) }
       switch modell.genauigkeit {
       case .voll: break
       case .acht: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q8_0, GGML_TYPE_Q8_0)

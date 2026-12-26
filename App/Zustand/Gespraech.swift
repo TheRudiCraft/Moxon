@@ -321,7 +321,8 @@ final class Gespraech: Identifiable {
         } ereignis: { puffer.annehmen($0) }
       }
       laufend.rechnet = false
-      if let messung = ergebnis.messung { zentrale.betrieb.merken(messung, art: "Chat", ende: ergebnis.ende) }
+      if let messung = ergebnis.messung { zentrale.betrieb.merken(
+          messung, art: versuch == nil ? "Chat" : zentrale.betrieb.versuchsart, ende: ergebnis.ende) }
       laufend.ende = ergebnis.ende
       if ergebnis.denkende == .kontextVoll {
         hinweis = "Der Platz wurde knapp, deshalb hat \(AppInfo.name) früher geantwortet."

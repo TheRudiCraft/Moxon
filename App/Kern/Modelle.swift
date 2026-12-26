@@ -96,6 +96,9 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Bei MoE-Modellen bleiben die Experten in der Datei, iOS holt nur die gerade gebrauchten in
   /// den RAM. Dafür rechnet sie der Prozessor, der Rest läuft auf der Grafikeinheit.
   var expertenAufSpeicher = false
+  /// Nur für Messungen im Testchat: so viele Prozessorkerne und ohne Grafikeinheit.
+  var kerne: Int? = nil
+  var nurProzessor = false
 
   var id: String { stufe.rawValue }
   var bytes: Int64 { dateien.reduce(0) { $0 + $1.bytes } }
