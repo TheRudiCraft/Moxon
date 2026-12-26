@@ -198,7 +198,7 @@ if was == "versuch" {
   for (nummer, frage) in fragen.enumerated() {
     var a = auftrag(frage, chat: chat, verlauf: verlauf, anweisung: system)
     // Die vierte Frage nur, wenn das Modell nachdenken kann, und dann mit Denken.
-    a.denken = nummer == 3
+    a.denken = nummer == 3 || modell.chatml?.denktImmer == true
     let puffer = Puffer()
     let beginn = Date()
     let ergebnis = try await ki.antworten(a) { _ in "" } ereignis: {

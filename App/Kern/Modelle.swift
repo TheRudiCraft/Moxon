@@ -316,12 +316,32 @@ struct Modell: Identifiable, Equatable, Sendable {
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true)),
     versuch(
-      "lfm2", "LFM2 8B (MoE, 1B aktiv)", "Liquid AI", "LFM Open License 1.0",
-      "LiquidAI/LFM2-8B-A1B-GGUF", "145e98524a2ed11d35a45e0080febcee063749b6",
+      "lfm25", "LFM2.5 8B (MoE, 1,5B aktiv)", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM2.5-8B-A1B-GGUF", "49c14831707011e64d70b2ebd8462ba08d608434",
       Datei(
-        name: "LFM2-8B-A1B-Q4_K_M.gguf", bytes: 5_044_779_712,
-        sha256: "d2185b22630fc68043dac7182f12e86e5ad14990229a90b6c9ad3f4421ddaf82"),
-      temperatur: 0.3, moe: true, ram: 2_000_000_000, chatml: .init(anfangszeichen: true)),
+        name: "LFM2.5-8B-A1B-Q4_K_M.gguf", bytes: 5_155_564_768,
+        sha256: "4923ec14f06b968b74d663e5949867d2d9c3bf13a20b8be1a9f9af39989b2bb0"),
+      temperatur: 0.2, topK: 80, moe: true, ram: 2_000_000_000,
+      chatml: .init(anfangszeichen: true, kannDenken: true, denktImmer: true)),
+    versuch(
+      "lfm25gross", "LFM2.5 24B (MoE, 2B aktiv)", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM2.5-24B-A2B-GGUF", "d790f111166905bfb36a81e12a403701ac23a1ca",
+      Datei(
+        name: "LFM2.5-24B-A2B-Q4_K_M.gguf", bytes: 14_526_258_464,
+        sha256: "d3334405b96228eb9908cdebb5c6194908f2da64282bda852afc3a3910c64e7d"),
+      temperatur: 0.1, topK: 50, moe: true, ram: 3_000_000_000,
+      chatml: .init(
+        anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true, denktImmer: true, denkAnfang: "<think>")),
+    versuch(
+      "lfm3", "LFM3 1,7B", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM3-1.7B-GGUF", "cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
+      Datei(
+        name: "LFM3-1.7B-Q4_K_M.gguf", bytes: 1_099_627_808,
+        sha256: "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4"),
+      temperatur: 0.1, topK: 50, moe: false, ram: 2_000_000_000,
+      chatml: .init(
+        anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true, denkAnfang: "<think>",
+        leererGedanke: "<think></think>", vorFrueherer: "<think></think>")),
   ]
 
   private static func versuch(

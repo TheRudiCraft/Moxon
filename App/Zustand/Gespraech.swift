@@ -209,7 +209,9 @@ final class Gespraech: Identifiable {
     return Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
       anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
-      denken: chat.denken && versuch?.chatml?.kannDenken != false, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
+      // Manche Versuchsmodelle denken immer, andere gar nicht.
+      denken: versuch?.chatml?.denktImmer == true || chat.denken && versuch?.chatml?.kannDenken != false,
+      werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
       bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil,
       aufrufe: Schritte.aufrufe)
   }

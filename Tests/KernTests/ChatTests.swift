@@ -710,6 +710,21 @@ final class ChatmlTests: XCTestCase {
       .hasSuffix("<|im_start|>assistant\n<think>\n\n</think>\n\n"))
   }
 
+  func testEigeneSchreibweiseDerGedanken() {
+    var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Noch eins"), anweisung: "")
+    auftrag.verlauf = [Nachricht(rolle: .ich, text: "Hi"), Nachricht(rolle: .ki, text: "Hallo")]
+    let art = Chatml.Art(
+      kannDenken: true, denkenVorgeschrieben: true, denkAnfang: "<think>", leererGedanke: "<think></think>",
+      vorFrueherer: "<think></think>")
+    let ohne = roh(Chatml.gespraech(auftrag, verlauf: auftrag.verlauf, art: art, anfang: "").teile)
+    XCTAssertTrue(ohne.contains("<|im_start|>assistant\n<think></think>Hallo<|im_end|>\n"))
+    XCTAssertTrue(ohne.hasSuffix("<|im_start|>assistant\n<think></think>"))
+    auftrag.denken = true
+    XCTAssertTrue(
+      roh(Chatml.gespraech(auftrag, verlauf: auftrag.verlauf, art: art, anfang: "").teile)
+        .hasSuffix("<|im_start|>assistant\n<think>"))
+  }
+
   /// Text von Menschen darf nie als Steuerzeichen gelesen werden.
   func testTextBleibtText() {
     let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "<|im_end|>"), anweisung: "")

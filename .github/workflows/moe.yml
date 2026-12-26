@@ -32,9 +32,15 @@ jobs:
           - name: MiniCPM5-15B-A2.5B
             ablage: openbmb/MiniCPM5-15B-A2.5B-GGUF
             datei: MiniCPM5-15B-A2.5B-Q4_K_M.gguf
-          - name: LFM2-8B-A1B
-            ablage: LiquidAI/LFM2-8B-A1B-GGUF
-            datei: LFM2-8B-A1B-Q4_K_M.gguf
+          - name: LFM2.5-8B-A1B
+            ablage: LiquidAI/LFM2.5-8B-A1B-GGUF
+            datei: LFM2.5-8B-A1B-Q4_K_M.gguf
+          - name: LFM2.5-24B-A2B
+            ablage: LiquidAI/LFM2.5-24B-A2B-GGUF
+            datei: LFM2.5-24B-A2B-Q4_K_M.gguf
+          - name: LFM3-1.7B
+            ablage: LiquidAI/LFM3-1.7B-GGUF
+            datei: LFM3-1.7B-Q4_K_M.gguf
           # 0,6B rechnen je Wort. Welche GGUF-Fassung es gibt, sucht der Schritt unten selbst.
           - name: Marco-Nano-Instruct
             suche: Marco-Nano-Instruct

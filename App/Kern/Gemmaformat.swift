@@ -149,6 +149,15 @@ enum Chatml {
     var kannDenken = false
     /// Schreibt die Vorlage beim Denken schon das öffnende `<think>` hin?
     var denkenVorgeschrieben = false
+    /// Denkt das Modell immer, lässt sich das also nicht abschalten?
+    var denktImmer = false
+    /// Genau so schreibt die Vorlage den Anfang der Gedanken und den leeren Gedankengang.
+    var denkAnfang = "<think>\n"
+    var leererGedanke = "<think>\n\n</think>\n\n"
+    /// Manche Vorlagen setzen das vor jede frühere Antwort.
+    var vorFrueherer = ""
+    /// Gibt es im Chat einen Schalter fürs Denken?
+    var schaltbar: Bool { kannDenken && !denktImmer }
     /// Sätze, die die Vorlage selbst an die Anweisung hängt, ohne und mit Denken.
     var zusatzOhne: String? = nil
     var zusatzMit: String? = nil
@@ -162,6 +171,7 @@ enum Chatml {
     var teile: [Gemmaformat.Teil] = art.anfangszeichen ? [.steuer(anfang)] : []
     func runde(_ rolle: String, _ text: String) {
       teile.append(.steuer("<|im_start|>\(rolle)\n"))
+      if rolle == "assistant", !art.vorFrueherer.isEmpty { teile.append(.steuer(art.vorFrueherer)) }
       teile.append(.text(text.trimmingCharacters(in: .whitespacesAndNewlines)))
       teile.append(.steuer("<|im_end|>\n"))
     }
@@ -176,9 +186,9 @@ enum Chatml {
     let marke = teile.count
     if art.kannDenken {
       if !auftrag.denken {
-        teile.append(.steuer("<think>\n\n</think>\n\n"))
+        teile.append(.steuer(art.leererGedanke))
       } else if art.denkenVorgeschrieben {
-        teile.append(.steuer("<think>\n"))
+        teile.append(.steuer(art.denkAnfang))
       }
     }
     return (teile, marke)

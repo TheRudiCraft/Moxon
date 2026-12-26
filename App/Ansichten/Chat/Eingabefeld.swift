@@ -118,8 +118,8 @@ struct Eingabefeld: View {
 
       HStack(spacing: 0) {
         plus
-        // Nicht jedes Versuchsmodell kann nachdenken.
-        if gespraech.versuch?.chatml?.kannDenken != false {
+        // Bei manchen Versuchsmodellen gibt es am Denken nichts zu schalten.
+        if gespraech.versuch?.chatml?.schaltbar != false {
           Denkschalter(an: gespraech.chat.denken) { gespraech.denkenUmschalten() }
         }
         Spacer(minLength: 4)

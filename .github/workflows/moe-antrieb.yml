@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [gemma26]
+        modell: [lfm25, lfm25gross, lfm3]
     name: ${{ matrix.modell }}
     steps:
       - uses: actions/checkout@v4
