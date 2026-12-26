@@ -177,6 +177,52 @@ if was == "groesse" {
   exit(0)
 }
 
+// MARK: Inserat auf einem Bildschirmfoto
+
+// Liest die KI ein Inserat richtig, je nachdem, wie fein sie das Bild sieht?
+if was == "inserat" {
+  let mittel = CommandLine.arguments[3] == "mittel"
+  var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
+  modell.kontext = 8192
+  modell.bildtoken = Int(CommandLine.arguments[4])
+  let ki = try await laden(modell)
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
+  let fragen: [(text: String, denken: Bool)] = [
+    ("Schreib mir ab, was in dem Inserat steht.", false),
+    ("Ist das ein gutes Angebot?", true),
+  ]
+  for frage in fragen {
+    for lauf in 1...3 {
+      var a = auftrag(frage.text, anweisung: mitAllem)
+      (a.werkzeuge, a.aufrufe) = (ueblichMitPruefen, Schritte.aufrufe)
+      a.denken = frage.denken
+      a.frage.anhaenge = [Anhang(art: .bild, name: "inserat.jpg", ablage: "inserat.jpg")]
+      a.anhaenge = ordner
+      a.bildteil = ordner.appending(path: "mmproj-F16.gguf")
+      let puffer = Puffer()
+      let beginn = Date()
+      let ergebnis = try await ki.antworten(a) { aufruf in
+        puffer.aufrufe.append("\(aufruf.werkzeug) \(aufruf.angaben)")
+        return """
+          1. Grafikshop (grafikshop.example): AMD Radeon RX 6800 XT 16 GB, sofort lieferbar, ab 1.099,00 €.
+          2. Testbericht (hardware.example): Die RX 6800 XT ist eine starke Karte für 1440p und braucht rund 300 Watt.
+          """
+      } ereignis: {
+        switch $0 {
+        case .text(let stueck): puffer.text += stueck
+        case .gedanke(let stueck): puffer.gedanken += stueck
+        default: break
+        }
+      }
+      sagen("=== \(frage.text) | Bildstücke \(CommandLine.arguments[4]), Lauf \(lauf), \(Int(-beginn.timeIntervalSinceNow)) s, gelesen \(ergebnis.messung?.gelesen ?? 0) Token")
+      for aufruf in puffer.aufrufe { sagen("[Aufruf] \(aufruf)") }
+      sagen(puffer.text)
+      sagen("=== ENDE")
+    }
+  }
+  exit(0)
+}
+
 // MARK: Namensfragen
 
 // Sucht die KI, wenn es um Namen geht? "vorher" ist der Stand, als nur Schnell einzeln prüfen konnte.

@@ -1,0 +1,114 @@
+name: Inserat lesen
+
+# Vorübergehend: Liest die KI ein Bildschirmfoto mit kleiner Schrift richtig, und hilft es, wenn
+# sie das Bild feiner sieht? Das Inserat ist erfunden. Läuft nur, wenn sich diese Datei ändert.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/inserat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lesen:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        stufe: [klein, mittel]
+        stuecke: [280, 560, 1120]
+    name: ${{ matrix.stufe }} ${{ matrix.stuecke }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl python3 python3-pip python3-pil >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
+            $kern App/KI/LlamaAntrieb.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Modell und Bildteil laden
+        shell: bash
+        run: |
+          mkdir /tmp/modell
+          name=$([ "${{ matrix.stufe }}" = klein ] && echo kleinLlama || echo mittelLlama)
+          block=$(sed -n "/static let $name/,/kontext:/p" App/Kern/Modelle.swift)
+          ablage=$(echo "$block" | sed -n 's/.*ablage: "\(.*\)",/\1/p')
+          fassung=$(echo "$block" | sed -n 's/.*fassung: "\(.*\)",/\1/p')
+          datei=$(echo "$block" | sed -n 's/.*name: "\(.*\.gguf\)".*/\1/p')
+          summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
+          curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
+          echo "$summe  /tmp/modell/$datei" | sha256sum -c
+
+          bildsumme=$([ "${{ matrix.stufe }}" = klein ] && echo 140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa || echo ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51)
+          curl -sSfL --retry 3 -o /tmp/modell/mmproj-F16.gguf "https://huggingface.co/$ablage/resolve/$fassung/mmproj-F16.gguf"
+          echo "$bildsumme  /tmp/modell/mmproj-F16.gguf" | sha256sum -c
+
+      - name: Erfundenes Inserat zeichnen
+        run: |
+          apt-get install -y -qq fonts-dejavu-core >/dev/null
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          b = Image.new('RGB', (1290, 2796), (18, 18, 20))
+          z = ImageDraw.Draw(b)
+          def schrift(groesse, fett=False):
+              return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf' % ('-Bold' if fett else ''), groesse)
+          def text(y, was, groesse=42, fett=False, farbe=(225, 225, 228), x=50):
+              z.text((x, y), was, font=schrift(groesse, fett), fill=farbe)
+          text(50, '15:14', 48, True)
+          z.rectangle((0, 150, 1290, 900), fill=(120, 92, 66))
+          z.rectangle((180, 380, 1110, 700), fill=(35, 35, 40))
+          text(820, '1/5', 36, x=1160)
+          text(950, 'AMD Radeon RX 6800 XT 16 GB', 52, True)
+          text(1020, 'Referenzdesign – inkl. OVP', 52, True)
+          text(1115, '240 €', 58, True, (170, 220, 90))
+          text(1128, '+ Versand ab 6,49 €', 40, x=290)
+          text(1220, '12345 Musterstadt', 38, farbe=(170, 170, 175))
+          text(1285, 'Heute, 13:41      184 Aufrufe      21 gemerkt', 36, farbe=(170, 170, 175))
+          z.rectangle((40, 1370, 1250, 1560), fill=(40, 90, 40))
+          text(1400, 'Unser Käuferschutz sichert dich ab', 40, True, x=75)
+          text(1470, 'Für nur 12,30 € extra', 36, x=75)
+          text(1640, 'Art', 38, farbe=(170, 170, 175))
+          text(1640, 'Grafikkarten', 38, x=960)
+          text(1730, 'Zustand', 38, farbe=(170, 170, 175))
+          text(1730, 'Sehr Gut', 38, x=1020)
+          for nr, zeile in enumerate([
+              'Verkaufe meine gut gepflegte RX 6800 XT (16 GB).',
+              'Die Karte ist technisch einwandfrei, wurde nie',
+              'übertaktet und nie zum Minen genutzt. Nur privat',
+              'und pfleglich genutzt. Originalverpackung und',
+              'Rechnung vom März 2023 sind dabei.',
+              'Privatverkauf, keine Garantie und keine Rücknahme.',
+          ]):
+              text(1870 + nr * 68, zeile, 42)
+          # Wie in der App: höchstens 1600 an der langen Kante, JPEG.
+          b.thumbnail((1600, 1600))
+          b.save('/tmp/modell/inserat.jpg', quality=85)
+          PY
+
+      - name: Inserat lesen
+        timeout-minutes: 80
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell inserat ${{ matrix.stufe }} ${{ matrix.stuecke }}

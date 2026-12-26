@@ -80,6 +80,9 @@ struct Modell: Identifiable, Equatable, Sendable {
   var genauigkeit = Genauigkeit.voll
   /// Wie viel Zufall beim Schreiben erlaubt ist.
   var temperatur: Float
+  /// Höchstens so viele Bildstücke je Bild. Mehr Stücke zeigen mehr Einzelheiten, kosten aber
+  /// Zeit und Platz. `nil` heißt, was llama.cpp vorgibt, bei Gemma 4 sind das 280.
+  var bildtoken: Int? = nil
   let topP: Float
   let topK: Int
   /// So viel RAM braucht das Modell ungefähr, damit es sicher läuft. Weniger, und iOS beendet die App.

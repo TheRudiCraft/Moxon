@@ -472,6 +472,7 @@
       var angaben = mtmd_context_params_default()
       angaben.use_gpu = true
       angaben.print_timings = false
+      if let hoechstens = modell?.bildtoken { angaben.image_max_tokens = Int32(hoechstens) }
       sehen = mtmd_init_from_file(pfad, daten, angaben)
       if sehen == nil { Protokoll.gemeinsam.schreiben("llama: Bildteil ließ sich nicht laden") }
       ordnerDerBilder = auftrag.anhaenge
