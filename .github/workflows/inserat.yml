@@ -1,7 +1,8 @@
-name: Inserat lesen
+name: Namensregel vergleichen
 
-# Vorübergehend: Liest die KI ein Bildschirmfoto mit kleiner Schrift richtig, und hilft es, wenn
-# sie das Bild feiner sieht? Das Inserat ist erfunden. Läuft nur, wenn sich diese Datei ändert.
+# Vorübergehend: Die Regel "Namensideen erst prüfen" bringt das E2B dazu, auch bei Essensideen zu
+# prüfen. Zwei andere Fassungen, mit den 20 Fragen und den Namensfragen. Läuft nur, wenn sich diese
+# Datei ändert. Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem iPhone.
 on:
   push:
     branches: ["claude/**"]
@@ -13,18 +14,20 @@ permissions:
   contents: read
 
 jobs:
-  lesen:
+  antworten:
     runs-on: ubuntu-latest
     container: swift:6.4-noble
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        stufe: [klein, mittel]
-        stuecke: [280, 560, 1120]
-    name: ${{ matrix.stufe }} ${{ matrix.stuecke }}
+        stufe: [klein]
+        fassung: [kurz, nur_namen]
+    name: ${{ matrix.fassung }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: llama.cpp bauen
         run: |
@@ -36,6 +39,23 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
             -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
           cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Fassung der Regel
+        shell: bash
+        run: |
+          cat > /tmp/regel.py <<'PY'
+          import re, sys
+          text = open("App/Texte/Anweisung.txt", encoding="utf-8").read()
+          regeln = {
+              "kurz": "If the person wants a new name for a product, app, project, company or shop, your first output must be a call to pruefen with six invented names. Never write such names unchecked. This is only about names.",
+              "nur_namen": "Only when the person asks you to invent a name (of a product, app, project, company or shop), first call pruefen with six names. Everything else you are asked to suggest, you write yourself right away.",
+          }
+          text, anzahl = re.subn(r"If the person asks for name ideas for [^\n]*", regeln[sys.argv[1]], text)
+          assert anzahl == 1
+          open("/tmp/anweisung.txt", "w", encoding="utf-8").write(text)
+          PY
+          python3 /tmp/regel.py ${{ matrix.fassung }}
+          echo "ANWEISUNG=/tmp/anweisung.txt" >> "$GITHUB_ENV"
 
       - name: Prüfung bauen
         run: |
@@ -63,52 +83,12 @@ jobs:
           curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
           echo "$summe  /tmp/modell/$datei" | sha256sum -c
 
-          bildsumme=$([ "${{ matrix.stufe }}" = klein ] && echo 140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa || echo ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51)
-          curl -sSfL --retry 3 -o /tmp/modell/mmproj-F16.gguf "https://huggingface.co/$ablage/resolve/$fassung/mmproj-F16.gguf"
-          echo "$bildsumme  /tmp/modell/mmproj-F16.gguf" | sha256sum -c
+      - name: Namensfragen
+        if: always()
+        timeout-minutes: 40
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell namensfragen ${{ matrix.stufe }} nachher
 
-      - name: Erfundenes Inserat zeichnen
-        run: |
-          apt-get install -y -qq fonts-dejavu-core >/dev/null
-          python3 - <<'PY'
-          from PIL import Image, ImageDraw, ImageFont
-          b = Image.new('RGB', (1290, 2796), (18, 18, 20))
-          z = ImageDraw.Draw(b)
-          def schrift(groesse, fett=False):
-              return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf' % ('-Bold' if fett else ''), groesse)
-          def text(y, was, groesse=42, fett=False, farbe=(225, 225, 228), x=50):
-              z.text((x, y), was, font=schrift(groesse, fett), fill=farbe)
-          text(50, '15:14', 48, True)
-          z.rectangle((0, 150, 1290, 900), fill=(120, 92, 66))
-          z.rectangle((180, 380, 1110, 700), fill=(35, 35, 40))
-          text(820, '1/5', 36, x=1160)
-          text(950, 'AMD Radeon RX 6800 XT 16 GB', 52, True)
-          text(1020, 'Referenzdesign – inkl. OVP', 52, True)
-          text(1115, '240 €', 58, True, (170, 220, 90))
-          text(1128, '+ Versand ab 6,49 €', 40, x=290)
-          text(1220, '12345 Musterstadt', 38, farbe=(170, 170, 175))
-          text(1285, 'Heute, 13:41      184 Aufrufe      21 gemerkt', 36, farbe=(170, 170, 175))
-          z.rectangle((40, 1370, 1250, 1560), fill=(40, 90, 40))
-          text(1400, 'Unser Käuferschutz sichert dich ab', 40, True, x=75)
-          text(1470, 'Für nur 12,30 € extra', 36, x=75)
-          text(1640, 'Art', 38, farbe=(170, 170, 175))
-          text(1640, 'Grafikkarten', 38, x=960)
-          text(1730, 'Zustand', 38, farbe=(170, 170, 175))
-          text(1730, 'Sehr Gut', 38, x=1020)
-          for nr, zeile in enumerate([
-              'Verkaufe meine gut gepflegte RX 6800 XT (16 GB).',
-              'Die Karte ist technisch einwandfrei, wurde nie',
-              'übertaktet und nie zum Minen genutzt. Nur privat',
-              'und pfleglich genutzt. Originalverpackung und',
-              'Rechnung vom März 2023 sind dabei.',
-              'Privatverkauf, keine Garantie und keine Rücknahme.',
-          ]):
-              text(1870 + nr * 68, zeile, 42)
-          # Wie in der App: höchstens 1600 an der langen Kante, JPEG.
-          b.thumbnail((1600, 1600))
-          b.save('/tmp/modell/inserat.jpg', quality=85)
-          PY
-
-      - name: Inserat lesen
-        timeout-minutes: 80
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell inserat ${{ matrix.stufe }} ${{ matrix.stuecke }}
+      - name: 20 Fragen zum Suchen, dreimal
+        if: always()
+        timeout-minutes: 60
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell entscheiden 3 ${{ matrix.stufe }} 1.0
