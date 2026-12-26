@@ -132,8 +132,10 @@ enum Schritte {
     var abschnitte: [String] = []
     var gefunden: [Suchtreffer] = []
     var geprueft: [String] = []
+    var (ohneTreffer, benutzt, offen) = ([String](), [String](), [String]())
     var gescheitert = 0
-    let jeEintrag = max(500, zeichen / max(1, namen.count))
+    // Ein Rest bleibt für den Kopf und die Übersicht am Ende.
+    let jeEintrag = max(500, (zeichen - 800) / max(1, namen.count))
     for (nummer, name) in namen.enumerated() {
       if Task.isCancelled { break }
       let begriffe = suchbegriffe(name, wozu: wozu)
@@ -144,21 +146,47 @@ enum Schritte {
       // Antwortet die Suche zweimal nicht, hat es keinen Sinn, weiter anzuklopfen.
       guard gescheitert < 2 else {
         abschnitte.append("## \(name)\nNicht geprüft, die Suche antwortet nicht.")
+        offen.append(name)
         continue
       }
       await stand(nummer + 1, name)
       do {
         let treffer = try await suchen(begriffe)
         abschnitte.append(abschnitt(name, treffer, zeichen: jeEintrag))
-        gefunden += genau(name, in: treffer).prefix(2)
+        let passend = genau(name, in: treffer)
+        if passend.isEmpty { ohneTreffer.append(name) } else { benutzt.append(name) }
+        gefunden += passend.prefix(2)
         geprueft.append(name)
         merker?.merken("pruefen", begriffe)
       } catch {
         gescheitert += 1
+        offen.append(name)
         abschnitte.append("## \(name)\nNicht geprüft, die Suche antwortet nicht.")
       }
     }
-    return (ergebnis(abschnitte), gefunden, geprueft)
+    let schluss = uebersicht(ohneTreffer: ohneTreffer, benutzt: benutzt, offen: offen)
+    return (ergebnis(abschnitte + [schluss]), gefunden, geprueft)
+  }
+
+  /// Steht am Ende, dort liest ein kleines Modell am genauesten. Ohne diese Liste hat es schon
+  /// einen Namen empfohlen, bei dem die Suche ausgefallen war.
+  static func uebersicht(ohneTreffer: [String], benutzt: [String], offen: [String]) -> String {
+    var zeilen = ["## Übersicht"]
+    if !ohneTreffer.isEmpty { zeilen.append("Kein Treffer mit genau diesem Namen: " + ohneTreffer.joined(separator: ", ")) }
+    if !benutzt.isEmpty { zeilen.append("Schon benutzt: " + benutzt.joined(separator: ", ")) }
+    if !offen.isEmpty {
+      zeilen.append(
+        "Nicht geprüft: " + offen.joined(separator: ", ")
+          + ". Über diese weißt du nichts. Nenn sie nicht frei und empfiehl sie nicht.")
+    }
+    if ohneTreffer.isEmpty, !benutzt.isEmpty, offen.isEmpty {
+      zeilen.append(
+        "Falls nach freien Namen gefragt war: Keiner davon ist frei. Erfinde sechs neue, ungewöhnliche Kunstwörter und ruf pruefen noch einmal auf, bevor du antwortest.")
+    } else if !ohneTreffer.isEmpty {
+      zeilen.append(
+        "Falls nach freien Namen gefragt war: Empfiehl nur Namen ohne Treffer, und keinen, den du als bekannte Firma kennst. Schlag nichts vor, das nicht geprüft ist.")
+    }
+    return zeilen.joined(separator: "\n")
   }
 
   /// Das ganze Ergebnis einer Einzelprüfung.

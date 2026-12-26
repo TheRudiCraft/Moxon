@@ -16,7 +16,7 @@ enum Werkzeugliste {
     erklaerung:
       "Sieht mehrere Namen oder Dinge einzeln im Web nach, zum Beispiel ob Namen schon vergeben sind. Vorschläge immer zuerst hiermit prüfen.",
     angaben: [
-      .init(name: "liste", erklaerung: "Die Kandidaten, durch Komma getrennt, höchstens 6"),
+      .init(name: "liste", erklaerung: "Die Kandidaten, durch Komma getrennt, am besten 6"),
       .init(name: "wozu", erklaerung: "Wofür, ein bis drei Wörter, zum Beispiel KI Projekt", pflicht: false),
     ])
 

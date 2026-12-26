@@ -564,12 +564,21 @@ final class SchritteTests: XCTestCase {
     XCTAssertEqual(ergebnis.geprueft, ["Lumora", "Veyra"])
     XCTAssertTrue(ergebnis.text.contains("1 von 1 Treffern nennen genau diesen Namen: lumora.ai"))
     XCTAssertTrue(ergebnis.text.contains("## Zuletzt\nNicht geprüft"))
+    XCTAssertTrue(ergebnis.text.contains("Schon benutzt: Lumora"))
+    XCTAssertTrue(ergebnis.text.contains("Kein Treffer mit genau diesem Namen: Veyra"))
+    XCTAssertTrue(ergebnis.text.contains("Nicht geprüft: Kaputt, Auch, Zuletzt."))
     XCTAssertEqual(merker.anzahl, 2)
 
     let nochmal = await Schritte.pruefen(
       ["Lumora"], wozu: "KI Projekt", zeichen: 6000, merker: merker,
       stand: { _, _ in XCTFail("nicht noch einmal suchen") }, suchen: { _ in [] })
     XCTAssertTrue(nochmal.text.contains("Schon nachgesehen"))
+  }
+
+  func testSindAlleVergebenSollNeuGeprueftWerden() {
+    let alle = Schritte.uebersicht(ohneTreffer: [], benutzt: ["A"], offen: [])
+    XCTAssertTrue(alle.contains("ruf pruefen noch einmal auf"))
+    XCTAssertFalse(Schritte.uebersicht(ohneTreffer: [], benutzt: ["A"], offen: ["B"]).contains("noch einmal"))
   }
 
   func testAnweisungNenntSchritteNurMitPruefen() throws {

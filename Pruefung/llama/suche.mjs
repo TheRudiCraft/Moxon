@@ -24,12 +24,18 @@ async function duckduckgo() {
   }
 }
 
+// Ohne Schlüssel bremst Tavily schnell. Dann wartet die Prüfung und fragt noch einmal.
 async function tavily() {
-  const antwort = await fetch("https://api.tavily.com/search", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Tavily-Access-Mode": "keyless" },
-    body: JSON.stringify({ query: begriffe, max_results: 6 }),
-  });
+  let antwort;
+  for (const pause of [0, 20000, 40000]) {
+    await new Promise(fertig => setTimeout(fertig, pause));
+    antwort = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Tavily-Access-Mode": "keyless" },
+      body: JSON.stringify({ query: begriffe, max_results: 6 }),
+    });
+    if (antwort.status !== 429) break;
+  }
   if (!antwort.ok) throw new Error(`Tavily ${antwort.status}`);
   const { results } = await antwort.json();
   return results.map(t => ({ titel: t.title, adresse: t.url, auszug: t.content }));
