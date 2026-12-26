@@ -66,6 +66,7 @@ jobs:
         run: |
           LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/llama/bau/bin/llama-server -m /tmp/modell/Bienenelfe-Mini-IQ4_XS.gguf \
             --jinja -c 2048 --port 8080 > /tmp/server.log 2>&1 &
+          server=$!
           for i in $(seq 120); do curl -sf localhost:8080/health >/dev/null && break; sleep 5; done
           python3 - <<'PY'
           import json, urllib.request
@@ -81,7 +82,7 @@ jobs:
           anfang = senden("/tokenize", {"content": text, "add_special": True, "parse_special": True, "with_pieces": True})
           print("ERSTE ZEICHEN", [t["piece"] for t in anfang["tokens"][:4]])
           PY
-          kill %1
+          kill $server
 
       - name: Gespräch nachstellen
         env:
