@@ -369,6 +369,9 @@ private struct Technikabschnitt: View {
   @Environment(Zentrale.self) private var zentrale
 
   private var stufen: [Modell.Stufe] { Modell.Stufe.allCases }
+  /// Das Versuchsmodell, dessen Testchat offen ist, und das Gespräch darin.
+  @State private var testlager: Modelllager?
+  @State private var testgespraech: Gespraech?
 
   var body: some View {
     let betrieb = zentrale.betrieb
@@ -398,32 +401,47 @@ private struct Technikabschnitt: View {
       Dateizeile(name: "Schnell zum Vergleich (QAT)", lager: betrieb.vergleichslager)
     }
     Abschnitt(
-      titel: "MoE-Versuche",
-      fuss: "Nur ein Experiment, nur für Schnell, ohne Werkzeuge, Denken und Bilder. "
-        + "Die Auswahl gilt bis zum nächsten Start der App."
+      titel: "Versuchsmodelle",
+      fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
+        + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind."
     ) {
       ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
         Dateizeile(name: lager.modell.name, lager: lager)
-      }
-      HStack {
-        Text("Schnell rechnet mit")
-        Spacer()
-        Picker(
-          "Schnell rechnet mit",
-          selection: Binding(
-            get: { betrieb.versuch?.modell.zweck ?? "" },
-            set: { zweck in
-              Task { await betrieb.versuchen(betrieb.versuchslager.first { $0.modell.zweck == zweck }) }
-            })
-        ) {
-          Text("Wie immer").tag("")
-          ForEach(betrieb.versuchslager.filter { $0.stand == .bereit }, id: \.modell.zweck) {
-            Text($0.modell.name).tag($0.modell.zweck)
-          }
+        if lager.stand == .bereit {
+          Button("Testchat öffnen") { testchatOeffnen(lager) }
+            .buttonStyle(Hauptknopf())
+            .disabled(zentrale.pruefstand.laeuft != nil || zentrale.gespraech.antwortet)
+            .padding(.bottom, 8)
         }
-        .disabled(zentrale.pruefstand.laeuft != nil || zentrale.gespraech.antwortet)
       }
-      .padding(.vertical, 6)
+    }
+    .fullScreenCover(
+      isPresented: Binding(get: { testlager != nil }, set: { if !$0 { testlager = nil } }),
+      onDismiss: testchatGeschlossen
+    ) {
+      if let testlager { Blatt { Testchat(name: testlager.modell.name, gespraech: testgespraech) } }
+    }
+  }
+
+  private func testchatOeffnen(_ lager: Modelllager) {
+    testlager = lager
+    Task {
+      await zentrale.betrieb.versuchen(lager)
+      // Vielleicht ist der Testchat schon wieder zu, während noch umgeschaltet wurde.
+      if testlager === lager {
+        testgespraech = zentrale.testgespraech()
+      } else {
+        await zentrale.betrieb.versuchen(nil)
+      }
+    }
+  }
+
+  private func testchatGeschlossen() {
+    if let testgespraech { zentrale.testgespraechWegwerfen(testgespraech) }
+    testgespraech = nil
+    Task {
+      await zentrale.betrieb.versuchen(nil)
+      zentrale.betrieb.vorladen(zentrale.gespraech.chat.stufe)
     }
   }
 }

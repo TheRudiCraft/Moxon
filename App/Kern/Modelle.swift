@@ -257,42 +257,75 @@ struct Modell: Identifiable, Equatable, Sendable {
     return modell
   }()
 
-  /// Nur zum Ausprobieren auf der Testseite: Modelle mit Experten (MoE). Je Wort rechnet nur ein
-  /// kleiner Teil davon. Temperatur wie vom Hersteller empfohlen, soweit bekannt.
+  /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
+  /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
   static let versuche: [Modell] = [
     versuch(
-      "lfm2", "LFM2 8B (1B aktiv)", "Liquid AI", "LFM Open License 1.0",
-      "LiquidAI/LFM2-8B-A1B-GGUF", "145e98524a2ed11d35a45e0080febcee063749b6",
+      "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
+      "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",
       Datei(
-        name: "LFM2-8B-A1B-Q4_K_M.gguf", bytes: 5_044_779_712,
-        sha256: "d2185b22630fc68043dac7182f12e86e5ad14990229a90b6c9ad3f4421ddaf82"),
-      temperatur: 0.3, chatml: .init(anfangszeichen: true)),
+        name: "Bienenelfe-Mini-Q4_K_M.gguf", bytes: 7_999_028_928,
+        sha256: "3a78395348400a418bcd308401c8092ece5f352810a46087382c6b4057feb25c"),
+      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000,
+      // Den Satz hängt die Vorlage selbst an die Anweisung.
+      chatml: .init(
+        kannDenken: true,
+        zusatzOhne:
+          "# Reasoning effort\n\nReasoning is disabled. Proceed straight to answering according to the user's instructions.",
+        zusatzMit:
+          "# Reasoning effort\n\nReasoning effort is set to high. Think carefully through the task in the user's language, "
+          + "validate key assumptions, consider plausible alternatives, and prioritize correctness and clarity.")),
     versuch(
-      "marco", "Marco-Nano 8B (0,6B aktiv)", "Alibaba", "Apache License 2.0",
+      "bonsai9", "Ternary Bonsai 2 9B", "PrismML", "Apache License 2.0",
+      "prism-ml/Ternary-Bonsai-2-9B-gguf", "82265ccc78ddaac4700286a35e9badcc32376dd9",
+      Datei(
+        name: "Ternary-Bonsai-2-9B-Q2_0.gguf", bytes: 2_556_640_128,
+        sha256: "1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d"),
+      temperatur: 0.7, moe: false, ram: 3_500_000_000,
+      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
+    versuch(
+      "bonsai4", "Ternary Bonsai 2 4B", "PrismML", "Apache License 2.0",
+      "prism-ml/Ternary-Bonsai-2-4B-gguf", "50ebba61be85e5be07e8083db468ace0fc1bac43",
+      Datei(
+        name: "Ternary-Bonsai-2-4B-Q2_0.gguf", bytes: 1_212_103_520,
+        sha256: "64a5183b44921bdb5ac4a6f5f92007821d6ebe5c66997d3c147fd214ab9433d4"),
+      temperatur: 0.7, moe: false, ram: 2_000_000_000,
+      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
+    versuch(
+      "marco", "Marco-Nano 8B (MoE, 0,6B aktiv)", "Alibaba", "Apache License 2.0",
       "mradermacher/Marco-Nano-INSTRUCT-8B-A0.6B-V2-GGUF", "6e452f05fb3ff3b9b6135d0f458092e869637447",
       Datei(
         name: "Marco-Nano-INSTRUCT-8B-A0.6B-V2.Q4_K_M.gguf", bytes: 5_371_987_168,
         sha256: "d5dbfc95663f10733f8c7562b73365952dd56af924fbcec27a2470473bc37863"),
-      temperatur: 0.7, chatml: .init()),
+      temperatur: 0.7, moe: true, ram: 2_000_000_000, chatml: .init()),
     versuch(
-      "minicpm", "MiniCPM5 15B (2,5B aktiv)", "OpenBMB", "Apache License 2.0",
+      "minicpm", "MiniCPM5 15B (MoE, 2,5B aktiv)", "OpenBMB", "Apache License 2.0",
       "openbmb/MiniCPM5-15B-A2.5B-GGUF", "b88a7997e986940c7c55bb6f584ff73d2322ae66",
       Datei(
         name: "MiniCPM5-15B-A2.5B-Q4_K_M.gguf", bytes: 9_115_883_936,
         sha256: "658e7b698a9ad0a7bd061b9a676a48c5c6acc0cf8bb98e327d6b3c8b306cf523"),
-      temperatur: 0.7, chatml: .init(anfangszeichen: true, leererGedanke: true)),
+      temperatur: 0.7, moe: true, ram: 2_500_000_000,
+      chatml: .init(anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true)),
+    versuch(
+      "lfm2", "LFM2 8B (MoE, 1B aktiv)", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM2-8B-A1B-GGUF", "145e98524a2ed11d35a45e0080febcee063749b6",
+      Datei(
+        name: "LFM2-8B-A1B-Q4_K_M.gguf", bytes: 5_044_779_712,
+        sha256: "d2185b22630fc68043dac7182f12e86e5ad14990229a90b6c9ad3f4421ddaf82"),
+      temperatur: 0.3, moe: true, ram: 2_000_000_000, chatml: .init(anfangszeichen: true)),
   ]
 
   private static func versuch(
     _ zweck: String, _ name: String, _ anbieter: String, _ lizenz: String, _ ablage: String,
-    _ fassung: String, _ datei: Datei, temperatur: Float, chatml: Chatml.Art
+    _ fassung: String, _ datei: Datei, temperatur: Float, topP: Float = 0.95, topK: Int = 64,
+    moe: Bool, ram: Int64, chatml: Chatml.Art
   ) -> Modell {
     var modell = Modell(
       stufe: .klein, technik: .llama, name: name, anbieter: anbieter, lizenz: lizenz, ablage: ablage,
-      fassung: fassung, dateien: [datei], kontext: 16_384, temperatur: temperatur, topP: 0.95, topK: 64,
-      // Geschätzt ohne die Experten, die bleiben in der Datei. Auf dem iPhone noch nicht gemessen.
-      ramBedarf: 2_000_000_000, bildBedarf: 0)
-    (modell.zweck, modell.chatml, modell.expertenAufSpeicher) = (zweck, chatml, true)
+      fassung: fassung, dateien: [datei], kontext: 16_384, temperatur: temperatur, topP: topP, topK: topK,
+      // Geschätzt, bei MoE ohne die Experten, die bleiben in der Datei. Auf dem iPhone nicht gemessen.
+      ramBedarf: ram, bildBedarf: 0)
+    (modell.zweck, modell.chatml, modell.expertenAufSpeicher) = (zweck, chatml, moe)
     return modell
   }
 

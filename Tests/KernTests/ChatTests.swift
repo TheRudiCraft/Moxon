@@ -687,7 +687,8 @@ final class ChatmlTests: XCTestCase {
     var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Und morgen?"), anweisung: "Sprich Deutsch.")
     auftrag.verlauf = [Nachricht(rolle: .ich, text: "Hallo"), Nachricht(rolle: .ki, text: "Hallo!")]
     let ergebnis = Chatml.gespraech(
-      auftrag, verlauf: auftrag.verlauf, art: .init(anfangszeichen: true, leererGedanke: true), anfang: "<s>")
+      auftrag, verlauf: auftrag.verlauf,
+      art: .init(anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true), anfang: "<s>")
     XCTAssertEqual(
       roh(ergebnis.teile),
       "<s><|im_start|>system\nSprich Deutsch.<|im_end|>\n<|im_start|>user\nHallo<|im_end|>\n"
@@ -695,6 +696,18 @@ final class ChatmlTests: XCTestCase {
         + "<|im_start|>assistant\n<think>\n\n</think>\n\n")
     // Der leere Gedankengang kommt nicht in den Verlauf, also liegt die Marke davor.
     XCTAssertEqual(roh(Array(ergebnis.teile.prefix(ergebnis.marke))).hasSuffix("<|im_start|>assistant\n"), true)
+  }
+
+  func testDenkenUndZusatz() {
+    var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Hi"), anweisung: "Sprich Deutsch.")
+    auftrag.denken = true
+    let art = Chatml.Art(kannDenken: true, zusatzOhne: "ohne", zusatzMit: "mit")
+    XCTAssertEqual(
+      roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile),
+      "<|im_start|>system\nSprich Deutsch.\n\nmit<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n")
+    auftrag.denken = false
+    XCTAssertTrue(roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile)
+      .hasSuffix("<|im_start|>assistant\n<think>\n\n</think>\n\n"))
   }
 
   /// Text von Menschen darf nie als Steuerzeichen gelesen werden.

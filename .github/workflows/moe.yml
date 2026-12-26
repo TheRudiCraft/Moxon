@@ -1,6 +1,6 @@
 name: MoE ausprobieren
 
-# Vorübergehend: Wie gut ist das Deutsch kleiner MoE-Modelle? Rechnet auf dem Prozessor und sagt
+# Vorübergehend: Wie gut ist das Deutsch kleiner MoE- und Bonsai-Modelle? Rechnet auf dem Prozessor und sagt
 # nichts über Tempo oder RAM auf dem iPhone. Läuft nur, wenn sich diese Datei ändert.
 on:
   push:
@@ -20,6 +20,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: Bienenelfe-Mini
+            ablage: Aleph-Alpha/Bienenelfe-Mini-GGUF
+            datei: Bienenelfe-Mini-Q4_K_M.gguf
+          - name: Ternary-Bonsai-2-9B
+            ablage: prism-ml/Ternary-Bonsai-2-9B-gguf
+            datei: Ternary-Bonsai-2-9B-Q2_0.gguf
+          - name: Ternary-Bonsai-2-4B
+            ablage: prism-ml/Ternary-Bonsai-2-4B-gguf
+            datei: Ternary-Bonsai-2-4B-Q2_0.gguf
           - name: MiniCPM5-15B-A2.5B
             ablage: openbmb/MiniCPM5-15B-A2.5B-GGUF
             datei: MiniCPM5-15B-A2.5B-Q4_K_M.gguf
@@ -87,7 +96,8 @@ jobs:
           ]
           for nummer, frage in enumerate(fragen, 1):
               daten = json.dumps({'messages': [{'role': 'system', 'content': anweisung}, {'role': 'user', 'content': frage}],
-                                  'temperature': 1.0, 'top_p': 0.95, 'top_k': 64, 'max_tokens': 1500}).encode()
+                                  'temperature': 1.0, 'top_p': 0.95, 'top_k': 64, 'max_tokens': 1500,
+                                  'chat_template_kwargs': {'enable_thinking': False}}).encode()
               anfrage = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', daten, {'Content-Type': 'application/json'})
               antwort = json.load(urllib.request.urlopen(anfrage, timeout=1200))
               nachricht = antwort['choices'][0]['message']

@@ -53,7 +53,7 @@ final class KIBetrieb {
   let vergleichslager = Modelllager(.kleinQAT)
   /// Steht nur während eines Vergleichs: Schnell rechnet dann mit der QAT-Fassung.
   @ObservationIgnored var vergleicht = false
-  /// Die MoE-Versuche auf der Testseite.
+  /// Die Versuchsmodelle für den Testchat.
   let versuchslager = Modell.versuche.map { Modelllager($0) }
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
@@ -79,6 +79,8 @@ final class KIBetrieb {
     return lager[stufe]
   }
   func bildlager(_ stufe: Modell.Stufe) -> Modelllager? { bildablagen[stufe] }
+  /// Womit ein Chat dieser Stufe gerade rechnet: im Testchat das Versuchsmodell.
+  func aktiv(_ stufe: Modell.Stufe) -> Modelllager? { stufe == .klein ? versuch ?? lager[stufe] : lager[stufe] }
   func dateien(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> Modelllager? { ablagen[technik]?[stufe] }
   /// llama.cpp, solange nichts anderes gewählt ist. Liegt nur das Modell für MLX auf dem iPhone,
   /// rechnet bis zum Download der neuen Datei noch MLX weiter.
@@ -170,13 +172,13 @@ final class KIBetrieb {
     vorladen()
   }
 
-  /// Lässt Schnell mit einem Versuchsmodell rechnen, `nil` wieder mit dem normalen.
+  /// Für den Testchat: Schnell rechnet mit einem Versuchsmodell, `nil` wieder mit dem normalen.
   func versuchen(_ neu: Modelllager?) async {
     guard neu !== versuch else { return }
     await entladen(alles: true)
     versuch = neu
     stand = .aus
-    vorladen()
+    vorladen(neu == nil ? nil : .klein)
   }
 
   /// Nach einem Fehler, auf Wunsch.

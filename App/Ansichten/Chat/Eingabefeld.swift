@@ -30,7 +30,8 @@ struct Eingabefeld: View {
       } else if case .fehler(let fehler) = zentrale.betrieb.stand, !gespraech.antwortet {
         Startfehler(fehler: fehler)
       }
-      if zentrale.betrieb.technik(gespraech.chat.stufe) == .llama, gespraech.anhaenge.contains(where: { $0.art == .bild }),
+      if zentrale.betrieb.technik(gespraech.chat.stufe) == .llama, gespraech.versuch == nil,
+        gespraech.anhaenge.contains(where: { $0.art == .bild }),
         let teil = zentrale.betrieb.bildlager(gespraech.chat.stufe), teil.stand != .bereit
       {
         Bildhinweis(lager: teil)
@@ -117,7 +118,10 @@ struct Eingabefeld: View {
 
       HStack(spacing: 0) {
         plus
-        Denkschalter(an: gespraech.chat.denken) { gespraech.denkenUmschalten() }
+        // Nicht jedes Versuchsmodell kann nachdenken.
+        if gespraech.versuch?.chatml?.kannDenken != false {
+          Denkschalter(an: gespraech.chat.denken) { gespraech.denkenUmschalten() }
+        }
         Spacer(minLength: 4)
         Symbolknopf(
           symbol: diktat.hoertZu ? "waveform" : "mic", name: diktat.hoertZu ? "Diktat beenden" : "Diktieren",

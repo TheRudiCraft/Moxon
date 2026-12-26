@@ -283,7 +283,8 @@
       var wiederverwendet = 0
       var gelesen = 0
       var gedanken = ""
-      var denkt = false
+      // Manche Vorlagen schreiben beim Denken den Anfang der Gedanken schon selbst hin.
+      var denkt = auftrag.denken && modell.chatml.map { $0.kannDenken && $0.denkenVorgeschrieben } == true
       var vorsatz: [llama_token] = []
       var denkende: Denkende?
       var zusammengefasst = false
@@ -409,9 +410,14 @@
           if grund != .vonDir { ereignis(.gedankenNeu(stand)) }
         }
         sofort.setzen(false)
+        let (auf, zu) =
+          switch modell.chatml {
+          case nil: ("<|channel>thought\n", "\n<channel|>")
+          case let art?: (art.denkenVorgeschrieben ? "" : "<think>\n", "\n</think>\n\n")
+          }
         vorsatz =
-          zerlegen("<|channel>thought\n", besonders: true) + zerlegen(gedanken, besonders: false)
-          + (denkt ? [] : zerlegen("\n<channel|>", besonders: true))
+          zerlegen(auf, besonders: true) + zerlegen(gedanken, besonders: false)
+          + (denkt ? [] : zerlegen(zu, besonders: true))
       }
       llama_synchronize(lauf)
       if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
@@ -811,7 +817,10 @@
       // Das Lesen der Frage darf nicht beim ersten Token mitzählen.
       if messen { llama_synchronize(lauf) }
 
-      let (kanalAuf, kanalZu, rundeZu) = (zeichen("<|channel>"), zeichen("<channel|>"), zeichen("<turn|>"))
+      let chatml = modell.chatml != nil
+      let kanalAuf = zeichen(chatml ? "<think>" : "<|channel>")
+      let kanalZu = zeichen(chatml ? "</think>" : "<channel|>")
+      let rundeZu = zeichen("<turn|>")
       let (aufrufAuf, aufrufZu, antwortAuf) = (zeichen("<|tool_call>"), zeichen("<tool_call|>"), zeichen("<|tool_response>"))
       let beginn = ContinuousClock.now
       var ausbeute = Ausbeute()
@@ -895,7 +904,7 @@
             roh?.append(contentsOf: stueck(naechstes, besonders: true))
           }
         } else if naechstes == kanalAuf {
-          (denkt, kanalname, bytes) = (true, true, [])
+          (denkt, kanalname, bytes) = (true, !chatml, [])
         } else if naechstes == kanalZu {
           if denkt { ausbeute.fertigGedacht = true }
           (denkt, kanalname, bytes) = (false, false, [])

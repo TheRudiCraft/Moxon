@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [lfm2, marco, minicpm]
+        modell: [bienenelfe, bonsai9, bonsai4, lfm2, marco, minicpm]
     name: ${{ matrix.modell }}
     steps:
       - uses: actions/checkout@v4

@@ -48,7 +48,10 @@ final class Gespraech: Identifiable {
   }
 
   /// Die Dateien der KI für diese Stufe.
-  var lager: Modelllager? { zentrale.betrieb.lager[chat.stufe] }
+  var lager: Modelllager? { zentrale.betrieb.aktiv(chat.stufe) }
+
+  /// Das Versuchsmodell, falls dies der Testchat ist.
+  var versuch: Modell? { chat.stufe == .klein ? zentrale.betrieb.versuch?.modell : nil }
 
   /// So lang darf das Gespräch werden. llama.cpp vergrößert seinen Speicher bei Bedarf.
   private var kontext: Int {
@@ -71,7 +74,8 @@ final class Gespraech: Identifiable {
 
   func denkenUmschalten() {
     aendern { $0.denken.toggle() }
-    zentrale.einstellungen.denken = chat.denken
+    // Im Testchat bleibt die Einstellung für die normalen Chats, wie sie ist.
+    if versuch == nil { zentrale.einstellungen.denken = chat.denken }
   }
 
   private func sichern() {
@@ -82,6 +86,10 @@ final class Gespraech: Identifiable {
 
   func senden() {
     guard kannSenden else { return }
+    if versuch != nil, anhaenge.contains(where: { $0.art == .bild }) {
+      hinweis = "Die Testmodelle sehen noch keine Bilder."
+      return
+    }
     let frage = Nachricht(
       rolle: .ich, text: eingabe.trimmingCharacters(in: .whitespacesAndNewlines), anhaenge: anhaenge)
     var davor = chat.nachrichten
@@ -194,14 +202,14 @@ final class Gespraech: Identifiable {
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
-    // Die MoE-Versuche können weder Werkzeuge noch Denken oder Bilder.
-    let versuch = chat.stufe == .klein && zentrale.betrieb.versuch != nil
-    let werkzeuge = versuch ? [] : zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
-    let bild = versuch ? nil : zentrale.betrieb.bildlager(chat.stufe)
+    // Die Versuchsmodelle bekommen weder Werkzeuge noch Bilder.
+    let versuch = self.versuch
+    let werkzeuge = versuch == nil ? zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage])) : []
+    let bild = versuch == nil ? zentrale.betrieb.bildlager(chat.stufe) : nil
     return Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
       anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
-      denken: chat.denken && !versuch, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
+      denken: chat.denken && versuch?.chatml?.kannDenken != false, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
       bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil,
       aufrufe: Schritte.aufrufe)
   }

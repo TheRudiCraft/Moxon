@@ -138,13 +138,20 @@ enum Gemmaformat {
   }
 }
 
-/// Für die MoE-Versuche auf der Testseite: das verbreitete Format ChatML, ohne Werkzeuge und Bilder.
+/// Für die Versuchsmodelle auf der Testseite: das verbreitete Format ChatML, ohne Werkzeuge und
+/// Bilder.
 enum Chatml {
   struct Art: Equatable, Sendable {
     /// Beginnt das Gespräch mit dem Anfangszeichen des Modells?
     var anfangszeichen = false
-    /// Modelle, die sonst erst nachdenken, bekommen einen leeren Gedankengang vorgeschrieben.
-    var leererGedanke = false
+    /// Denkt das Modell zwischen `<think>` und `</think>`? Ohne Denken wird ihm dann ein leerer
+    /// Gedankengang vorgeschrieben.
+    var kannDenken = false
+    /// Schreibt die Vorlage beim Denken schon das öffnende `<think>` hin?
+    var denkenVorgeschrieben = false
+    /// Sätze, die die Vorlage selbst an die Anweisung hängt, ohne und mit Denken.
+    var zusatzOhne: String? = nil
+    var zusatzMit: String? = nil
   }
 
   /// `anfang` ist das Anfangszeichen aus der Datei des Modells. `marke` wie bei Gemma 4: bis
@@ -158,13 +165,22 @@ enum Chatml {
       teile.append(.text(text.trimmingCharacters(in: .whitespacesAndNewlines)))
       teile.append(.steuer("<|im_end|>\n"))
     }
-    if !auftrag.anweisung.isEmpty { runde("system", auftrag.anweisung) }
+    let zusatz = auftrag.denken ? art.zusatzMit : art.zusatzOhne
+    let system = [auftrag.anweisung.trimmingCharacters(in: .whitespacesAndNewlines), zusatz ?? ""]
+      .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    if !system.isEmpty { runde("system", system) }
     for nachricht in verlauf + [auftrag.frage] {
       runde(nachricht.rolle == .ich ? "user" : "assistant", nachricht.fuerKI)
     }
     teile.append(.steuer("<|im_start|>assistant\n"))
     let marke = teile.count
-    if art.leererGedanke { teile.append(.steuer("<think>\n\n</think>\n\n")) }
+    if art.kannDenken {
+      if !auftrag.denken {
+        teile.append(.steuer("<think>\n\n</think>\n\n"))
+      } else if art.denkenVorgeschrieben {
+        teile.append(.steuer("<think>\n"))
+      }
+    }
     return (teile, marke)
   }
 }

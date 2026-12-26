@@ -187,22 +187,29 @@ if was == "versuch" {
   let system = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
   let chat = UUID()
   var verlauf: [Nachricht] = []
-  let fragen = [
+  var fragen = [
     "Ich habe Eier, Tomaten und Reis. Was kann ich heute Abend kochen?",
     "Und wie lange dauert das erste davon?",
     "Schreib mir eine kurze Nachricht an meinen Chef, dass ich morgen später komme.",
   ]
-  for frage in fragen {
-    let a = auftrag(frage, chat: chat, verlauf: verlauf, anweisung: system)
+  if modell.chatml?.kannDenken == true {
+    fragen.append("Ein Zug braucht für 270 km eineinhalb Stunden. Wie schnell ist er?")
+  }
+  for (nummer, frage) in fragen.enumerated() {
+    var a = auftrag(frage, chat: chat, verlauf: verlauf, anweisung: system)
+    // Die vierte Frage nur, wenn das Modell nachdenken kann, und dann mit Denken.
+    a.denken = nummer == 3
     let puffer = Puffer()
     let beginn = Date()
     let ergebnis = try await ki.antworten(a) { _ in "" } ereignis: {
       if case .text(let stueck) = $0 { puffer.text += stueck }
+      if case .gedanke(let stueck) = $0 { puffer.gedanken += stueck }
     }
     let werte = ergebnis.messung
     sagen(
       "=== \(frage) | \(Int(-beginn.timeIntervalSinceNow)) s, \(werte?.token ?? 0) Token, "
         + "gelesen \(werte?.gelesen ?? 0), wiederverwendet \(werte?.wiederverwendet ?? 0), \(ergebnis.ende)")
+    if a.denken { sagen("[Gedanken, \(puffer.gedanken.count) Zeichen] \(puffer.gedanken.prefix(600))") }
     sagen(puffer.text)
     sagen("=== ENDE")
     verlauf += [a.frage, Nachricht(rolle: .ki, text: puffer.text)]

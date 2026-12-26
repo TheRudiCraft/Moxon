@@ -59,6 +59,19 @@ final class Zentrale {
       zentrale: self)
   }
 
+  /// Der Chat auf der Testseite: wie ein privater, nur mit einem Versuchsmodell.
+  func testgespraech() -> Gespraech {
+    Gespraech(Unterhaltung(stufe: .klein, denken: false, privat: true), zentrale: self)
+  }
+
+  /// Vom Testchat bleibt nichts übrig.
+  func testgespraechWegwerfen(_ test: Gespraech) {
+    vorleser.stoppen()
+    test.verwerfen()
+    test.entwurfVerwerfen()
+    test.chat.nachrichten.flatMap(\.anhaenge).forEach(archiv.loeschen)
+  }
+
   func neuerChat(privat: Bool = false) {
     // Ein leerer Chat muss nicht noch einmal leer werden.
     if gespraech.istUnbenutzt, gespraech.chat.privat == privat { return }
