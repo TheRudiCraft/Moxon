@@ -192,7 +192,7 @@ if was == "versuch" {
     "Und wie lange dauert das erste davon?",
     "Schreib mir eine kurze Nachricht an meinen Chef, dass ich morgen später komme.",
   ]
-  if modell.chatml?.kannDenken == true {
+  if modell.chatml?.kannDenken != false {
     fragen.append("Ein Zug braucht für 270 km eineinhalb Stunden. Wie schnell ist er?")
   }
   for (nummer, frage) in fragen.enumerated() {

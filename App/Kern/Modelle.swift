@@ -260,6 +260,15 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
   static let versuche: [Modell] = [
+    // Dasselbe Gesprächsformat wie Schnell und Flaggschiff. Je Wortstück rechnen 8 von 128 Experten,
+    // dafür werden etwa 0,9 GB aus der Datei gebraucht (vermessen am 26.12.2026).
+    versuch(
+      "gemma26", "Gemma 4 26B (MoE, 4B aktiv)", "Google", "Apache License 2.0",
+      "unsloth/gemma-4-26B-A4B-it-GGUF", "c099eb48e663fd284577b04978a94ffccb261841",
+      Datei(
+        name: "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf", bytes: 16_947_541_728,
+        sha256: "f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f"),
+      temperatur: 1.0, moe: true, ram: 3_500_000_000, chatml: nil),
     versuch(
       "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
       "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",
@@ -318,7 +327,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   private static func versuch(
     _ zweck: String, _ name: String, _ anbieter: String, _ lizenz: String, _ ablage: String,
     _ fassung: String, _ datei: Datei, temperatur: Float, topP: Float = 0.95, topK: Int = 64,
-    moe: Bool, ram: Int64, chatml: Chatml.Art
+    moe: Bool, ram: Int64, chatml: Chatml.Art?
   ) -> Modell {
     var modell = Modell(
       stufe: .klein, technik: .llama, name: name, anbieter: anbieter, lizenz: lizenz, ablage: ablage,
