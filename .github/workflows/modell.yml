@@ -26,4 +26,5 @@ jobs:
             mlx-community/gemma-4-E2B-it-assistant-bf16 \
             mlx-community/gemma-4-e4b-it-4bit \
             unsloth/gemma-4-E2B-it-GGUF \
-            unsloth/gemma-4-E4B-it-GGUF
+            unsloth/gemma-4-E4B-it-GGUF \
+            unsloth/gemma-4-E2B-it-qat-GGUF
