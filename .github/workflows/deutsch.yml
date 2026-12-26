@@ -1,13 +1,14 @@
 name: Anweisung vergleichen
 
 # Vorübergehend: der Entwurf in Vorgaben/Anweisung-Entwurf.txt (die App plus ein Block Regeln), mit E2B
-# und E4B: Stil, Namensfragen und die 20 Fragen zum Suchen. Läuft nur, wenn sich diese Datei ändert.
+# und E4B: Stil, Namensfragen und die 20 Fragen zum Suchen. Läuft, wenn sich diese Datei oder der Entwurf ändert.
 # Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem iPhone.
 on:
   push:
     branches: ["claude/**"]
     paths:
       - ".github/workflows/deutsch.yml"
+      - "Vorgaben/Anweisung-Entwurf.txt"
   workflow_dispatch:
 
 permissions:
