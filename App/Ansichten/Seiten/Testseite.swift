@@ -404,8 +404,8 @@ private struct Technikabschnitt: View {
       titel: "Versuchsmodelle",
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
         + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind. "
-        + "Kerne und Rechenwerk gelten ab dem nächsten Öffnen eines Testchats. Auto rechnet auf der "
-        + "Grafikeinheit und nur die Experten auf dem Prozessor. Bei GPU müssen auch die Experten in den RAM, "
+        + "Kerne und Rechenwerk gelten ab dem nächsten Öffnen eines Testchats. Auto rechnet bei "
+        + "MoE-Modellen auf dem Prozessor, sonst auf der Grafikeinheit. Bei GPU müssen auch die Experten in den RAM, "
         + "bei den großen Modellen lädt es dann wohl nicht oder die App stürzt ab."
     ) {
       HStack {

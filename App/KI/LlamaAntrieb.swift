@@ -94,13 +94,13 @@
       Speicherbericht.gemeinsam.grafikLeeren()
 
       var angaben = llama_model_default_params()
-      angaben.n_gpu_layers = modell.rechenwerk == .cpu ? 0 : -1
+      angaben.n_gpu_layers = modell.rechnetAuf == .cpu ? 0 : -1
       angaben.progress_callback = { _, _ in !Task.isCancelled }
       if modell.expertenAufSpeicher {
         // Eingeblendet und nicht umgepackt, sonst läge am Ende doch alles im RAM.
         angaben.load_mode = LLAMA_LOAD_MODE_MMAP
         angaben.use_extra_bufts = false
-        if modell.rechenwerk != .gpu { angaben.tensor_buft_overrides = UnsafePointer(Self.expertenAufProzessor) }
+        if modell.rechnetAuf != .gpu { angaben.tensor_buft_overrides = UnsafePointer(Self.expertenAufProzessor) }
       }
       let pfad = ordner.appending(path: modell.dateien[0].name).path
       guard let daten = llama_model_load_from_file(pfad, angaben) else {
@@ -167,8 +167,8 @@
       rahmen.n_ubatch = 512
       rahmen.swa_full = false
       // Sonst kopiert llama.cpp die Experten zum Rechnen doch auf die Grafikeinheit.
-      if modell.expertenAufSpeicher, modell.rechenwerk != .gpu { rahmen.op_offload = false }
-      if modell.rechenwerk == .cpu { (rahmen.op_offload, rahmen.offload_kqv) = (false, false) }
+      if modell.expertenAufSpeicher, modell.rechnetAuf != .gpu { rahmen.op_offload = false }
+      if modell.rechnetAuf == .cpu { (rahmen.op_offload, rahmen.offload_kqv) = (false, false) }
       // Ohne Vorgabe nimmt llama.cpp vier.
       if let kerne = modell.kerne { (rahmen.n_threads, rahmen.n_threads_batch) = (Int32(kerne), Int32(kerne)) }
       switch modell.genauigkeit {

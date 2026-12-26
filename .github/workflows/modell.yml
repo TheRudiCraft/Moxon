@@ -29,31 +29,14 @@ jobs:
             unsloth/gemma-4-E4B-it-GGUF \
             unsloth/gemma-4-E2B-it-qat-GGUF
 
-      # Vorübergehend: MoE-Modelle, die kleiner sind als Bienenelfe (Leon, 26.12.2026).
-      - name: Kleine MoE-Kandidaten
+      # Vorübergehend: Gesprächsformat von Granite 4.0 H-Tiny, steht in der GGUF-Datei.
+      - name: Granite-Vorlage
         run: |
           python3 - <<'PY'
           import json, urllib.request
-
-          def holen(url):
-              return json.load(urllib.request.urlopen(url, timeout=60))
-
-          for suche, urheber in [('Ling-3.0-tiny', 'inclusionAI'), ('ZAYA1-8B', 'Zyphra'),
-                                 ('Trinity-Nano-Preview', 'arcee-ai'), ('granite-4.0-h-tiny', 'ibm-granite')]:
-              print('==========', suche)
-              try:
-                  karte = holen(f'https://huggingface.co/api/models/{urheber}/{suche}')
-                  daten = karte.get('cardData', {})
-                  print('Lizenz', daten.get('license'), daten.get('license_name'), '| Sprachen', daten.get('language'),
-                        '| Gewichte', karte.get('safetensors', {}).get('total'), '| Bauart', karte.get('config', {}).get('model_type'))
-              except Exception as fehler:
-                  print('Karte:', fehler)
-              for eintrag in holen(f'https://huggingface.co/api/models?search={suche}&filter=gguf&sort=downloads&limit=8'):
-                  ablage = eintrag['id']
-                  info = holen(f'https://huggingface.co/api/models/{ablage}')
-                  print('--', ablage, eintrag.get('downloads'), 'Downloads, Fassung', info.get('sha'))
-                  if ablage.split('/')[0] in (urheber, 'bartowski', 'unsloth'):
-                      for datei in holen(f'https://huggingface.co/api/models/{ablage}/tree/main'):
-                          if datei['path'].lower().endswith(('q4_k_m.gguf', 'iq4_xs.gguf')):
-                              print('   ', datei['path'], datei.get('size'), datei.get('lfs', {}).get('oid'))
+          info = json.load(urllib.request.urlopen('https://huggingface.co/api/models/ibm-granite/granite-4.0-h-tiny-GGUF', timeout=60))
+          gguf = info.get('gguf', {})
+          print('FASSUNG', info.get('sha'))
+          print('BOS', repr(gguf.get('bos_token')), 'EOS', repr(gguf.get('eos_token')))
+          print(gguf.get('chat_template'))
           PY

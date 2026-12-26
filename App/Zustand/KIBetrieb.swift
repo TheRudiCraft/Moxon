@@ -59,7 +59,8 @@ final class KIBetrieb {
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
   /// Stellschrauben zum Messen im Testchat, gelten ab dem nächsten Öffnen.
-  var versuchKerne = 4
+  /// Alle Kerne: Bienenelfe lief damit auf Leons iPhone am schnellsten.
+  var versuchKerne = min(ProcessInfo.processInfo.processorCount, 8)
   var versuchRechenwerk = Modell.Rechenwerk.auto
   /// Steht bei der Messung dabei.
   var versuchsart: String { "Testchat, \(versuchKerne) Kerne, \(versuchRechenwerk.name)" }

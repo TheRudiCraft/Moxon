@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein]
-        fassung: [kurz, nur_namen]
+        fassung: [nur_namen_cafe, kurz_cafe]
     name: ${{ matrix.fassung }}
     steps:
       - uses: actions/checkout@v4
@@ -47,8 +47,8 @@ jobs:
           import re, sys
           text = open("App/Texte/Anweisung.txt", encoding="utf-8").read()
           regeln = {
-              "kurz": "If the person wants a new name for a product, app, project, company or shop, your first output must be a call to pruefen with six invented names. Never write such names unchecked. This is only about names.",
-              "nur_namen": "Only when the person asks you to invent a name (of a product, app, project, company or shop), first call pruefen with six names. Everything else you are asked to suggest, you write yourself right away.",
+              "kurz_cafe": "If the person wants a new name for a product, app, project, company, shop, café or restaurant, your first output must be a call to pruefen with six invented names. Never write such names unchecked. This is only about names.",
+              "nur_namen_cafe": "Only when the person asks you to invent a name (of a product, app, project, company, shop, café or restaurant), first call pruefen with six names. Everything else you are asked to suggest, you write yourself right away.",
           }
           text, anzahl = re.subn(r"If the person asks for name ideas for [^\n]*", regeln[sys.argv[1]], text)
           assert anzahl == 1

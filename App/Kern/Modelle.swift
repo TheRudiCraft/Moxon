@@ -99,9 +99,12 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Nur für Messungen im Testchat: so viele Prozessorkerne und worauf gerechnet wird.
   var kerne: Int? = nil
   var rechenwerk = Rechenwerk.auto
+  /// Worauf wirklich gerechnet wird. Bei MoE ist der reine Prozessor doppelt so schnell wie das Hin
+  /// und Her mit der Grafikeinheit (Leons iPhone, 26.12.2026: Bienenelfe 15,3 statt 7,7 Token/s).
+  var rechnetAuf: Rechenwerk { rechenwerk == .auto && expertenAufSpeicher ? .cpu : rechenwerk }
 
   enum Rechenwerk: String, Sendable, CaseIterable {
-    /// Grafikeinheit, nur die Experten eines MoE-Modells rechnet der Prozessor aus der Datei.
+    /// Grafikeinheit, bei MoE-Modellen der Prozessor.
     case auto
     /// Alles auf der Grafikeinheit, auch die Experten. Die müssen dann ganz in den RAM passen.
     case gpu
