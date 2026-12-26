@@ -355,6 +355,7 @@ if was == "namen" {
     }
     sagen("\n-------- Antwort (\(ergebnis.ende), \(Int(-beginn.timeIntervalSinceNow)) s, \(puffer.aufrufe.count) Aufrufe)")
     sagen(puffer.text)
+    if let fussnote = merker.fussnote { sagen("\n" + fussnote) }
     sagen("  \(ergebnis.messung?.zeile ?? "keine Messung")")
   }
   exit(0)

@@ -9,6 +9,34 @@ final class Suchmerker: @unchecked Sendable {
   private let sperre = NSLock()
   private var schon: Set<String> = []
   private var nachgesehen = 0
+  /// Was beim Einzelprüfen herauskam, in der Reihenfolge, in der die Namen drankamen.
+  private var befunde: [(name: String, befund: Befund)] = []
+
+  enum Befund { case ohneTreffer, benutzt, offen }
+
+  func festhalten(_ name: String, _ befund: Befund) {
+    sperre.withLock {
+      if let stelle = befunde.firstIndex(where: { $0.name.lowercased() == name.lowercased() }) {
+        // Ein späterer Ausfall macht einen früheren Befund nicht ungültig.
+        if befund != .offen { befunde[stelle].befund = befund }
+      } else {
+        befunde.append((name, befund))
+      }
+    }
+  }
+
+  /// Steht unter der Antwort. Die App schreibt es selbst, weil das kleine Modell auch bei
+  /// ausgefallener Suche schon "noch nicht vergeben" behauptet hat.
+  var fussnote: String? {
+    let stand = sperre.withLock { befunde }
+    guard !stand.isEmpty else { return nil }
+    var zeilen = ["**Im Web nachgesehen** (Marken und Domains nicht geprüft)", ""]
+    for (befund, titel) in [(Befund.ohneTreffer, "Ohne Treffer"), (.benutzt, "Schon benutzt"), (.offen, "Nicht geprüft")] {
+      let namen = stand.filter { $0.befund == befund }.map(\.name)
+      if !namen.isEmpty { zeilen.append("- \(titel): " + namen.joined(separator: ", ")) }
+    }
+    return zeilen.joined(separator: "\n")
+  }
 
   /// Wie oft in dieser Antwort schon etwas nachgesehen wurde.
   var anzahl: Int { sperre.withLock { nachgesehen } }
@@ -41,6 +69,7 @@ final class Suchmerker: @unchecked Sendable {
     sperre.withLock {
       schon = []
       nachgesehen = 0
+      befunde = []
     }
   }
 }
@@ -146,6 +175,8 @@ enum Schritte {
     return "\"\(name)\"" + (rest.isEmpty ? "" : " " + String(rest.prefix(60)))
   }
 
+  private static let ausgefallen = "Die Suche ist ausgefallen. Ob es diesen Namen schon gibt, ist unbekannt."
+
   /// Sieht jeden Eintrag der Liste einzeln nach. `stand` sagt, welcher gerade dran ist, `suchen`
   /// liefert die Treffer oder wirft, wenn die Suche nicht geht.
   static func pruefen(
@@ -169,12 +200,14 @@ enum Schritte {
       if let merker, merker.anzahl("pruefen") >= namenJeAntwort {
         abschnitte.append("## \(name)\nNicht geprüft, für diese Antwort sind es genug.")
         offen.append(name)
+        merker.festhalten(name, .offen)
         continue
       }
       // Antwortet die Suche zweimal nicht, hat es keinen Sinn, weiter anzuklopfen.
       guard gescheitert < 2 else {
-        abschnitte.append("## \(name)\nNicht geprüft, die Suche antwortet nicht.")
+        abschnitte.append("## \(name)\n" + ausgefallen)
         offen.append(name)
+        merker?.festhalten(name, .offen)
         continue
       }
       await stand(nummer + 1, name)
@@ -183,13 +216,15 @@ enum Schritte {
         abschnitte.append(abschnitt(name, treffer, zeichen: jeEintrag))
         let passend = genau(name, in: treffer)
         if passend.isEmpty { ohneTreffer.append(name) } else { benutzt.append(name) }
+        merker?.festhalten(name, passend.isEmpty ? .ohneTreffer : .benutzt)
         gefunden += passend.prefix(2)
         geprueft.append(name)
         merker?.merken("pruefen", begriffe)
       } catch {
         gescheitert += 1
         offen.append(name)
-        abschnitte.append("## \(name)\nNicht geprüft, die Suche antwortet nicht.")
+        merker?.festhalten(name, .offen)
+        abschnitte.append("## \(name)\n" + ausgefallen)
       }
     }
     let schluss = uebersicht(
@@ -205,9 +240,13 @@ enum Schritte {
     var zeilen = ["## Übersicht"]
     if !ohneTreffer.isEmpty { zeilen.append("Kein Treffer mit genau diesem Namen: " + ohneTreffer.joined(separator: ", ")) }
     if !benutzt.isEmpty { zeilen.append("Schon benutzt: " + benutzt.joined(separator: ", ")) }
-    if !offen.isEmpty { zeilen.append("Nicht geprüft: " + offen.joined(separator: ", ")) }
+    if !offen.isEmpty {
+      zeilen.append("Unbekannt, ob frei oder vergeben (nicht geprüft): " + offen.joined(separator: ", "))
+    }
     var hinweis = ["Notes for you, do not repeat them:"]
-    if !offen.isEmpty { hinweis.append("You know nothing about the names that were not checked, do not recommend them.") }
+    if !offen.isEmpty {
+      hinweis.append("You know nothing about the unbekannt names. Never call them free or not taken, and do not recommend them.")
+    }
     if !weiter {
       hinweis.append("That was the last check for this answer. Answer now with what you found, even if nothing is free.")
     } else if ohneTreffer.isEmpty, !benutzt.isEmpty, offen.isEmpty {

@@ -49,6 +49,8 @@ final class Laufend {
   private(set) var gedankenbloecke: [Textaufbau.Block] = []
   private(set) var denkdauer: Double?
   private(set) var schritte: [Schritt] = []
+  /// Was die App selbst unter die Antwort schreibt, nach dem Einzelprüfen.
+  var fussnote: String?
   private(set) var quellen: [Quelle] = []
   /// Wartet auf ein Ja oder Nein, zum Beispiel für einen Termin.
   private(set) var vorschlag: Vorschlag?
@@ -129,6 +131,7 @@ final class Laufend {
     denktSeit = nil
     schritte = []
     quellen = []
+    fussnote = nil
   }
 
   // MARK: Werkzeuge

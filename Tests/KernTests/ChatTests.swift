@@ -563,10 +563,13 @@ final class SchritteTests: XCTestCase {
     XCTAssertEqual(angezeigt, ["1 Lumora", "2 Veyra", "3 Kaputt", "4 Auch"])
     XCTAssertEqual(ergebnis.geprueft, ["Lumora", "Veyra"])
     XCTAssertTrue(ergebnis.text.contains("1 von 1 Treffern nennen genau diesen Namen: lumora.ai"))
-    XCTAssertTrue(ergebnis.text.contains("## Zuletzt\nNicht geprüft"))
+    XCTAssertTrue(ergebnis.text.contains("## Zuletzt\nDie Suche ist ausgefallen"))
     XCTAssertTrue(ergebnis.text.contains("Schon benutzt: Lumora"))
     XCTAssertTrue(ergebnis.text.contains("Kein Treffer mit genau diesem Namen: Veyra"))
-    XCTAssertTrue(ergebnis.text.contains("Nicht geprüft: Kaputt, Auch, Zuletzt"))
+    XCTAssertTrue(ergebnis.text.contains("(nicht geprüft): Kaputt, Auch, Zuletzt"))
+    XCTAssertEqual(
+      merker.fussnote,
+      "**Im Web nachgesehen** (Marken und Domains nicht geprüft)\n\n- Ohne Treffer: Veyra\n- Schon benutzt: Lumora\n- Nicht geprüft: Kaputt, Auch, Zuletzt")
     XCTAssertEqual(merker.anzahl, 2)
 
     let nochmal = await Schritte.pruefen(
@@ -607,7 +610,7 @@ final class SchritteTests: XCTestCase {
         return []
       })
     XCTAssertEqual(gesucht, 1)
-    XCTAssertTrue(ergebnis.text.contains("Nicht geprüft: Zwei"))
+    XCTAssertTrue(ergebnis.text.contains("(nicht geprüft): Zwei"))
     XCTAssertTrue(ergebnis.text.contains("last check"))
   }
 

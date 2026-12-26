@@ -239,6 +239,7 @@ final class Gespraech: Identifiable {
       ergebnis.schritte = laufend.schritte
       ergebnis.quellen = laufend.quellen
       if ergebnis.stand == .fertig, ergebnis.text.isEmpty { ergebnis.stand = .fehler("Da kam keine Antwort.") }
+      if let fussnote = laufend.fussnote, !ergebnis.text.isEmpty { ergebnis.text += "\n\n" + fussnote }
       abschliessen(ergebnis, frage: frage)
     }
   }
@@ -287,6 +288,8 @@ final class Gespraech: Identifiable {
       merker: chat.stufe == .klein ? Suchmerker() : nil)
     let plugins = zentrale.plugins
 
+    // Auch nach einem Abbruch steht unter der Antwort, was bis dahin nachgesehen wurde.
+    defer { laufend.fussnote = lage.merker?.fussnote }
     let anzeige = Task { await laufend.anzeigen() }
     // Beendet iOS die App mittendrin, etwa bei Hitze, ist der Text bis dahin trotzdem da.
     let sicherung = Task { await zwischendurchSichern(laufend) }
