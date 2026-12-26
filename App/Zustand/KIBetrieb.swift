@@ -59,11 +59,18 @@ final class KIBetrieb {
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
   /// Stellschrauben zum Messen im Testchat, gelten ab dem nächsten Öffnen.
-  /// Alle Kerne: Bienenelfe lief damit auf Leons iPhone am schnellsten.
-  var versuchKerne = min(ProcessInfo.processInfo.processorCount, 8)
+  /// 0 heißt Auto, dann entscheidet das Modell.
+  var versuchKerne = 0
   var versuchRechenwerk = Modell.Rechenwerk.auto
   /// Steht bei der Messung dabei.
-  var versuchsart: String { "Testchat, \(versuchKerne) Kerne, \(versuchRechenwerk.name)" }
+  var versuchsart: String {
+    guard var modell = versuch?.modell else { return "Testchat" }
+    (modell.kerne, modell.rechenwerk) = (versuchKerne == 0 ? nil : versuchKerne, versuchRechenwerk)
+    let kerne = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) ?? 4
+    // Bei Auto steht dabei, was daraus wurde.
+    let werk = versuchRechenwerk == .auto && modell.rechnetAuf == .cpu ? "Auto (CPU)" : versuchRechenwerk.name
+    return "Testchat, \(kerne) Kerne, \(werk)"
+  }
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""
   /// Womit jede Stufe rechnen soll, wenn man es auf der Testseite festgelegt hat.
@@ -218,7 +225,7 @@ final class KIBetrieb {
       return
     }
     var modell = lager.modell
-    if lager === versuch { (modell.kerne, modell.rechenwerk) = (versuchKerne, versuchRechenwerk) }
+    if lager === versuch { (modell.kerne, modell.rechenwerk) = (versuchKerne == 0 ? nil : versuchKerne, versuchRechenwerk) }
     if let messvorgabe {
       (modell.kontext, modell.genauigkeit) = (messvorgabe.kontext, messvorgabe.genauigkeit)
       // Ohne Zufall, damit sich Antworten verschiedener Genauigkeit vergleichen lassen.

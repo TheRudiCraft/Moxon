@@ -743,3 +743,19 @@ final class ChatmlTests: XCTestCase {
     XCTAssertFalse(roh(teile).hasPrefix("<s>"))
   }
 }
+
+final class RechenwerkTests: XCTestCase {
+  /// Auto heißt nur dort „alles Prozessor mit allen Kernen“, wo es gemessen ist.
+  func testAutoNurBeiBienenelfeAufDemProzessor() {
+    for var modell in Modell.versuche {
+      let bienenelfe = modell.zweck.hasPrefix("bienenelfe")
+      XCTAssertEqual(modell.rechnetAuf, bienenelfe ? .cpu : .auto, modell.zweck)
+      XCTAssertEqual(modell.rechnetMitKernen(von: 6), bienenelfe ? 6 : nil, modell.zweck)
+      (modell.rechenwerk, modell.kerne) = (.gpu, 2)
+      XCTAssertEqual(modell.rechnetAuf, .gpu)
+      XCTAssertEqual(modell.rechnetMitKernen(von: 6), 2)
+    }
+    XCTAssertEqual(Modell.kleinLlama.rechnetAuf, .auto)
+    XCTAssertNil(Modell.kleinLlama.rechnetMitKernen(von: 6))
+  }
+}

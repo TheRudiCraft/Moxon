@@ -170,7 +170,7 @@
       if modell.expertenAufSpeicher, modell.rechnetAuf != .gpu { rahmen.op_offload = false }
       if modell.rechnetAuf == .cpu { (rahmen.op_offload, rahmen.offload_kqv) = (false, false) }
       // Ohne Vorgabe nimmt llama.cpp vier.
-      if let kerne = modell.kerne { (rahmen.n_threads, rahmen.n_threads_batch) = (Int32(kerne), Int32(kerne)) }
+      if let kerne = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) { (rahmen.n_threads, rahmen.n_threads_batch) = (Int32(kerne), Int32(kerne)) }
       switch modell.genauigkeit {
       case .voll: break
       case .acht: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q8_0, GGML_TYPE_Q8_0)

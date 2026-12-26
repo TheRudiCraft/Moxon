@@ -99,12 +99,15 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Nur für Messungen im Testchat: so viele Prozessorkerne und worauf gerechnet wird.
   var kerne: Int? = nil
   var rechenwerk = Rechenwerk.auto
-  /// Worauf wirklich gerechnet wird. Bei MoE ist der reine Prozessor doppelt so schnell wie das Hin
-  /// und Her mit der Grafikeinheit (Leons iPhone, 26.12.2026: Bienenelfe 15,3 statt 7,7 Token/s).
-  var rechnetAuf: Rechenwerk { rechenwerk == .auto && expertenAufSpeicher ? .cpu : rechenwerk }
+  /// Auf Leons iPhone gemessen (26.12.2026, nur Bienenelfe): alles auf dem Prozessor mit allen
+  /// Kernen ist doppelt so schnell, 15,3 statt 7,7 Token/s. Für andere Modelle nicht geprüft.
+  var autoNurProzessor = false
+  var rechnetAuf: Rechenwerk { rechenwerk == .auto && autoNurProzessor ? .cpu : rechenwerk }
+  /// Wie viele Kerne wirklich rechnen. `nil` heißt: was llama.cpp nimmt, das sind vier.
+  func rechnetMitKernen(von vorhanden: Int) -> Int? { kerne ?? (autoNurProzessor ? vorhanden : nil) }
 
   enum Rechenwerk: String, Sendable, CaseIterable {
-    /// Grafikeinheit, bei MoE-Modellen der Prozessor.
+    /// Grafikeinheit, die Experten eines MoE-Modells beim Prozessor. Ausnahme: `autoNurProzessor`.
     case auto
     /// Alles auf der Grafikeinheit, auch die Experten. Die müssen dann ganz in den RAM passen.
     case gpu
@@ -286,7 +289,8 @@ struct Modell: Identifiable, Equatable, Sendable {
       Datei(
         name: "Bienenelfe-Mini-Q4_K_M.gguf", bytes: 7_999_028_928,
         sha256: "3a78395348400a418bcd308401c8092ece5f352810a46087382c6b4057feb25c"),
-      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
+      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat)
+      .nurProzessor,
     // Dieselbe KI kleiner gepackt: weniger je Wortstück aus der Datei zu lesen.
     versuch(
       "bienenelfe_iq4", "Bienenelfe Mini 12B, IQ4_XS (kleiner)", "Aleph Alpha", "Apache License 2.0",
@@ -294,7 +298,8 @@ struct Modell: Identifiable, Equatable, Sendable {
       Datei(
         name: "Bienenelfe-Mini-IQ4_XS.gguf", bytes: 6_567_016_128,
         sha256: "acd027eaba732127810321f9d0a3a41a91c5ed2e835edcea6163dfa926f42324"),
-      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
+      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat)
+      .nurProzessor,
     // Kleiner als Bienenelfe (7B, 1B aktiv). Auf Deutsch geprüft am 26.12.2026, siehe CLAUDE.md.
     versuch(
       "granite", "Granite 4.0 H-Tiny 7B (MoE, 1B aktiv)", "IBM", "Apache License 2.0",
@@ -372,6 +377,13 @@ struct Modell: Identifiable, Equatable, Sendable {
     zusatzMit:
       "# Reasoning effort\n\nReasoning effort is set to high. Think carefully through the task in the user's language, "
       + "validate key assumptions, consider plausible alternatives, and prioritize correctness and clarity.")
+
+  /// Siehe `autoNurProzessor`.
+  private var nurProzessor: Modell {
+    var modell = self
+    modell.autoNurProzessor = true
+    return modell
+  }
 
   private static func versuch(
     _ zweck: String, _ name: String, _ anbieter: String, _ lizenz: String, _ ablage: String,
