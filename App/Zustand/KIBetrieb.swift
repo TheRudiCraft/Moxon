@@ -46,6 +46,18 @@ final class KIBetrieb {
     let werte: Antwortmessung
   }
 
+  private let ablagen: [Modell.Technik: [Modell.Stufe: Modelllager]]
+  /// Die Bildteile für llama.cpp, eigene Dateien.
+  private let bildablagen: [Modell.Stufe: Modelllager]
+  /// Die QAT-Fassung von Schnell, nur für den Vergleich auf der Testseite.
+  let vergleichslager = Modelllager(.kleinQAT)
+  /// Steht nur während eines Vergleichs: Schnell rechnet dann mit der QAT-Fassung.
+  @ObservationIgnored var vergleicht = false
+  /// Die Versuchsmodelle für den Testchat.
+  let versuchslager = Modell.versuche.map { Modelllager($0) }
+  /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
+  /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
+  private(set) var versuch: Modelllager?
   // Von der Testseite. Gilt für alle Chats, bis die App neu startet.
   /// Prozessorkerne, 0 heißt Auto: dann entscheidet das Modell.
   var kerne = 0
