@@ -60,9 +60,9 @@ final class KIBetrieb {
   private(set) var versuch: Modelllager?
   /// Stellschrauben zum Messen im Testchat, gelten ab dem nächsten Öffnen.
   var versuchKerne = 4
-  var versuchNurProzessor = false
+  var versuchRechenwerk = Modell.Rechenwerk.auto
   /// Steht bei der Messung dabei.
-  var versuchsart: String { "Testchat, \(versuchKerne) Kerne\(versuchNurProzessor ? ", nur Prozessor" : "")" }
+  var versuchsart: String { "Testchat, \(versuchKerne) Kerne, \(versuchRechenwerk.name)" }
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""
   /// Womit jede Stufe rechnen soll, wenn man es auf der Testseite festgelegt hat.
@@ -217,7 +217,7 @@ final class KIBetrieb {
       return
     }
     var modell = lager.modell
-    if lager === versuch { (modell.kerne, modell.nurProzessor) = (versuchKerne, versuchNurProzessor) }
+    if lager === versuch { (modell.kerne, modell.rechenwerk) = (versuchKerne, versuchRechenwerk) }
     if let messvorgabe {
       (modell.kontext, modell.genauigkeit) = (messvorgabe.kontext, messvorgabe.genauigkeit)
       // Ohne Zufall, damit sich Antworten verschiedener Genauigkeit vergleichen lassen.

@@ -404,20 +404,35 @@ private struct Technikabschnitt: View {
       titel: "Versuchsmodelle",
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
         + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind. "
-        + "Kerne und Prozessor gelten ab dem nächsten Öffnen eines Testchats."
+        + "Kerne und Rechenwerk gelten ab dem nächsten Öffnen eines Testchats. Auto rechnet auf der "
+        + "Grafikeinheit und nur die Experten auf dem Prozessor. Bei GPU müssen auch die Experten in den RAM, "
+        + "bei den großen Modellen lädt es dann wohl nicht oder die App stürzt ab."
     ) {
       HStack {
         Text("Prozessorkerne")
         Spacer()
         Picker("Prozessorkerne", selection: Bindable(betrieb).versuchKerne) {
-          ForEach([2, 3, 4, 6], id: \.self) { Text("\($0)").tag($0) }
+          ForEach(Array(2...min(max(ProcessInfo.processInfo.processorCount, 2), 8)), id: \.self) {
+            Text("\($0)").tag($0)
+          }
         }
         .pickerStyle(.segmented)
         .frame(maxWidth: 200)
       }
       .padding(.vertical, 6)
-      Toggle("Alles auf dem Prozessor", isOn: Bindable(betrieb).versuchNurProzessor)
-        .padding(.vertical, 6)
+      HStack {
+        Text("Rechnet auf")
+        Spacer()
+        Picker("Rechnet auf", selection: Bindable(betrieb).versuchRechenwerk) {
+          ForEach(Modell.Rechenwerk.allCases, id: \.self) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 200)
+      }
+      .padding(.vertical, 6)
+      Text("Dieses iPhone meldet \(ProcessInfo.processInfo.processorCount) Prozessorkerne.")
+        .font(Gestalt.Schrift.klein)
+        .foregroundStyle(Gestalt.Farbe.nebentext)
       ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
         Dateizeile(name: lager.modell.name, lager: lager)
         if lager.stand == .bereit {
