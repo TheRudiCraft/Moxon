@@ -161,7 +161,7 @@ jobs:
           mkdir /tmp/web
           cp Pruefung/llama/suche.mjs /tmp/web/
           cd /tmp/web
-          npm install --silent playwright@1
+          npm install --silent playwright@1.52
           npx playwright install --with-deps chromium >/dev/null
 
       - name: Namensfrage mit allen Schritten
