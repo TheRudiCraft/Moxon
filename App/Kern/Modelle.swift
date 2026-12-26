@@ -278,7 +278,9 @@ struct Modell: Identifiable, Equatable, Sendable {
   }()
 
   /// Frühere Versuche. Ihre geladenen Dateien räumt die App beim Start weg.
-  static let entfernt = ["lfm2", "lfm25gross", "gemma26"]
+  static let entfernt = [
+    "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3",
+  ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
@@ -307,55 +309,6 @@ struct Modell: Identifiable, Equatable, Sendable {
         sha256: "5a38b08c441ae1adbafb1d2b8a7167e0d48734d83af68b268cefea1eec553dcd"),
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(auf: "<|start_of_role|>", rolleZu: "<|end_of_role|>", zu: "<|end_of_text|>\n")),
-    versuch(
-      "bonsai9", "Ternary Bonsai 2 9B", "PrismML", "Apache License 2.0",
-      "prism-ml/Ternary-Bonsai-2-9B-gguf", "82265ccc78ddaac4700286a35e9badcc32376dd9",
-      Datei(
-        name: "Ternary-Bonsai-2-9B-Q2_0.gguf", bytes: 2_556_640_128,
-        sha256: "1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d"),
-      temperatur: 0.7, moe: false, ram: 3_500_000_000,
-      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
-    versuch(
-      "bonsai4", "Ternary Bonsai 2 4B", "PrismML", "Apache License 2.0",
-      "prism-ml/Ternary-Bonsai-2-4B-gguf", "50ebba61be85e5be07e8083db468ace0fc1bac43",
-      Datei(
-        name: "Ternary-Bonsai-2-4B-Q2_0.gguf", bytes: 1_212_103_520,
-        sha256: "64a5183b44921bdb5ac4a6f5f92007821d6ebe5c66997d3c147fd214ab9433d4"),
-      temperatur: 0.7, moe: false, ram: 2_000_000_000,
-      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
-    versuch(
-      "marco", "Marco-Nano 8B (MoE, 0,6B aktiv)", "Alibaba", "Apache License 2.0",
-      "mradermacher/Marco-Nano-INSTRUCT-8B-A0.6B-V2-GGUF", "6e452f05fb3ff3b9b6135d0f458092e869637447",
-      Datei(
-        name: "Marco-Nano-INSTRUCT-8B-A0.6B-V2.Q4_K_M.gguf", bytes: 5_371_987_168,
-        sha256: "d5dbfc95663f10733f8c7562b73365952dd56af924fbcec27a2470473bc37863"),
-      temperatur: 0.7, moe: true, ram: 2_000_000_000, chatml: .init()),
-    versuch(
-      "minicpm", "MiniCPM5 15B (MoE, 2,5B aktiv)", "OpenBMB", "Apache License 2.0",
-      "openbmb/MiniCPM5-15B-A2.5B-GGUF", "b88a7997e986940c7c55bb6f584ff73d2322ae66",
-      Datei(
-        name: "MiniCPM5-15B-A2.5B-Q4_K_M.gguf", bytes: 9_115_883_936,
-        sha256: "658e7b698a9ad0a7bd061b9a676a48c5c6acc0cf8bb98e327d6b3c8b306cf523"),
-      temperatur: 0.7, moe: true, ram: 2_500_000_000,
-      chatml: .init(anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true)),
-    versuch(
-      "lfm25", "LFM2.5 8B (MoE, 1,5B aktiv)", "Liquid AI", "LFM Open License 1.0",
-      "LiquidAI/LFM2.5-8B-A1B-GGUF", "49c14831707011e64d70b2ebd8462ba08d608434",
-      Datei(
-        name: "LFM2.5-8B-A1B-Q4_K_M.gguf", bytes: 5_155_564_768,
-        sha256: "4923ec14f06b968b74d663e5949867d2d9c3bf13a20b8be1a9f9af39989b2bb0"),
-      temperatur: 0.2, topK: 80, moe: true, ram: 2_000_000_000,
-      chatml: .init(anfangszeichen: true, kannDenken: true, denktImmer: true)),
-    versuch(
-      "lfm3", "LFM3 1,7B", "Liquid AI", "LFM Open License 1.0",
-      "LiquidAI/LFM3-1.7B-GGUF", "cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
-      Datei(
-        name: "LFM3-1.7B-Q4_K_M.gguf", bytes: 1_099_627_808,
-        sha256: "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4"),
-      temperatur: 0.1, topK: 50, moe: false, ram: 2_000_000_000,
-      chatml: .init(
-        anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true, denkAnfang: "<think>",
-        leererGedanke: "<think></think>", vorFrueherer: "<think></think>")),
   ]
 
   /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells. Niedrig ist der
