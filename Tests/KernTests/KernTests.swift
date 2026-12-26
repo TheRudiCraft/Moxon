@@ -146,7 +146,7 @@ final class SonstigeTests: XCTestCase {
     XCTAssertFalse(mit.contains("websuche") || mit.contains("wetter"), mit)
     let suche = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), werkzeuge: [Werkzeugliste.websuche])
     XCTAssertTrue(suche.contains("call to websuche") && !suche.contains("wetter"), suche)
-    XCTAssertTrue(suche.contains("general knowledge, math,") && !suche.contains("rechner"), suche)
+    XCTAssertTrue(suche.contains("well-known facts, math,") && !suche.contains("rechner"), suche)
     let rechner = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), werkzeuge: [Werkzeugliste.rechner])
     XCTAssertTrue(rechner.contains("call rechner") && !rechner.contains("math"), rechner)
     XCTAssertTrue(mit.hasSuffix("Nenn mich Leon."))
