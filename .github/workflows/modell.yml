@@ -44,7 +44,7 @@ jobs:
               passend = [m['id'] for m in gefunden if 'gguf' in m['id'].lower()]
               passend.sort(key=lambda n: not n.startswith(('prism-ml/', 'Aleph-Alpha/', 'aleph-alpha/')))
               gguf += passend[:wieviele]
-          for ablage in gguf:
+          for ablage in [a for a in gguf if a.startswith(('Aleph-Alpha/', 'prism-ml/'))]:
               m = holen('api/models/%s?blobs=true' % ablage)
               g = holen('api/models/%s?expand[]=gguf' % ablage).get('gguf', {})
               print('=== %s | Fassung %s | Lizenz %s' % (ablage, m['sha'], m.get('cardData', {}).get('license')))
@@ -52,7 +52,7 @@ jobs:
                   if d['rfilename'].lower().endswith('.gguf'):
                       print('  %s | %d | %s' % (d['rfilename'], d['size'], d.get('lfs', {}).get('sha256')))
               print('  Bauart %s, Parameter %s' % (g.get('architecture'), g.get('total')))
-              print('  Vorlage: %r' % g.get('chat_template', '')[-2500:])
+              print('  Vorlage: %r' % g.get('chat_template', '')[:1800] + ' [...] ' + g.get('chat_template', '')[-700:])
           for ablage in [a for a in gguf if a.startswith(('prism-ml/', 'Aleph-Alpha/', 'aleph-alpha/'))]:
               print('--- Karte', ablage)
               print(holen('%s/raw/main/README.md' % ablage, roh=True)[:4000])
