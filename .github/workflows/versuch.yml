@@ -1,0 +1,67 @@
+name: Anweisung vergleichen
+
+# Nur vorübergehend: welche Fassung der Anweisung entscheidet bei den 20 Fragen am besten?
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/versuch.yml"
+      - "Pruefung/varianten/**"
+
+permissions:
+  contents: read
+
+jobs:
+  vergleich:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl python3 python3-pip python3-pil >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen Tempotest; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
+            $kern App/KI/LlamaAntrieb.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Modelle laden
+        shell: bash
+        run: |
+          mkdir /tmp/e2b
+          holen() {  # Block in Modelle.swift, Zielordner
+            block=$(sed -n "/static let $1/,/kontext:/p" App/Kern/Modelle.swift)
+            ablage=$(echo "$block" | sed -n 's/.*ablage: "\(.*\)",/\1/p')
+            fassung=$(echo "$block" | sed -n 's/.*fassung: "\(.*\)",/\1/p')
+            datei=$(echo "$block" | sed -n 's/.*name: "\(.*\.gguf\)".*/\1/p')
+            summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
+            curl -sSfL --retry 3 -o "$2/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
+            echo "$summe  $2/$datei" | sha256sum -c
+          }
+          holen kleinLlama /tmp/e2b
+
+      - name: 20 Fragen je Fassung
+        run: |
+          for fassung in Pruefung/varianten/*.txt; do
+            echo "== $fassung"
+            ANWEISUNG="$fassung" LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b entscheiden 3 2>&1 \
+              | grep -v "Protokoll" | grep -E "ERGEBNIS|FALSCH" || echo "Lauf gescheitert"
+          done

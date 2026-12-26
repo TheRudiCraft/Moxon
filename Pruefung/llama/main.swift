@@ -29,7 +29,9 @@ final class Puffer: @unchecked Sendable {
 
 let ordner = URL(fileURLWithPath: CommandLine.arguments[1])
 let was = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "e2b"
-let vorlage = try String(contentsOfFile: "App/Texte/Anweisung.txt", encoding: .utf8)
+// Zum Vergleichen kann eine andere Fassung der Anweisung mitgegeben werden.
+let vorlage = try String(
+  contentsOfFile: ProcessInfo.processInfo.environment["ANWEISUNG"] ?? "App/Texte/Anweisung.txt", encoding: .utf8)
 let anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date())
 let suche = Werkzeugliste.websuche
 /// Was in der App von Anfang an eingeschaltet ist.
@@ -224,6 +226,46 @@ if was == "tempo" {
   }
   sagen(fehler == 0 ? "\nalles in Ordnung" : "\n\(fehler) Fehler")
   exit(fehler == 0 ? 0 : 1)
+}
+
+// MARK: Entscheiden
+
+// Die 20 Fragen mehrmals, nur bis feststeht, welches Werkzeug gerufen wird. Für den Vergleich
+// von Fassungen der Anweisung, weil eine einzelne Runde bei Temperature 1.0 Zufall ist.
+if was == "entscheiden" {
+  let runden = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1
+  var modell = Modell.kleinLlama
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblich)
+  var falsche: [String] = []
+  for runde in 1...runden {
+    for frage in Testfrage.alle {
+      var a = auftrag(frage.text, anweisung: mitAllem)
+      a.werkzeuge = ueblich
+      let puffer = Puffer()
+      _ = try await ki.antworten(a) { aufruf in
+        puffer.aufrufe.append(aufruf.werkzeug)
+        Task { _ = await ki.stoppen() }
+        return "Gefunden."
+      } ereignis: {
+        if case .text(let stueck) = $0 {
+          puffer.text += stueck
+          if puffer.text.count > 60 { Task { _ = await ki.stoppen() } }
+        }
+      }
+      let ergebnis = Testfrage.Ergebnis(
+        frage: frage.text, brauchtSuche: frage.brauchtSuche, werkzeuge: puffer.aufrufe, sekunden: 0, suchzeit: 0,
+        antwort: puffer.text)
+      if !ergebnis.richtigEntschieden {
+        falsche.append(
+          "Runde \(runde): \(frage.text) -> \(puffer.aufrufe.isEmpty ? String(puffer.text.prefix(80)) : puffer.aufrufe.joined(separator: ", "))")
+      }
+    }
+  }
+  sagen("ERGEBNIS \(runden * Testfrage.alle.count - falsche.count) von \(runden * Testfrage.alle.count) richtig entschieden")
+  for zeile in falsche { sagen("  FALSCH \(zeile)") }
+  exit(0)
 }
 
 var modell = Modell.kleinLlama

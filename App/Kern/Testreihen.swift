@@ -47,7 +47,9 @@ struct Testfrage: Sendable, Equatable {
   }
 
   /// Werkzeuge, die etwas nachschlagen. Rechnen ist kein Suchen.
-  private static let suchwerkzeuge: Set<String> = ["websuche", "webseite", "wikipedia", "wetter", "orte"]
+  /// `wetter` fehlt mit Absicht: Keine der Fragen dreht sich ums Wetter, wer beim Bitcoin das
+  /// Wetter abfragt, hat nicht gesucht.
+  private static let suchwerkzeuge: Set<String> = ["websuche", "webseite", "wikipedia", "orte"]
 
   struct Ergebnis: Codable, Equatable, Sendable {
     let frage: String
