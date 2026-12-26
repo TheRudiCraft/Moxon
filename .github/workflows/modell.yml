@@ -30,33 +30,24 @@ jobs:
             unsloth/gemma-4-E2B-it-qat-GGUF
 
       # Vorübergehend: was für die MoE-Versuche auf der Testseite gebraucht wird.
-      - name: Was Liquid anbietet
+      - name: Liquid Vorlagen und Empfehlungen
         run: |
           python3 - <<'PY'
-          import json, urllib.request
+          import json, re, urllib.request
 
           def holen(url):
-              return json.load(urllib.request.urlopen(url, timeout=120))
+              return urllib.request.urlopen(url, timeout=120).read().decode('utf-8', 'replace')
 
-          alle = holen('https://huggingface.co/api/models?author=LiquidAI&limit=500&full=true')
-          alle.sort(key=lambda m: m.get('createdAt', ''), reverse=True)
-          print('LIQUID Anzahl', len(alle))
-          for m in alle:
-              n = m['id']
-              if 'LFM3' in n or 'LFM2.5' in n or 'A1B' in n or '-8B' in n or '24B' in n:
-                  print('LIQUID', m.get('createdAt', '')[:10], n)
-          for n in ['LiquidAI/LFM2.5-8B-A1B-GGUF', 'LiquidAI/LFM2.5-24B-A2B-GGUF', 'LiquidAI/LFM2.5-2.6B-GGUF']:
-              try:
-                  i = holen(f'https://huggingface.co/api/models/{n}?blobs=true')
-                  g = holen(f'https://huggingface.co/api/models/{n}?expand[]=gguf').get('gguf', {})
-              except Exception as fehler:
-                  print('DATEI', n, type(fehler).__name__)
-                  continue
-              print('DATEI', n, '@', i['sha'], (i.get('cardData') or {}).get('license_name') or (i.get('cardData') or {}).get('license'))
-              print('DATEI   Bauart', g.get('architecture'), 'Parameter', g.get('total'), 'Anfang', g.get('bos_token'))
-              for d in i['siblings']:
-                  if d['rfilename'].endswith(('Q4_K_M.gguf', 'Q4_0.gguf')):
-                      print('DATEI  ', d['rfilename'], d.get('size'), (d.get('lfs') or {}).get('sha256'))
+          for n in ('LFM2.5-8B-A1B', 'LFM2.5-24B-A2B', 'LFM3-1.7B'):
+              g = json.loads(holen(f'https://huggingface.co/api/models/LiquidAI/{n}-GGUF?expand[]=gguf')).get('gguf', {})
               v = g.get('chat_template') or ''
-              print('DATEI   Vorlage', repr(v[:300]), '[...]', repr(v[-500:]))
+              print(f'KARTE ##### {n}: Vorlage {len(v)} Zeichen, Ende {g.get("eos_token")}')
+              for z in v.split('\n'):
+                  if re.search(r'think|add_generation|reasoning|_cfm|system', z, re.I):
+                      print('KARTE  V|', z[:300])
+              for ablage in (n, n + '-GGUF'):
+                  text = holen(f'https://huggingface.co/LiquidAI/{ablage}/raw/main/README.md')
+                  for z in text.split('\n'):
+                      if re.search(r'temp|top_p|top_k|top-p|top-k|min_p|min-p|repeat|repetition|think|reason|german|deutsch|languages|license', z, re.I):
+                          print('KARTE  R|', z[:250])
           PY
