@@ -3,7 +3,7 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
-// Aufruf: llamapruefung ORDNER [form | e2b | fragen STUFE | groesse STUFE | tempo FASSUNG]
+// Aufruf: llamapruefung ORDNER [form | e2b | fragen STUFE | groesse STUFE | tempo FASSUNG | namen]
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
@@ -42,6 +42,8 @@ let suche = Werkzeugliste.websuche
 let ueblich = [
   Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter, Werkzeugliste.rechner,
 ]
+/// Bei Schnell kommt das Einzeln-Prüfen dazu.
+let ueblichSchnell = ueblich + [Werkzeugliste.pruefen]
 
 /// Eine Seite über den Bitcoin, wie sie die Suche liefert: Altes mit kleiner Zahl vorne, der
 /// heutige Kurs als kurze Zeile weiter hinten, dazwischen viel Text.
@@ -169,11 +171,12 @@ if was == "fragen" {
   modell.kontext = 8192
   sagen("== 20 Fragen, \(modell.name)")
   let ki = try await laden(modell)
-  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblich)
+  let werkzeuge = wahl == "mittel" ? ueblich : ueblichSchnell
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
   var ergebnisse: [Testfrage.Ergebnis] = []
   for frage in Testfrage.alle {
     var a = auftrag(frage.text, anweisung: mitAllem)
-    a.werkzeuge = ueblich
+    (a.werkzeuge, a.aufrufe) = (werkzeuge, Schritte.hoechstens(werkzeuge))
     let puffer = Puffer()
     let beginn = Date()
     _ = try await ki.antworten(a) { aufruf in
@@ -198,7 +201,7 @@ if was == "fragen" {
   // Außerhalb der 20: Die anderen Werkzeuge müssen weiter drankommen.
   for (frage, erwartet) in [("Wie wird das Wetter morgen in Köln?", "wetter"), ("Was sind 19 Prozent von 1234,50 Euro?", "rechner")] {
     var a = auftrag(frage, anweisung: mitAllem)
-    a.werkzeuge = ueblich
+    a.werkzeuge = werkzeuge
     let (puffer, _) = try await fragen(ki, a, werkzeugantwort: "Morgen 3 Grad und trocken.", zeigen: false)
     pruefen(puffer.aufrufe.first?.hasPrefix(erwartet) == true, "\(frage) -> \(puffer.aufrufe.first ?? String(puffer.text.prefix(80)))")
   }
@@ -248,12 +251,12 @@ if was == "entscheiden" {
   var modell = Modell.kleinLlama
   modell.kontext = 8192
   let ki = try await laden(modell)
-  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblich)
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichSchnell)
   var falsche: [String] = []
   for runde in 1...runden {
     for frage in Testfrage.alle {
       var a = auftrag(frage.text, anweisung: mitAllem)
-      a.werkzeuge = ueblich
+      a.werkzeuge = ueblichSchnell
       let puffer = Puffer()
       _ = try await ki.antworten(a) { aufruf in
         puffer.aufrufe.append(aufruf.werkzeug)
@@ -276,6 +279,81 @@ if was == "entscheiden" {
   }
   sagen("ERGEBNIS \(runden * Testfrage.alle.count - falsche.count) von \(runden * Testfrage.alle.count) richtig entschieden")
   for zeile in falsche { sagen("  FALSCH \(zeile)") }
+  exit(0)
+}
+
+// MARK: Namen prüfen
+
+/// Sucht wirklich im Web, über `SUCHSKRIPT` (Pruefung/llama/suche.mjs).
+func imWeb(_ begriffe: String) async throws -> [Suchtreffer] {
+  struct Roh: Decodable { let titel, adresse, auszug: String }
+  guard let skript = ProcessInfo.processInfo.environment["SUCHSKRIPT"] else { throw Suchfehlt() }
+  let prozess = Process()
+  prozess.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+  prozess.arguments = ["node", skript, begriffe, "App/Plugins/Suchtreffer.js"]
+  let ausgabe = Pipe()
+  prozess.standardOutput = ausgabe
+  try prozess.run()
+  let daten = ausgabe.fileHandleForReading.readDataToEndOfFile()
+  prozess.waitUntilExit()
+  guard prozess.terminationStatus == 0 else { throw Suchfehlt() }
+  let treffer = try JSONDecoder().decode([Roh].self, from: daten).compactMap { roh in
+    URL(string: roh.adresse).map { Suchtreffer(titel: roh.titel, adresse: $0, auszug: roh.auszug) }
+  }
+  return Webtext.auswahl(treffer, anzahl: 10)
+}
+struct Suchfehlt: Error {}
+
+// Die Namensfrage mit allen Schritten: jeder Aufruf, jedes Ergebnis und die ganze Antwort. Seiten
+// werden hier nicht ganz gelesen, das kann nur die App.
+if was == "namen" {
+  var modell = Modell.kleinLlama
+  modell.kontext = 32_768
+  let ki = try await laden(modell)
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichSchnell)
+  let frage = "Ich brauche einen Namen für ein KI-Projekt, der noch nicht vergeben ist. Schlag mir 3 vor und prüf sie."
+  for runde in 1...(CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1) {
+    sagen("\n======== Lauf \(runde): \(frage)")
+    await ki.verwerfen()
+    var a = auftrag(frage, anweisung: mitAllem)
+    (a.werkzeuge, a.aufrufe) = (ueblichSchnell, Schritte.hoechstens(ueblichSchnell))
+    let (puffer, merker) = (Puffer(), Suchmerker())
+    let beginn = Date()
+    let ergebnis = try await ki.antworten(a) { aufruf in
+      puffer.aufrufe.append(aufruf.werkzeug)
+      let angaben = aufruf.angaben.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: " | ")
+      sagen("\n-------- Schritt \(puffer.aufrufe.count): \(aufruf.werkzeug) [\(angaben)]")
+      let text: String
+      switch aufruf.werkzeug {
+      case "pruefen":
+        let namen = Schritte.liste(aufruf.text("liste") ?? "")
+        text = await Schritte.pruefen(
+          namen, wozu: aufruf.text("wozu") ?? "", zeichen: Schritte.folgesuche, merker: merker,
+          stand: { nummer, name in sagen("Anzeige: Prüft \(nummer) von \(namen.count): \(name)") },
+          suchen: { try await imWeb($0) }).text
+      case "websuche":
+        let begriffe = aufruf.text("suche") ?? frage
+        if merker.kennt("websuche", begriffe) {
+          text = Schritte.schonGemacht
+        } else if let treffer = try? await imWeb(begriffe) {
+          text = Webtext.ergebnis(
+            treffer.prefix(Webtext.trefferGezeigt).map { Webtext.Eintrag(treffer: $0) }, frage: begriffe,
+            zeichen: Schritte.folgesuche)
+          merker.merken("websuche", begriffe)
+        } else {
+          text = "Die Websuche geht gerade nicht."
+        }
+      default: text = "Das geht hier nicht. Antworte mit dem, was du weißt."
+      }
+      sagen(text)
+      return text
+    } ereignis: {
+      if case .text(let stueck) = $0 { puffer.text += stueck }
+    }
+    sagen("\n-------- Antwort (\(ergebnis.ende), \(Int(-beginn.timeIntervalSinceNow)) s, \(puffer.aufrufe.count) Aufrufe)")
+    sagen(puffer.text)
+    sagen("  \(ergebnis.messung?.zeile ?? "keine Messung")")
+  }
   exit(0)
 }
 

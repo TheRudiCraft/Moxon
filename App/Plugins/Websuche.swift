@@ -16,7 +16,7 @@ final class Websuche: Plugin {
   let daten =
     "Die Suchbegriffe gehen an DuckDuckGo, ersatzweise an Tavily. Die gelesenen Seiten sehen deine Internetadresse."
   let vonAnfangAn = true
-  let werkzeuge = [Werkzeugliste.websuche, Werkzeugliste.webseite]
+  let werkzeuge = [Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.pruefen]
 
   /// In dieser Reihenfolge. Klappt eine nicht, kommt die nächste.
   private let quellen: [any Suchquelle] = [DuckDuckGo(), Tavily()]
@@ -25,26 +25,20 @@ final class Websuche: Plugin {
   func ausfuehren(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
     if Netz.gemeinsam.stand == .keins { return Abruf.gescheitert(Abruf.Fehler.offline, name) }
     if aufruf.werkzeug == Werkzeugliste.webseite.name { return await lesen(aufruf, lage) }
+    if aufruf.werkzeug == Werkzeugliste.pruefen.name { return await pruefen(aufruf, lage) }
     guard let begriffe = aufruf.text("suche") else { return .fehler("Es fehlen die Suchbegriffe.") }
 
     let heute = Date()
     lage.melden("Sucht nach \(begriffe)")
-    var treffer: [Suchtreffer] = []
-    var fehler: Error = Suchfehler.nichts
-    for quelle in quellen {
-      do {
-        // Mehr als gezeigt werden, als Ersatz für Seiten ohne brauchbaren Text.
-        treffer = Webtext.auswahl(try await quelle.suchen(begriffe), anzahl: 10)
-        if !treffer.isEmpty { break }
-      } catch {
-        fehler = error
-        Protokoll.gemeinsam.schreiben("\(quelle.name): \(error)")
-      }
-      if Task.isCancelled { return .fehler("Abgebrochen.") }
-    }
-    if treffer.isEmpty {
-      return fehler as? Suchfehler == .nichts
-        ? .fehler("Die Suche hat nichts gefunden. Sag das ehrlich.") : Abruf.gescheitert(fehler, "Die Websuche")
+    let treffer: [Suchtreffer]
+    do {
+      treffer = try await suchen(begriffe)
+    } catch is CancellationError {
+      return .fehler("Abgebrochen.")
+    } catch Suchfehler.nichts {
+      return .fehler("Die Suche hat nichts gefunden. Sag das ehrlich.")
+    } catch {
+      return Abruf.gescheitert(error, "Die Websuche")
     }
 
     let gelesen = await ganzLesen(treffer, lage)
@@ -71,6 +65,43 @@ final class Websuche: Plugin {
     return Werkzeugergebnis(
       text: Webtext.ergebnis(eintraege, frage: begriffe + " " + lage.frage, zeichen: lage.zeichen),
       quellen: (ganz.isEmpty ? eintraege : ganz).map { Quelle(titel: $0.treffer.titel, adresse: $0.treffer.adresse) })
+  }
+
+  /// Die Treffer der ersten Quelle, die welche liefert.
+  private func suchen(_ begriffe: String) async throws -> [Suchtreffer] {
+    var fehler: Error = Suchfehler.nichts
+    for quelle in quellen {
+      do {
+        // Mehr als gezeigt werden, als Ersatz für Seiten ohne brauchbaren Text.
+        let treffer = Webtext.auswahl(try await quelle.suchen(begriffe), anzahl: 10)
+        if !treffer.isEmpty { return treffer }
+      } catch {
+        fehler = error
+        Protokoll.gemeinsam.schreiben("\(quelle.name): \(error)")
+      }
+      if Task.isCancelled { throw CancellationError() }
+    }
+    throw fehler
+  }
+
+  /// Sieht mehrere Namen oder Dinge nacheinander nach, nur in den Kurztexten.
+  private func pruefen(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
+    let namen = Schritte.liste(aufruf.text("liste") ?? "")
+    guard !namen.isEmpty else { return .fehler("Es fehlt die Liste.") }
+    let ergebnis = await Schritte.pruefen(
+      namen, wozu: aufruf.text("wozu") ?? "", zeichen: min(lage.zeichen, Schritte.folgesuche), merker: lage.merker,
+      stand: { nummer, name in await lage.melden("Prüft \(nummer) von \(namen.count): \(name)") },
+      suchen: { begriffe in
+        // Nicht alles auf einmal anklopfen, sonst hält DuckDuckGo es für einen Automaten.
+        try await Task.sleep(for: .milliseconds(700))
+        do { return try await self.suchen(begriffe) } catch Suchfehler.nichts { return [] }
+      })
+    guard !ergebnis.geprueft.isEmpty else {
+      return Werkzeugergebnis(text: ergebnis.text, geklappt: false)
+    }
+    lage.melden("Geprüft: \(ergebnis.geprueft.joined(separator: ", "))")
+    return Werkzeugergebnis(
+      text: ergebnis.text, quellen: ergebnis.treffer.prefix(6).map { Quelle(titel: $0.titel, adresse: $0.adresse) })
   }
 
   /// Liest die besten Seiten, gleichzeitig, sonst dauert es dreimal so lang. Kommt von einer

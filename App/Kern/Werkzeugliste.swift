@@ -11,6 +11,15 @@ enum Werkzeugliste {
       "Sucht im Internet und liest die besten Seiten. Für alles, was sich ändert oder neu ist.",
     angaben: [.init(name: "suche", erklaerung: "Suchbegriffe, kurz und genau")])
 
+  static let pruefen = Werkzeug(
+    name: "pruefen",
+    erklaerung:
+      "Sieht mehrere Namen oder Dinge einzeln im Web nach, zum Beispiel ob Namen schon vergeben sind. Vorschläge immer zuerst hiermit prüfen.",
+    angaben: [
+      .init(name: "liste", erklaerung: "Die Kandidaten, durch Komma getrennt, höchstens 6"),
+      .init(name: "wozu", erklaerung: "Wofür, ein bis drei Wörter, zum Beispiel KI Projekt", pflicht: false),
+    ])
+
   static let rechner = Werkzeug(
     name: "rechner", erklaerung: "Rechnet genau: plus, minus, mal, geteilt, Prozent und Klammern.",
     angaben: [.init(name: "rechnung", erklaerung: "Der Ausdruck, zum Beispiel (1290+45)*19%")])

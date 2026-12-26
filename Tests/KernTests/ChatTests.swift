@@ -515,3 +515,68 @@ final class TempotestTests: XCTestCase {
     XCTAssertEqual(lauf[.token], 20)
   }
 }
+
+final class SchritteTests: XCTestCase {
+  func testListeOhneNummernUndDoppelte() {
+    XCTAssertEqual(
+      Schritte.liste("1. Lumora, 2. \"Neuralis\"; lumora\n- Kairo"), ["Lumora", "Neuralis", "Kairo"])
+    XCTAssertEqual(Schritte.liste("a,b,c,d,e,f,g,h").count, Schritte.hoechstensJeListe)
+  }
+
+  func testDoppeltNurNachDemMerken() {
+    let merker = Suchmerker()
+    XCTAssertFalse(merker.kennt("websuche", "Lumora KI"))
+    XCTAssertFalse(merker.kennt("websuche", "Lumora KI"), "ohne Erfolg darf es noch einmal sein")
+    merker.merken("websuche", "Lumora KI")
+    XCTAssertTrue(merker.kennt("websuche", "ki  LUMORA"))
+    XCTAssertFalse(merker.kennt("wikipedia", "Lumora KI"))
+    XCTAssertEqual(merker.anzahl, 1)
+    merker.leeren()
+    XCTAssertFalse(merker.kennt("websuche", "Lumora KI"))
+    XCTAssertEqual(merker.anzahl, 0)
+  }
+
+  func testMehrAufrufeNurMitPruefen() {
+    XCTAssertEqual(Schritte.hoechstens([Werkzeugliste.websuche]), 4)
+    XCTAssertEqual(Schritte.hoechstens([Werkzeugliste.websuche, Werkzeugliste.pruefen]), 8)
+  }
+
+  func testKurzeNamenNurAlsGanzesWort() {
+    let treffer = [
+      Suchtreffer(titel: "Kanada Reisen", adresse: URL(string: "https://reisen.example")!, auszug: ""),
+      Suchtreffer(titel: "Ada: die Sprache", adresse: URL(string: "https://adacore.example")!, auszug: ""),
+    ]
+    XCTAssertEqual(Schritte.genau("Ada", in: treffer).map(\.titel), ["Ada: die Sprache"])
+  }
+
+  func testPruefenZaehltMitUndSagtWasFehlt() async {
+    var angezeigt: [String] = []
+    let merker = Suchmerker()
+    let treffer = [Suchtreffer(titel: "Lumora AI", adresse: URL(string: "https://lumora.ai")!, auszug: "KI")]
+    let ergebnis = await Schritte.pruefen(
+      ["Lumora", "Veyra", "Kaputt", "Auch", "Zuletzt"], wozu: "KI Projekt", zeichen: 6000, merker: merker,
+      stand: { nummer, name in angezeigt.append("\(nummer) \(name)") },
+      suchen: { begriffe in
+        if begriffe.hasPrefix("\"Kaputt") || begriffe.hasPrefix("\"Auch") { throw URLError(.timedOut) }
+        return begriffe.hasPrefix("\"Lumora") ? treffer : []
+      })
+    XCTAssertEqual(angezeigt, ["1 Lumora", "2 Veyra", "3 Kaputt", "4 Auch"])
+    XCTAssertEqual(ergebnis.geprueft, ["Lumora", "Veyra"])
+    XCTAssertTrue(ergebnis.text.contains("1 von 1 Treffern nennen genau diesen Namen: lumora.ai"))
+    XCTAssertTrue(ergebnis.text.contains("## Zuletzt\nNicht geprüft"))
+    XCTAssertEqual(merker.anzahl, 2)
+
+    let nochmal = await Schritte.pruefen(
+      ["Lumora"], wozu: "KI Projekt", zeichen: 6000, merker: merker,
+      stand: { _, _ in XCTFail("nicht noch einmal suchen") }, suchen: { _ in [] })
+    XCTAssertTrue(nochmal.text.contains("Schon nachgesehen"))
+  }
+
+  func testAnweisungNenntSchritteNurMitPruefen() throws {
+    let vorlage = "A{MIT_SCHRITTE} B{/MIT_SCHRITTE}"
+    let ohne = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), werkzeuge: [Werkzeugliste.websuche])
+    let mit = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), werkzeuge: [Werkzeugliste.pruefen])
+    XCTAssertEqual(ohne, "A")
+    XCTAssertEqual(mit, "A B")
+  }
+}

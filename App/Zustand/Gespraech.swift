@@ -194,13 +194,14 @@ final class Gespraech: Identifiable {
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
-    let werkzeuge = zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
+    let werkzeuge = zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]), stufe: chat.stufe)
     let bild = zentrale.betrieb.bildlager(chat.stufe)
     return Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
       anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
       denken: chat.denken, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
-      bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil)
+      bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil,
+      aufrufe: Schritte.hoechstens(werkzeuge))
   }
 
   private static func dateien(_ nachrichten: [Nachricht]) -> [Anhang] {
@@ -282,7 +283,8 @@ final class Gespraech: Identifiable {
         kontext: kontext),
       dateien: Self.dateien(verlauf + [frage]).map { ($0, zentrale.archiv.volltext($0)) },
       melden: { laufend.melden($0) },
-      bestaetigen: { await laufend.fragen($0) })
+      bestaetigen: { await laufend.fragen($0) },
+      merker: chat.stufe == .klein ? Suchmerker() : nil)
     let plugins = zentrale.plugins
 
     let anzeige = Task { await laufend.anzeigen() }
@@ -312,6 +314,7 @@ final class Gespraech: Identifiable {
       // Ging die App in den Hintergrund, bevor ein Wort dastand, fängt sie danach von vorn an.
       if ergebnis.ende == .gestoppt, !laufend.vonHandGestoppt, puffer.text.isEmpty {
         laufend.vonVorn()
+        lage.merker?.leeren()
         continue
       }
       break

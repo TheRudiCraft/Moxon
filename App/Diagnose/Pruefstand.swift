@@ -395,10 +395,11 @@ final class Pruefstand {
     vorrat: Suchvorrat? = nil
   ) async -> (ergebnis: Testfrage.Ergebnis, messung: Antwortmessung?) {
     let (laufend, plugins) = (Laufend(UUID()), plugins)
-    let werkzeuge = plugins.werkzeuge(dateien: [])
+    let werkzeuge = plugins.werkzeuge(dateien: [], stufe: stufe)
     let nachricht = Nachricht(rolle: .ich, text: frage.text)
     var vorbereitet = Auftrag(
-      chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge)
+      chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge,
+      aufrufe: Schritte.hoechstens(werkzeuge))
     einstellen(&vorbereitet)
     let auftrag = vorbereitet
     // So viel Platz wie in einem neuen Chat.
@@ -408,7 +409,8 @@ final class Pruefstand {
       zeichen: Gedaechtnis.platzFuerWerkzeug(
         belegt: Gedaechtnis.schaetzung(vorspann: auftrag) + Gedaechtnis.schaetzung(nachricht),
         kontext: modell.technik == .llama ? max(modell.kontext, 32_768) : modell.kontext),
-      dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false })
+      dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false },
+      merker: stufe == .klein ? Suchmerker() : nil)
     let benutzt = Merkliste()
     var (beginn, fehler) = (ContinuousClock.now, String?.none)
     var messung: Antwortmessung?

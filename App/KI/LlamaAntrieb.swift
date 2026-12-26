@@ -301,12 +301,20 @@
             roh == Self.nurName
             ? Werkzeugaufruf("websuche", ["suche": auftrag.frage.text]) : Gemmaformat.aufruf(roh)
           if aufruf == nil { Protokoll.gemeinsam.schreiben("llama: unbrauchbarer Werkzeugaufruf") }
+          // Die ersten vier Aufrufe gehen immer, weitere nur, solange im Gespräch Platz ist.
+          var eng = false
+          if aufrufe > Schritte.aufrufeSonst {
+            while imSpeicher.count + Schritte.platzJeSchritt > platz - 512, try vergroessern(bisher: bisher) {}
+            eng = imSpeicher.count + Schritte.platzJeSchritt > platz - 512
+          }
           // Solange die Werkzeuge arbeiten, ist die Grafikeinheit frei.
           llama_synchronize(lauf)
           rechnet.leave()
           drin = false
           let antwort =
-            if let aufruf, aufrufe <= auftrag.aufrufe {
+            if eng {
+              Schritte.zuEng
+            } else if let aufruf, aufrufe <= auftrag.aufrufe {
               await ausfuehren(aufruf)
             } else if aufruf == nil {
               "Der Aufruf war nicht zu verstehen. Antworte ohne Werkzeug."

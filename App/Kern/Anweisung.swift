@@ -22,6 +22,7 @@ enum Anweisung {
       ("MIT_WERKZEUGEN", !namen.isEmpty), ("OHNE_WERKZEUGE", namen.isEmpty),
       ("MIT_WEBSUCHE", namen.contains("websuche")), ("MIT_WETTER", namen.contains("wetter")),
       ("MIT_RECHNER", namen.contains("rechner")), ("OHNE_RECHNER", !namen.contains("rechner")),
+      ("MIT_SCHRITTE", namen.contains("pruefen")),
     ] {
       while !gilt, let anfang = text.range(of: "{\(marke)}"), let ende = text.range(of: "{/\(marke)}") {
         text.removeSubrange(anfang.lowerBound..<ende.upperBound)

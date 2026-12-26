@@ -48,6 +48,8 @@ struct Pluginlage: @unchecked Sendable {
   let melden: @MainActor (String) -> Void
   /// Zeigt einen Vorschlag und wartet auf Ja oder Nein.
   let bestaetigen: @MainActor (Vorschlag) async -> Bool
+  /// Nur beim Arbeiten in mehreren Schritten: was in dieser Antwort schon nachgesehen wurde.
+  var merker: Suchmerker? = nil
 }
 
 extension Werkzeugergebnis {
@@ -95,18 +97,28 @@ final class Pluginverwaltung {
     alle.first { $0.werkzeuge.contains { $0.name == werkzeug } }
   }
 
-  /// Was die KI in diesem Chat aufrufen darf.
-  func werkzeuge(dateien: [Anhang]) -> [Werkzeug] {
+  /// Was die KI in diesem Chat aufrufen darf. Einzeln nachprüfen gibt es vorerst nur bei Schnell.
+  func werkzeuge(dateien: [Anhang], stufe: Modell.Stufe) -> [Werkzeug] {
     // Nachlesen lohnt sich nur, wenn eine Datei nicht schon ganz im Chat steht.
     let nachlesen = dateien.contains { ($0.zeichen ?? 0) > ($0.auszug?.count ?? 0) }
     return alle.filter { istAn($0) && ($0.kennung != Dateien.kennung || nachlesen) }.flatMap(\.werkzeuge)
+      .filter { $0.name != Werkzeugliste.pruefen.name || stufe == .klein }
   }
 
   func ausfuehren(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
     guard let plugin = plugin(fuer: aufruf.werkzeug), istAn(plugin) else {
       return .fehler("Dieses Werkzeug gibt es nicht. Antworte aus deinem Wissen.")
     }
+    var lage = lage
+    let suchend = [Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.orte]
+      .contains { $0.name == aufruf.werkzeug }
+    let worte = aufruf.angaben.values.joined(separator: " ")
+    if suchend, let merker = lage.merker {
+      if merker.kennt(aufruf.werkzeug, worte) { return .fehler(Schritte.schonGemacht) }
+      if merker.anzahl > 0 { lage.zeichen = min(lage.zeichen, Schritte.folgesuche) }
+    }
     var ergebnis = await plugin.ausfuehren(aufruf, lage)
+    if suchend, ergebnis.geklappt { lage.merker?.merken(aufruf.werkzeug, worte) }
     // Weiß ein Plugin etwas nicht, das im Web steht, wird gleich danach gesucht.
     if let suche = ergebnis.nachsuchen, let web = self.plugin(fuer: Werkzeugliste.websuche.name), istAn(web) {
       var rest = lage
