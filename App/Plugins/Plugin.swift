@@ -97,12 +97,11 @@ final class Pluginverwaltung {
     alle.first { $0.werkzeuge.contains { $0.name == werkzeug } }
   }
 
-  /// Was die KI in diesem Chat aufrufen darf. Einzeln nachprüfen gibt es vorerst nur bei Schnell.
-  func werkzeuge(dateien: [Anhang], stufe: Modell.Stufe) -> [Werkzeug] {
+  /// Was die KI in diesem Chat aufrufen darf.
+  func werkzeuge(dateien: [Anhang]) -> [Werkzeug] {
     // Nachlesen lohnt sich nur, wenn eine Datei nicht schon ganz im Chat steht.
     let nachlesen = dateien.contains { ($0.zeichen ?? 0) > ($0.auszug?.count ?? 0) }
     return alle.filter { istAn($0) && ($0.kennung != Dateien.kennung || nachlesen) }.flatMap(\.werkzeuge)
-      .filter { $0.name != Werkzeugliste.pruefen.name || stufe == .klein }
   }
 
   func ausfuehren(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {

@@ -395,7 +395,7 @@ final class Pruefstand {
     vorrat: Suchvorrat? = nil
   ) async -> (ergebnis: Testfrage.Ergebnis, messung: Antwortmessung?) {
     let (laufend, plugins) = (Laufend(UUID()), plugins)
-    let werkzeuge = plugins.werkzeuge(dateien: [], stufe: stufe)
+    let werkzeuge = plugins.werkzeuge(dateien: [])
     let nachricht = Nachricht(rolle: .ich, text: frage.text)
     var vorbereitet = Auftrag(
       chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge,

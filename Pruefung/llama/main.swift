@@ -42,8 +42,8 @@ let suche = Werkzeugliste.websuche
 let ueblich = [
   Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter, Werkzeugliste.rechner,
 ]
-/// Bei Schnell kommt das Einzeln-Prüfen dazu.
-let ueblichSchnell = ueblich + [Werkzeugliste.pruefen]
+/// Mit dem Einzeln-Prüfen, so hat es die App bei beiden Stufen.
+let ueblichMitPruefen = ueblich + [Werkzeugliste.pruefen]
 
 /// Eine Seite über den Bitcoin, wie sie die Suche liefert: Altes mit kleiner Zahl vorne, der
 /// heutige Kurs als kurze Zeile weiter hinten, dazwischen viel Text.
@@ -177,6 +177,46 @@ if was == "groesse" {
   exit(0)
 }
 
+// MARK: Namensfragen
+
+// Sucht die KI, wenn es um Namen geht? "vorher" ist der Stand, als nur Schnell einzeln prüfen konnte.
+if was == "namensfragen" {
+  let mittel = CommandLine.arguments[3] == "mittel"
+  var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  let werkzeuge = mittel && CommandLine.arguments[4] == "vorher" ? ueblich : ueblichMitPruefen
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
+  for frage in [
+    "Wie könnte ich meine KI-App nennen? Sie hat zwei Stufen, eine schnelle und ein Flaggschiff.",
+    "Welchen Namen darf ich für meine KI-App nehmen, ohne Ärger mit Marken zu bekommen?",
+    "Gib mir Namensideen für mein Projekt, eine lokale KI fürs iPhone.",
+    "Ich suche einen Namen für mein Café, der noch nicht vergeben ist.",
+    "Ist der Name Zephyr für eine KI-App noch frei?",
+    "Wie soll ich meine Katze nennen?",
+  ] {
+    var erste: [String] = []
+    for _ in 1...3 {
+      var a = auftrag(frage, anweisung: mitAllem)
+      (a.werkzeuge, a.aufrufe) = (werkzeuge, Schritte.aufrufe)
+      let puffer = Puffer()
+      _ = try await ki.antworten(a) { aufruf in
+        puffer.aufrufe.append(aufruf.werkzeug)
+        Task { _ = await ki.stoppen() }
+        return "Gefunden."
+      } ereignis: {
+        if case .text(let stueck) = $0 {
+          puffer.text += stueck
+          if puffer.text.count > 300 { Task { _ = await ki.stoppen() } }
+        }
+      }
+      erste.append(puffer.aufrufe.first ?? "ohne Suche")
+    }
+    sagen("NAMEN \(frage) -> \(erste.joined(separator: ", "))")
+  }
+  exit(0)
+}
+
 // MARK: Freiraum beim Suchen
 
 if was == "freiraum" {
@@ -184,7 +224,7 @@ if was == "freiraum" {
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
   modell.kontext = 8192
   let ki = try await laden(modell)
-  let werkzeuge = mittel ? ueblich : ueblichSchnell
+  let werkzeuge = ueblichMitPruefen
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
   // Ob hier gesucht wird, darf die KI selbst entscheiden. Gezählt, nicht bewertet.
   let offen = [
@@ -260,7 +300,7 @@ if was == "fragen" {
   modell.kontext = 8192
   sagen("== 20 Fragen, \(modell.name)")
   let ki = try await laden(modell)
-  let werkzeuge = wahl == "mittel" ? ueblich : ueblichSchnell
+  let werkzeuge = ueblichMitPruefen
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
   var ergebnisse: [Testfrage.Ergebnis] = []
   for frage in Testfrage.alle {
@@ -342,7 +382,7 @@ if was == "entscheiden" {
   modell.kontext = 8192
   if CommandLine.arguments.count > 5, let temperatur = Float(CommandLine.arguments[5]) { modell.temperatur = temperatur }
   let ki = try await laden(modell)
-  let werkzeuge = mittel ? ueblich : ueblichSchnell
+  let werkzeuge = ueblichMitPruefen
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
   var falsche: [String] = []
   for runde in 1...runden {
@@ -398,7 +438,7 @@ if was == "deutsch" {
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
   modell.kontext = 8192
   modell.temperatur = Float(CommandLine.arguments[4]) ?? 1
-  let werkzeuge = mittel ? ueblich : ueblichSchnell
+  let werkzeuge = ueblichMitPruefen
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
   let fragen: [(text: String, foto: String?)] = [
     ("Was siehst du?", "katze.jpg"),
@@ -483,7 +523,7 @@ if was == "namen" {
   var modell = Modell.kleinLlama
   modell.kontext = 32_768
   let ki = try await laden(modell)
-  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichSchnell)
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
   let frage = "Ich brauche einen Namen für ein KI-Projekt, der noch nicht vergeben ist. Schlag mir 3 vor und prüf sie."
   let runden = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1
   // Zuletzt die Gegenprobe: Bei einem bestimmten Namen darf die App nicht weitersuchen.
@@ -492,7 +532,7 @@ if was == "namen" {
     sagen("\n======== Lauf \(nummer + 1): \(frage)")
     await ki.verwerfen()
     var a = auftrag(frage, anweisung: mitAllem)
-    (a.werkzeuge, a.aufrufe) = (ueblichSchnell, Schritte.aufrufe)
+    (a.werkzeuge, a.aufrufe) = (ueblichMitPruefen, Schritte.aufrufe)
     let (puffer, merker) = (Puffer(), Suchmerker())
     let beginn = Date()
     let ergebnis = try await ki.antworten(a) { aufruf in

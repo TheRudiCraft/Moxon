@@ -79,7 +79,7 @@ extension Pruefstand {
   private func zugLaeufe(_ name: String, _ einstellung: Tempotest.Einstellung, _ frage: String) async throws {
     // Beide Fassungen bekommen dieselben Treffer, auch wenn das Netz gerade anders antwortet.
     let vorrat = Suchvorrat()
-    let werkzeuge = einstellung.werkzeuge ? plugins.werkzeuge(dateien: [], stufe: .klein) : []
+    let werkzeuge = einstellung.werkzeuge ? plugins.werkzeuge(dateien: []) : []
     for (variante, nummer) in Tempotest.reihenfolge() {
       let was = "\(variante.name), Lauf \(nummer) von \(Tempotest.laeufe)"
       try await kaltWerden()

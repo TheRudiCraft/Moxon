@@ -13,7 +13,7 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 - App-Name, Bundle-ID und Version stehen nur in `Config/App.xcconfig`, Modellnamen nur in `App/Kern/Modelle.swift`. Die Bundle-ID bleibt neutral, ohne App-Namen.
 - Immer nur ein Modell im RAM.
 - Nutzer sehen keine Modellnamen und keine Technik, nur auf der kleinen Lizenzseite.
-- Die KI antwortet auf Deutsch, wenn man Deutsch schreibt: natürlich, fehlerfrei, in ganzen Sätzen, freundlich ohne Jugendsprache, Emojis nur, wenn die Person welche benutzt (Leon, 26.12.2026). Sie fragt bei Unklarheiten nach. Keine Anweisung, sich kurz zu fassen, auch keine versteckte. Die Anweisung steht in `App/Texte/Anweisung.txt`.
+- Die KI antwortet auf Deutsch, wenn man Deutsch schreibt: natürlich, fehlerfrei, in ganzen Sätzen, freundlich ohne Jugendsprache. Emojis darf sie benutzen, aber natürlich und nicht gehäuft (Leon, 26.12.2026). Sie fragt bei Unklarheiten nach. Keine Anweisung, sich kurz zu fassen, auch keine versteckte. Die Anweisung steht in `App/Texte/Anweisung.txt`.
 - Alles kostenlos, keine Werbung, keine Online-Modelle.
 - Die Technik hinter der KI bleibt austauschbar: Der Rest der App kennt nur das Protokoll `Antrieb`. Für Mittel kommt vielleicht llama.cpp dazu.
 
@@ -92,7 +92,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 - Beim Sliding Window kann llama.cpp nur kurz zurückspulen. Deshalb merkt sich der Antrieb den Ring am Ende der letzten Frage (`zwischenstand`).
 - Freiraum beim Suchen (Leon, 26.12.2026): Die KI darf auch von sich aus suchen, wenn sie unsicher ist oder es die Antwort besser macht, und nachsuchen, wenn das Ergebnis nicht reicht. Beide Stufen bis 8 Aufrufe (die ersten 4 immer, mehr nur bei Platz), keine Doppelsuchen. Nach Änderungen daran `llamapruefung ORDNER freiraum STUFE` und `entscheiden`.
 - Die Regeln zum Suchen stehen in `Anweisung.txt` mit Absicht auf Englisch. Am 25.12.2026 mit dem echten E2B verglichen: so 10 von 10 richtig entschieden, auf Deutsch suchte es fast nie. Nach jeder Änderung daran `suche` in `KI prüfen` laufen lassen. Wo Sätze zu anderen Werkzeugen stehen, zählt mit: Mit dem Rechner-Satz vor „For everything else“ und „Use wetter for weather“ holte das E2B beim Bitcoin das Wetter (26.12.2026, 52 statt 60 von 60). Vergleichen mit `llamapruefung ORDNER entscheiden 3`, andere Fassung über `ANWEISUNG=Datei`.
-- Mehrere Schritte nur bei Schnell (Leon, 26.12.2026): Werkzeug `pruefen` (in `Websuche.swift`, Logik in `App/Kern/Schritte.swift`), Absatz `MIT_SCHRITTE` in der Anweisung. Nach Änderungen `llama.cpp prüfen` ansehen (Job `namen`: echte Websuche, `entscheiden 3`).
+- Mehrere Schritte bei beiden Stufen (erst nur Schnell, seit 26.12.2026 auch Flaggschiff, weil es Namen ungeprüft vorschlug): Werkzeug `pruefen` (in `Websuche.swift`, Logik in `App/Kern/Schritte.swift`), Absatz `MIT_SCHRITTE` in der Anweisung. Nach Änderungen `llama.cpp prüfen` ansehen (Job `namen`: echte Websuche, `entscheiden 3`).
 - Dateien auf Hugging Face werden ausgetauscht. `fassung` ist deshalb ein fester Commit, jede Datei hat eine Prüfsumme.
 - MLX: Das Modell wird über die Klasse für Text und Bilder geladen (`MLXVLM`), nur sie kann das MTP-Hilfsmodell nutzen. Den Bildteil würde sie immer mit in den RAM laden, `Bildteil.auslagern` wirft ihn deshalb nach dem Laden und nach jeder Antwort mit Bildern wieder hinaus.
 - Alte Gedanken gehen nie zurück in den Verlauf.

@@ -194,7 +194,7 @@ final class Gespraech: Identifiable {
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
-    let werkzeuge = zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]), stufe: chat.stufe)
+    let werkzeuge = zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]))
     let bild = zentrale.betrieb.bildlager(chat.stufe)
     return Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
