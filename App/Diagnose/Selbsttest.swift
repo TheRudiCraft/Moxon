@@ -125,9 +125,15 @@
       zentrale.betrieb.dateien(.klein, .llama)?.vortaeuschen(.bereit)
       zentrale.betrieb.vergleichslager.vortaeuschen(.bereit)
       await blatt("17-tempo-vorher") { Temposeite() }
-      zentrale.pruefstand.tempoTesten(.zug, aufGrafik: false, frage: Tempotest.zugfrage)
+      zentrale.pruefstand.tempoTesten(.zug, frage: Tempotest.zugfrage)
       pruefen("Tempo-Vergleich läuft durch", await warten(300) { zentrale.pruefstand.laeuft == nil })
-      pruefen("Tempo-Vergleich hat zwölf Läufe", zentrale.pruefstand.tempo(.zug, false).count == 12)
+      pruefen("Tempo-Vergleich hat zwölf Läufe", zentrale.pruefstand.tempo(.zug).count == 12)
+      // Noch einmal mit Werkzeugen und Denken. Die Frage löst bei der Attrappe beides aus.
+      let zugeschaltet = Tempotest.Einstellung(werkzeuge: true, denken: true)
+      zentrale.pruefstand.tempoTesten(.zug, zugeschaltet, frage: "Lohnt sich morgen eine Radtour?")
+      pruefen("Tempo-Vergleich mit Werkzeugen läuft durch", await warten(300) { zentrale.pruefstand.laeuft == nil })
+      let mit = zentrale.pruefstand.tempo(.zug, zugeschaltet)
+      pruefen("Tempo-Vergleich benutzt das Werkzeug", mit.count == 12 && mit.allSatisfy { $0[.aufrufe] == 1 })
       await blatt("18-tempo") { Temposeite() }
       // Die Tabelle und die Antworten liegen weiter unten.
       await blatt("18b-tempo-tabelle", gerollt: 900) { Temposeite() }

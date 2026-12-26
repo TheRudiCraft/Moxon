@@ -46,8 +46,8 @@ final class Pruefstand {
       }
     }
     for aufgabe in Tempotest.Aufgabe.allCases {
-      for aufGrafik in [false, true] {
-        let name = Self.temponame(aufgabe, aufGrafik)
+      for einstellung in Tempotest.Einstellung.alle(aufgabe) {
+        let name = einstellung.name(aufgabe)
         tempolaeufe[name] = lesen(name) ?? []
       }
     }
@@ -412,23 +412,12 @@ final class Pruefstand {
       dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false },
       merker: Suchmerker())
     let benutzt = Merkliste()
+    let ausfuehren = ausfuehrer(frage.text, laufend, lage, vorrat: vorrat, benutzt: benutzt)
     var (beginn, fehler) = (ContinuousClock.now, String?.none)
     var messung: Antwortmessung?
     do {
       let ergebnis = try await betrieb.dran("Testfrage", stufe) { beginn = .now } _: { ki in
-        try await ki.antworten(auftrag) { aufruf in
-          // Rechnen nie aus dem Vorrat, die Rechnung kann jedes Mal eine andere sein.
-          let platz = aufruf.werkzeug == "rechner" ? nil : "\(frage.text)|\(aufruf.werkzeug)|\(benutzt.alle.count)"
-          let ergebnis: String
-          if let platz, let alt = vorrat?[platz] {
-            ergebnis = alt
-          } else {
-            ergebnis = await laufend.ausfuehren(aufruf, plugins, lage)
-            if let platz { vorrat?[platz] = ergebnis }
-          }
-          benutzt.dazu(.init(werkzeug: aufruf.werkzeug, angaben: aufruf.angaben, ergebnis: ergebnis))
-          return ergebnis
-        } ereignis: { laufend.puffer.annehmen($0) }
+        try await ki.antworten(auftrag, ausfuehren: ausfuehren) { laufend.puffer.annehmen($0) }
       }
       if ergebnis.ende == .gestoppt { fehler = "abgebrochen" }
       messung = ergebnis.messung
@@ -443,6 +432,30 @@ final class Pruefstand {
       antwort: laufend.puffer.text.trimmingCharacters(in: .whitespacesAndNewlines), fehler: fehler,
       aufrufe: benutzt.alle)
     return (ergebnis, messung)
+  }
+
+  /// Führt in den Tests die Werkzeuge wie im Chat aus. Mit `vorrat` bekommt dieselbe Frage beim
+  /// zweiten Mal dieselben Ergebnisse wie beim ersten.
+  func ausfuehrer(
+    _ frage: String, _ laufend: Laufend, _ lage: Pluginlage, vorrat: Suchvorrat?, benutzt: Merkliste
+  ) -> @Sendable (Werkzeugaufruf) async -> String {
+    let plugins = plugins
+    return { aufruf in
+      let beginn = ContinuousClock.now
+      // Rechnen nie aus dem Vorrat, die Rechnung kann jedes Mal eine andere sein.
+      let platz = aufruf.werkzeug == "rechner" ? nil : "\(frage)|\(aufruf.werkzeug)|\(benutzt.alle.count)"
+      let ergebnis: String
+      if let platz, let alt = vorrat?[platz] {
+        ergebnis = alt
+      } else {
+        ergebnis = await laufend.ausfuehren(aufruf, plugins, lage)
+        if let platz { vorrat?[platz] = ergebnis }
+      }
+      benutzt.dazu(
+        .init(werkzeug: aufruf.werkzeug, angaben: aufruf.angaben, ergebnis: ergebnis),
+        sekunden: beginn.duration(to: .now) / .seconds(1))
+      return ergebnis
+    }
   }
 
   // MARK: Speichern
@@ -471,8 +484,16 @@ final class Spitzenmesser: @unchecked Sendable {
 final class Merkliste: @unchecked Sendable {
   private let sperre = NSLock()
   private var liste: [Testfrage.Aufruf] = []
+  private var zeit = 0.0
   var alle: [Testfrage.Aufruf] { sperre.withLock { liste } }
-  func dazu(_ aufruf: Testfrage.Aufruf) { sperre.withLock { liste.append(aufruf) } }
+  /// So lange haben die Werkzeuge zusammen gebraucht.
+  var sekunden: Double { sperre.withLock { zeit } }
+  func dazu(_ aufruf: Testfrage.Aufruf, sekunden: Double) {
+    sperre.withLock {
+      liste.append(aufruf)
+      zeit += sekunden
+    }
+  }
 }
 
 /// Suchergebnisse, die sich beide Fassungen beim Tempo-Vergleich teilen.

@@ -8,27 +8,24 @@ import UIKit
 
 /// Führt den Tempo-Vergleich aus: beide Fassungen von Schnell, abwechselnd, jeder Lauf dreimal.
 extension Pruefstand {
-  nonisolated static func temponame(_ aufgabe: Tempotest.Aufgabe, _ aufGrafik: Bool) -> String {
-    "tempo." + aufgabe.rawValue + (aufGrafik ? ".grafik" : "")
+  func tempo(_ aufgabe: Tempotest.Aufgabe, _ einstellung: Tempotest.Einstellung = .init()) -> [Tempotest.Lauf] {
+    tempolaeufe[einstellung.name(aufgabe)] ?? []
   }
 
-  func tempo(_ aufgabe: Tempotest.Aufgabe, _ aufGrafik: Bool) -> [Tempotest.Lauf] {
-    tempolaeufe[Self.temponame(aufgabe, aufGrafik)] ?? []
-  }
-
-  func tempoTesten(_ art: Tempotest.Aufgabe, aufGrafik: Bool, frage: String) {
+  func tempoTesten(_ art: Tempotest.Aufgabe, _ einstellung: Tempotest.Einstellung = .init(), frage: String) {
     guard laeuft == nil else { return }
     laeuft = "Bereitet vor"
-    let name = Self.temponame(art, aufGrafik)
+    let name = einstellung.name(art)
+    let einstellung = einstellung.fuer(art)
     tempolaeufe[name] = []
     aufgabe = Task {
       UIApplication.shared.isIdleTimerDisabled = true
       await mit(.llama, .klein) {
         do {
           switch art {
-          case .zug: try await zugLaeufe(name, aufGrafik, frage)
-          case .kontext: try await kontextLaeufe(name, aufGrafik)
-          case .fragen: try await fragenLaeufe(name, aufGrafik)
+          case .zug: try await zugLaeufe(name, einstellung, frage)
+          case .kontext: try await kontextLaeufe(name, einstellung)
+          case .fragen: try await fragenLaeufe(name, einstellung)
           }
         } catch {
           Protokoll.gemeinsam.schreiben("Tempo-Vergleich abgebrochen: \(error)")
@@ -79,7 +76,10 @@ extension Pruefstand {
     Int64(MTLCreateSystemDefaultDevice()?.currentAllocatedSize ?? 0)
   }
 
-  private func zugLaeufe(_ name: String, _ aufGrafik: Bool, _ frage: String) async throws {
+  private func zugLaeufe(_ name: String, _ einstellung: Tempotest.Einstellung, _ frage: String) async throws {
+    // Beide Fassungen bekommen dieselben Treffer, auch wenn das Netz gerade anders antwortet.
+    let vorrat = Suchvorrat()
+    let werkzeuge = einstellung.werkzeuge ? plugins.werkzeuge(dateien: [], stufe: .klein) : []
     for (variante, nummer) in Tempotest.reihenfolge() {
       let was = "\(variante.name), Lauf \(nummer) von \(Tempotest.laeufe)"
       try await kaltWerden()
@@ -91,9 +91,20 @@ extension Pruefstand {
         lauf[.laden] = ladezeit
         lauf.waermeStart = Geraet.waerme
         var auftrag = Auftrag(
-          chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: Anweisungstext.fertig([], eigene: ""))
-        (auftrag.messen, auftrag.wahlAufGrafik) = (true, aufGrafik)
+          chat: UUID(), frage: Nachricht(rolle: .ich, text: frage),
+          anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge, aufrufe: Schritte.aufrufe)
+        (auftrag.messen, auftrag.wahlAufGrafik) = (true, einstellung.aufGrafik)
+        auftrag.denken = einstellung.denken
         let laufend = Laufend(UUID())
+        // So viel Platz wie in einem neuen Chat.
+        let lage = Pluginlage(
+          frage: frage,
+          zeichen: Gedaechtnis.platzFuerWerkzeug(
+            belegt: Gedaechtnis.schaetzung(vorspann: auftrag) + Gedaechtnis.schaetzung(auftrag.frage),
+            kontext: 32_768),
+          dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false }, merker: Suchmerker())
+        let benutzt = Merkliste()
+        let ausfuehren = ausfuehrer(frage, laufend, lage, vorrat: vorrat, benutzt: benutzt)
         let (puffer, fertig) = (laufend.puffer, auftrag)
         zeigt = anzeige ? laufend : nil
         let zeigen = anzeige ? Task { await laufend.anzeigen() } : nil
@@ -107,14 +118,16 @@ extension Pruefstand {
             laeuft = "\(was), \(anzeige ? "mit" : "ohne") Anzeige"
           } _: { ki in
             await ki.verwerfen()
-            return try await ki.antworten(fertig) { _ in "" } ereignis: { puffer.annehmen($0) }
+            return try await ki.antworten(fertig, ausfuehren: ausfuehren) { puffer.annehmen($0) }
           }
-          lauf[.dauer] = beginn.duration(to: .now) / .seconds(1)
+          // Ohne die Zeit fürs Suchen, die hängt am Netz und fällt nur beim ersten Lauf an.
+          lauf[.dauer] = max(0, beginn.duration(to: .now) / .seconds(1) - benutzt.sekunden)
+          if einstellung.werkzeuge { lauf[.aufrufe] = Double(benutzt.alle.count) }
           if anzeige { await laufend.ausschreiben() }
           if let messung = antwort.messung {
             lauf.dazu(messung)
             lauf[.tempo] = messung.tokenProSekunde
-            lauf[.erstesWort] = messung.bisErstesWort
+            lauf[.erstesWort] = max(0, messung.bisErstesWort - benutzt.sekunden)
             lauf[.gespraech] = messung.kv > 0 ? Double(messung.kv) : nil
             lauf.geraet = messung.geraet
             if anzeige, messung.token > 0 { lauf[.aufbereiten] = laufend.aufbereitet * 1000 / Double(messung.token) }
@@ -127,7 +140,8 @@ extension Pruefstand {
         lauf[.ram] = Double(spitzen.ram.hoechster)
         lauf[.grafik] = Double(spitzen.grafik.hoechster)
         lauf.waermeEnde = Geraet.waerme
-        lauf.antworten = [.init(frage: frage, text: Reintext.kopieren(puffer.text))]
+        let gesucht = benutzt.alle.map { "[\($0.zeile)]\n" }.joined()
+        lauf.antworten = [.init(frage: frage, text: gesucht + Reintext.kopieren(puffer.text))]
         if frage == Tempotest.zugfrage, lauf.fehler == nil {
           lauf[.richtig] = Tempotest.zugRichtig(puffer.text) ? 1 : 0
         }
@@ -150,7 +164,7 @@ extension Pruefstand {
     return (ram, grafik, aufgabe)
   }
 
-  private func kontextLaeufe(_ name: String, _ aufGrafik: Bool) async throws {
+  private func kontextLaeufe(_ name: String, _ einstellung: Tempotest.Einstellung) async throws {
     for groesse in Kontexttest.groessen {
       for (variante, nummer) in Tempotest.reihenfolge() {
         try await kaltWerden()
@@ -163,7 +177,7 @@ extension Pruefstand {
         defer { spitzen.aufgabe.cancel() }
         var messung: Antwortmessung?
         await messen(&ergebnis, .klein) {
-          ($0.messen, $0.wahlAufGrafik) = (true, aufGrafik)
+          ($0.messen, $0.wahlAufGrafik, $0.denken) = (true, einstellung.aufGrafik, einstellung.denken)
         } gemessen: {
           messung = $0
         }
@@ -196,7 +210,7 @@ extension Pruefstand {
     }
   }
 
-  private func fragenLaeufe(_ name: String, _ aufGrafik: Bool) async throws {
+  private func fragenLaeufe(_ name: String, _ einstellung: Tempotest.Einstellung) async throws {
     let vorrat = Suchvorrat()
     for (variante, nummer) in Tempotest.reihenfolge() {
       let was = "\(variante.name), Lauf \(nummer) von \(Tempotest.laeufe)"
@@ -207,11 +221,13 @@ extension Pruefstand {
       lauf.waermeStart = Geraet.waerme
       let spitzen = messer()
       defer { spitzen.aufgabe.cancel() }
-      var (token, schreibdauer, dauer, entschieden) = (0, 0.0, 0.0, 0)
+      var (token, schreibdauer, dauer, entschieden, aufrufe) = (0, 0.0, 0.0, 0, 0)
       for (stelle, frage) in Testfrage.alle.enumerated() {
         laeuft = "\(was), Frage \(stelle + 1) von \(Testfrage.alle.count)"
         let (ergebnis, messung) = await stellen(
-          frage, .klein, einstellen: { ($0.messen, $0.wahlAufGrafik) = (true, aufGrafik) }, vorrat: vorrat)
+          frage, .klein,
+          einstellen: { ($0.messen, $0.wahlAufGrafik, $0.denken) = (true, einstellung.aufGrafik, einstellung.denken) },
+          vorrat: vorrat)
         try Task.checkCancellation()
         if let messung {
           lauf.dazu(messung)
@@ -222,7 +238,8 @@ extension Pruefstand {
           lauf.geraet = messung.geraet
           if let kv = messung.kv > 0 ? Double(messung.kv) : nil { lauf[.gespraech] = kv }
         }
-        dauer += ergebnis.sekunden
+        dauer += max(0, ergebnis.sekunden - ergebnis.suchzeit)
+        aufrufe += ergebnis.aufrufe?.count ?? 0
         if ergebnis.richtigEntschieden { entschieden += 1 }
         let gesucht = (ergebnis.aufrufe ?? []).map { "[\($0.zeile)]\n" }.joined()
         lauf.antworten.append(
@@ -231,6 +248,7 @@ extension Pruefstand {
       lauf[.tempo] = schreibdauer > 0 ? Double(token) / schreibdauer : nil
       lauf[.dauer] = dauer
       lauf[.entschieden] = Double(entschieden)
+      lauf[.aufrufe] = Double(aufrufe)
       lauf[.ram] = Double(spitzen.ram.hoechster)
       lauf[.grafik] = Double(spitzen.grafik.hoechster)
       lauf.waermeEnde = Geraet.waerme

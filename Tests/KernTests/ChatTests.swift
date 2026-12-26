@@ -469,6 +469,18 @@ final class WetterTests: XCTestCase {
 }
 
 final class TempotestTests: XCTestCase {
+  func testJedeEinstellungHatEigeneErgebnisse() {
+    XCTAssertEqual(Tempotest.Einstellung().name(.zug), "tempo.zug", "frühere Messungen bleiben lesbar")
+    XCTAssertEqual(Tempotest.Einstellung(aufGrafik: true).name(.fragen), "tempo.fragen.grafik")
+    let alles = Tempotest.Einstellung(werkzeuge: true, denken: true)
+    XCTAssertEqual(alles.name(.zug), "tempo.zug.werkzeuge.denken")
+    XCTAssertEqual(alles.name(.fragen), "tempo.fragen.denken", "die 20 Fragen haben immer Werkzeuge")
+    XCTAssertEqual(alles.titel(.zug), "Zug-Aufgabe, mit Werkzeugen, mit Denken")
+    let namen = Tempotest.Aufgabe.allCases.flatMap { a in Tempotest.Einstellung.alle(a).map { $0.name(a) } }
+    XCTAssertEqual(namen.count, 16)
+    XCTAssertEqual(Set(namen).count, namen.count)
+  }
+
   func testAbwechselnd() {
     XCTAssertEqual(
       Tempotest.reihenfolge().map { "\($0.variante.rawValue)\($0.nummer)" },

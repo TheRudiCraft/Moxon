@@ -30,6 +30,44 @@ enum Tempotest {
 
   static let laeufe = 3
 
+  /// Was sich beim Vergleich zuschalten lässt. Jede Kombination hat ihre eigenen Ergebnisse.
+  struct Einstellung: Equatable, Sendable {
+    var aufGrafik = false
+    var werkzeuge = false
+    var denken = false
+
+    /// Die Werkzeuge lassen sich nur bei der Zug-Aufgabe zuschalten. Die 20 Fragen haben sie
+    /// immer, der Kontext-Test nie.
+    func fuer(_ aufgabe: Aufgabe) -> Einstellung {
+      var passend = self
+      if aufgabe != .zug { passend.werkzeuge = false }
+      return passend
+    }
+
+    /// Unter diesem Namen liegen die Ergebnisse, ohne Zusätze wie bei den früheren Messungen.
+    func name(_ aufgabe: Aufgabe) -> String {
+      let e = fuer(aufgabe)
+      return "tempo." + aufgabe.rawValue + (e.aufGrafik ? ".grafik" : "") + (e.werkzeuge ? ".werkzeuge" : "")
+        + (e.denken ? ".denken" : "")
+    }
+
+    func titel(_ aufgabe: Aufgabe) -> String {
+      let e = fuer(aufgabe)
+      return aufgabe.name + (e.werkzeuge ? ", mit Werkzeugen" : "") + (e.denken ? ", mit Denken" : "")
+        + (e.aufGrafik ? ", Auswahl auf der Grafikeinheit" : "")
+    }
+
+    /// Alle Kombinationen, die es für eine Aufgabe gibt.
+    static func alle(_ aufgabe: Aufgabe) -> [Einstellung] {
+      let janein = [false, true]
+      return janein.flatMap { grafik in
+        (aufgabe == .zug ? janein : [false]).flatMap { werkzeuge in
+          janein.map { Einstellung(aufGrafik: grafik, werkzeuge: werkzeuge, denken: $0) }
+        }
+      }
+    }
+  }
+
   static let zugfrage =
     "Zwei Städte liegen 420 km auseinander. Um 8:00 Uhr fährt in A ein Zug los, mit 90 km/h Richtung B. Um 8:30 Uhr fährt in B ein Zug los, mit 120 km/h Richtung A. Um wie viel Uhr treffen sie sich und wie weit von A entfernt? Erklär den Rechenweg."
 
@@ -54,7 +92,7 @@ enum Tempotest {
   }
 
   enum Wert: String, CaseIterable, Codable, Sendable {
-    case tempo, rechnen, wahl, uebergabe, aufbereiten, grafikwahl, erstesWort, dauer, laden, token
+    case tempo, rechnen, wahl, uebergabe, aufbereiten, grafikwahl, erstesWort, dauer, laden, token, gedacht, aufrufe
     case ram, gespraech, grafik
     case richtig, entschieden, anfang, mitte, ende, notizen, folge
 
@@ -70,6 +108,8 @@ enum Tempotest {
       case .dauer: "Ganze Antwort"
       case .laden: "Laden"
       case .token: "Länge"
+      case .gedacht: "davon gedacht"
+      case .aufrufe: "Werkzeugaufrufe"
       case .ram: "RAM der App, Spitze"
       case .gespraech: "Gesprächsspeicher"
       case .grafik: "Grafikspeicher, Spitze"
@@ -92,7 +132,8 @@ enum Tempotest {
       case .rechnen, .wahl, .uebergabe, .aufbereiten: Self.zahl(zahl, zahl < 10 ? 2 : 1) + " ms"
       case .grafikwahl: Self.zahl(zahl, 0) + " %"
       case .erstesWort, .dauer, .laden: Self.zahl(zahl, zahl < 10 ? 2 : 0) + " s"
-      case .token: Self.zahl(zahl, 0) + " Token"
+      case .token, .gedacht: Self.zahl(zahl, 0) + " Token"
+      case .aufrufe: Self.zahl(zahl, 0)
       case .ram, .gespraech, .grafik:
         zahl >= 1_000_000_000 ? Self.zahl(zahl / 1_000_000_000, 2) + " GB" : Self.zahl(zahl / 1_000_000, 0) + " MB"
       case .entschieden: Self.zahl(zahl, 0) + " von \(Testfrage.alle.count)"
@@ -133,6 +174,7 @@ enum Tempotest {
 
     /// Trägt ein, was beim Schreiben gemessen wurde. Mehrere Antworten werden zusammengezählt.
     mutating func dazu(_ messung: Antwortmessung) {
+      if messung.gedacht > 0 { self[.gedacht] = (self[.gedacht] ?? 0) + Double(messung.gedacht) }
       guard let zeiten = messung.zeiten, zeiten.token > 0 else { return }
       let anzahl = Double(zeiten.token)
       let bisher = self[.token] ?? 0

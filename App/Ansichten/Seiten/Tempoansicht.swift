@@ -8,21 +8,23 @@ import UIKit
 /// Schnell mit der jetzigen Datei gegen die QAT-Fassung, auf der versteckten Testseite.
 struct Temposeite: View {
   @Environment(Zentrale.self) private var zentrale
-  @State private var aufGrafik = false
+  @State private var einstellung = Tempotest.Einstellung()
   @State private var frage = Tempotest.zugfrage
   @State private var lauf = 1
 
   private struct Block: Identifiable {
     let aufgabe: Tempotest.Aufgabe
-    let aufGrafik: Bool
+    let einstellung: Tempotest.Einstellung
     let laeufe: [Tempotest.Lauf]
-    var id: String { Pruefstand.temponame(aufgabe, aufGrafik) }
-    var titel: String { aufgabe.name + (aufGrafik ? ", Auswahl auf der Grafikeinheit" : "") }
+    var id: String { einstellung.name(aufgabe) }
+    var titel: String { einstellung.titel(aufgabe) }
   }
 
   private var bloecke: [Block] {
     Tempotest.Aufgabe.allCases.flatMap { aufgabe in
-      [false, true].map { Block(aufgabe: aufgabe, aufGrafik: $0, laeufe: zentrale.pruefstand.tempo(aufgabe, $0)) }
+      Tempotest.Einstellung.alle(aufgabe).map {
+        Block(aufgabe: aufgabe, einstellung: $0, laeufe: zentrale.pruefstand.tempo(aufgabe, $0))
+      }
     }.filter { !$0.laeufe.isEmpty }
   }
 
@@ -48,12 +50,21 @@ struct Temposeite: View {
         }
       }
       Abschnitt(
+        titel: "Zuschalten",
+        fuss: "Werkzeuge gilt für die Zug-Aufgabe, die 20 Fragen haben sie immer, der Kontext-Test nie. Beide Fassungen bekommen dieselben Treffer, die Zeit fürs Suchen zählt nicht mit. Mit Denken kommt das erste Wort erst nach den Gedanken."
+      ) {
+        Toggle("Werkzeuge", isOn: $einstellung.werkzeuge).disabled(stand.laeuft != nil)
+        Toggle("Denken", isOn: $einstellung.denken).disabled(stand.laeuft != nil)
+      }
+      Abschnitt(
         titel: "Versuch",
         fuss: "Gleiche Top K, Top P und Temperature, nur wählt die Grafikeinheit das nächste Wort aus. Lohnt sich nur, wenn die Wortauswahl je Token spürbar Zeit kostet."
       ) {
-        Toggle("Wortauswahl auf der Grafikeinheit", isOn: $aufGrafik).disabled(stand.laeuft != nil)
+        Toggle("Wortauswahl auf der Grafikeinheit", isOn: $einstellung.aufGrafik).disabled(stand.laeuft != nil)
       }
       Text("Zug-Aufgabe").font(Gestalt.Schrift.betont).padding(.bottom, 8)
+      Text("Du kannst auch eine eigene Frage schreiben, zum Beispiel eine zum Suchen.")
+        .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).padding(.bottom, 8)
       TextField("Aufgabe", text: $frage, axis: .vertical)
         .lineLimit(3...8)
         .padding(Gestalt.Mass.innen)
@@ -66,7 +77,7 @@ struct Temposeite: View {
           .padding(.bottom, 18)
       } else {
         ForEach(Tempotest.Aufgabe.allCases) { aufgabe in
-          Button("\(aufgabe.name) starten") { stand.tempoTesten(aufgabe, aufGrafik: aufGrafik, frage: frage) }
+          Button("\(aufgabe.name) starten") { stand.tempoTesten(aufgabe, einstellung, frage: frage) }
             .buttonStyle(Hauptknopf())
             .disabled(!fehlt.isEmpty)
             .padding(.bottom, 10)
