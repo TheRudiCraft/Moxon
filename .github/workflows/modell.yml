@@ -36,7 +36,7 @@ jobs:
           import json, urllib.request
           def holen(pfad):
               return json.load(urllib.request.urlopen('https://huggingface.co/api/' + pfad, timeout=60))
-          marco = holen('models?search=Marco-Nano-Instruct&filter=gguf&sort=downloads&limit=20')
+          marco = holen('models?search=Marco-Nano-INSTRUCT-8B-A0.6B-V2-GGUF&limit=20')
           print('Fassungen von Marco-Nano als GGUF:', [m['id'] for m in marco])
           ablagen = ['openbmb/MiniCPM5-15B-A2.5B-GGUF', 'LiquidAI/LFM2-8B-A1B-GGUF'] + [m['id'] for m in marco[:3]]
           for ablage in ablagen:
@@ -47,5 +47,5 @@ jobs:
                       print('  %s | %d | %s' % (d['rfilename'], d['size'], d.get('lfs', {}).get('sha256')))
               g = holen('models/%s?expand[]=gguf' % ablage).get('gguf', {})
               print('  Bauart %s, Parameter %s' % (g.get('architecture'), g.get('total')))
-              print('  Vorlage: %r' % g.get('chat_template', '')[:6000])
+              print('  Vorlage: %r' % g.get('chat_template', '')[-1500:])
           PY
