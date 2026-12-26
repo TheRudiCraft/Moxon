@@ -26,6 +26,9 @@ jobs:
           - name: LFM2-8B-A1B
             ablage: LiquidAI/LFM2-8B-A1B-GGUF
             datei: LFM2-8B-A1B-Q4_K_M.gguf
+          # 0,6B rechnen je Wort. Welche GGUF-Fassung es gibt, sucht der Schritt unten selbst.
+          - name: Marco-Nano-Instruct
+            suche: Marco-Nano-Instruct
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +43,23 @@ jobs:
 
       - name: Modell laden
         run: |
-          curl -sSfL --retry 3 -o /tmp/modell.gguf "https://huggingface.co/${{ matrix.ablage }}/resolve/main/${{ matrix.datei }}"
+          ablage="${{ matrix.ablage }}"
+          datei="${{ matrix.datei }}"
+          if [ -n "${{ matrix.suche }}" ]; then
+            echo "--- Modellkarte"
+            curl -sSfL "https://huggingface.co/api/models/ATH-MaaS/${{ matrix.suche }}" \
+              | jq -c '{lizenz: .cardData.license, sprachen: .cardData.language, bauart: .config.model_type}'
+            echo "--- Fassungen als GGUF"
+            curl -sSfL "https://huggingface.co/api/models?search=${{ matrix.suche }}&filter=gguf&sort=downloads&limit=20" \
+              | jq -r '.[] | "\(.id)  \(.downloads) Downloads"' | tee /tmp/ablagen
+            for a in $(cut -d' ' -f1 /tmp/ablagen); do
+              datei=$(curl -sSfL "https://huggingface.co/api/models/$a" | jq -r '[.siblings[].rfilename | select(test("q4_k_m\\.gguf$"; "i"))][0] // empty')
+              [ -n "$datei" ] && { ablage="$a"; break; }
+            done
+            test -n "$datei" || { echo "Keine GGUF-Datei in Q4_K_M gefunden"; exit 1; }
+          fi
+          echo "Genommen: $ablage / $datei"
+          curl -sSfL --retry 3 -o /tmp/modell.gguf "https://huggingface.co/$ablage/resolve/main/$datei"
           ls -l /tmp/modell.gguf
           df -h /tmp
 
