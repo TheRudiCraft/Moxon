@@ -297,7 +297,9 @@
           guard let roh = runde.aufruf else { break }
 
           aufrufe += 1
-          let aufruf = Gemmaformat.aufruf(roh)
+          let aufruf =
+            roh == Self.nurName
+            ? Werkzeugaufruf("websuche", ["suche": auftrag.frage.text]) : Gemmaformat.aufruf(roh)
           if aufruf == nil { Protokoll.gemeinsam.schreiben("llama: unbrauchbarer Werkzeugaufruf") }
           // Solange die Werkzeuge arbeiten, ist die Grafikeinheit frei.
           llama_synchronize(lauf)
@@ -715,6 +717,9 @@
       }
     }
 
+    /// Steht für einen Aufruf, von dem nur der Name kam.
+    private static let nurName = "websuche"
+
     private func schreiben(
       werkzeuge: [String], temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
       bisher: inout [Eingabe], versuche: inout Int, hoechstens: Int = .max, ereignis: (Ereignis) -> Void
@@ -857,7 +862,9 @@
                 Protokoll.gemeinsam.schreiben("llama: Aufruf ohne Anfangszeichen, begann mit \(anfang.debugDescription)")
                 roh = Array(((passt == "call:" ? "" : "call:") + kopf).utf8)
                 (zurueck, text) = ("", "")
-              } else if aufrufanfaenge.contains(where: { $0.hasPrefix(kopf) }) {
+              } else if aufrufanfaenge.contains(where: { $0.hasPrefix(kopf) })
+                || werkzeuge.contains("websuche") && kopf.trimmingCharacters(in: .whitespacesAndNewlines) == "websuche"
+              {
                 text = ""
               } else {
                 (text, zurueck) = (zurueck, "")
@@ -908,6 +915,13 @@
       // Ohne Schlusszeichen: trotzdem als Aufruf nehmen. Sonst war es doch nur Text.
       if ausbeute.aufruf == nil, ausbeute.ende == .fertig, ausbeute.eingriff == nil, let roh {
         ausbeute.aufruf = String(decoding: roh, as: UTF8.self)
+      }
+      // Manchmal kommt nur das Wort "websuche" und sonst nichts. Gemeint ist eine Suche zur Frage.
+      if ausbeute.aufruf == nil, ausbeute.ende == .fertig, ausbeute.eingriff == nil, werkzeuge.contains("websuche"),
+        zurueck.trimmingCharacters(in: .whitespacesAndNewlines) == "websuche"
+      {
+        Protokoll.gemeinsam.schreiben("llama: nur der Werkzeugname, suche nach der Frage")
+        (ausbeute.aufruf, zurueck) = (Self.nurName, "")
       }
       if !zurueck.isEmpty {
         ausbeute.schrieb = true
