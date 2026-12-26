@@ -1,7 +1,7 @@
 name: Deutsch vergleichen
 
-# Vorübergehend: Emojis mit dem neuen Satz, die 20 Fragen zum Suchen und Namensfragen vorher und
-# nachher, mit E2B und E4B. Läuft nur, wenn sich diese Datei ändert.
+# Vorübergehend: Zwei Fassungen des Satzes zu Emojis, dazu Namensfragen und die 20 Fragen zum
+# Suchen, mit E2B und E4B. Läuft nur, wenn sich diese Datei ändert.
 # Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem iPhone.
 on:
   push:
@@ -22,11 +22,25 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein, mittel]
-    name: ${{ matrix.stufe }}
+        variante: [meist_ohne, selten]
+    name: ${{ matrix.stufe }} ${{ matrix.variante }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Satz zu Emojis für diese Variante
+        shell: bash
+        run: |
+          if [ "${{ matrix.variante }}" = meist_ohne ]; then
+            satz="Die meisten Antworten brauchen kein Emoji. Setz nur dann eins, wenn es gerade wirklich passt, und nie mehr als eins."
+          else
+            satz="Schreib normalerweise ohne Emojis. Höchstens eins, und nur bei etwas Fröhlichem oder Persönlichem."
+          fi
+          sed "s/Emojis darfst du benutzen.*natürlich passen\./$satz/" App/Texte/Anweisung.txt > /tmp/anweisung.txt
+          grep -qF "$satz" /tmp/anweisung.txt
+          echo "ANWEISUNG=/tmp/anweisung.txt" >> "$GITHUB_ENV"
+          sed -n 3p /tmp/anweisung.txt
 
       - name: llama.cpp bauen
         run: |
@@ -90,16 +104,7 @@ jobs:
           LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell form > /tmp/faelle.json
           python3 Pruefung/llama/vorlage.py /tmp/modell/*Q4_K_M.gguf /tmp/faelle.json
 
-      - name: Namensfragen vorher
-        if: always()
-        timeout-minutes: 40
-        shell: bash
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git show 1648ae262c388b39ad62237604acdf4bc7a657f1:App/Texte/Anweisung.txt > /tmp/vorher.txt
-          ANWEISUNG=/tmp/vorher.txt LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell namensfragen ${{ matrix.stufe }} vorher
-
-      - name: Namensfragen nachher
+      - name: Namensfragen
         if: always()
         timeout-minutes: 40
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell namensfragen ${{ matrix.stufe }} nachher
