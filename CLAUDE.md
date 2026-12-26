@@ -13,7 +13,7 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 - App-Name, Bundle-ID und Version stehen nur in `Config/App.xcconfig`, Modellnamen nur in `App/Kern/Modelle.swift`. Die Bundle-ID bleibt neutral, ohne App-Namen.
 - Immer nur ein Modell im RAM.
 - Nutzer sehen keine Modellnamen und keine Technik, nur auf der kleinen Lizenzseite.
-- Die KI antwortet auf Deutsch, wenn man Deutsch schreibt: natürlich, fehlerfrei, in ganzen Sätzen, freundlich ohne Jugendsprache. Emojis darf sie benutzen, aber natürlich und nicht gehäuft (Leon, 26.12.2026). Sie fragt bei Unklarheiten nach. Keine Anweisung, sich kurz zu fassen, auch keine versteckte. Die Anweisung steht in `App/Texte/Anweisung.txt`.
+- Die KI antwortet auf Deutsch, wenn man Deutsch schreibt: natürlich, fehlerfrei, in ganzen Sätzen, freundlich ohne Jugendsprache. Emojis darf sie benutzen, aber natürlich und nicht gehäuft (Leon, 26.12.2026). Der Satz „normalerweise ohne, höchstens eins“ ist gemessen: „ab und zu“ gab Emojis in jeder Antwort. Sie fragt bei Unklarheiten nach. Keine Anweisung, sich kurz zu fassen, auch keine versteckte. Die Anweisung steht in `App/Texte/Anweisung.txt`.
 - Alles kostenlos, keine Werbung, keine Online-Modelle.
 - Die Technik hinter der KI bleibt austauschbar: Der Rest der App kennt nur das Protokoll `Antrieb`. Für Mittel kommt vielleicht llama.cpp dazu.
 
