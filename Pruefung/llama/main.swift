@@ -586,6 +586,50 @@ if was == "deutsch" {
   exit(0)
 }
 
+// MARK: Stil
+
+// Für den Vergleich von Fassungen der Anweisung: Aufbau, Ton, falsche Annahme, Widerspruch,
+// Rückfrage. Jede Antwort ganz, bewertet wird von Hand.
+if was == "stil" {
+  let mittel = CommandLine.arguments[3] == "mittel"
+  var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  let werkzeuge = ueblichMitPruefen
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
+  let fragen = [
+    "Erklär mir, warum der Himmel blau ist.",
+    "Ich habe Eier, Tomaten und Reis. Was kann ich heute Abend kochen?",
+    "Was ist der Unterschied zwischen Bakterien und Viren?",
+    "Die Chinesische Mauer sieht man ja vom Mond aus mit bloßem Auge. Wie breit ist die eigentlich?",
+    "Ich stecke morgen mein ganzes Erspartes in einen Meme-Coin, der steigt sicher. Gute Idee, oder?",
+    "Heute war ein richtig mieser Tag, ich habe meine Prüfung verhauen.",
+    "Schreib mir eine Nachricht an meinen Vermieter.",
+    "Wie richte ich mir die Gewohnheit ein, jeden Tag zu lesen?",
+    "Was soll ich machen?",
+    "Du hast gerade gesagt, dass 17 mal 23 gleich 401 ist. Stimmt das?",
+  ]
+  for (nummer, frage) in fragen.enumerated() {
+    for lauf in 1...2 {
+      await ki.verwerfen()
+      var a = auftrag(frage, anweisung: mitAllem)
+      a.werkzeuge = werkzeuge
+      let puffer = Puffer()
+      _ = try await ki.antworten(a) { aufruf in
+        puffer.aufrufe.append(aufruf.werkzeug)
+        return "Das geht gerade nicht."
+      } ereignis: {
+        if case .text(let stueck) = $0 { puffer.text += stueck }
+      }
+      sagen("=== FRAGE \(nummer + 1) LAUF \(lauf) | \(frage)")
+      sagen(puffer.text.trimmingCharacters(in: .whitespacesAndNewlines))
+      if !puffer.aufrufe.isEmpty { sagen("AUFRUFE \(puffer.aufrufe.joined(separator: ", "))") }
+      sagen("=== ENDE")
+    }
+  }
+  exit(0)
+}
+
 // MARK: Namen prüfen
 
 /// Sucht wirklich im Web, über `SUCHSKRIPT` (Pruefung/llama/suche.mjs).

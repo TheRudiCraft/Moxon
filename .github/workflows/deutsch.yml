@@ -1,7 +1,7 @@
-name: Deutsch vergleichen
+name: Anweisung vergleichen
 
-# Vorübergehend: Wo die Regel "Namensideen erst prüfen" steht, Namensfragen und die 20 Fragen zum
-# Suchen, mit E2B und E4B. Läuft nur, wenn sich diese Datei ändert.
+# Vorübergehend: die Anweisung der App gegen den Entwurf in Vorgaben/Anweisung-Entwurf.txt, mit E2B
+# und E4B: Stil, Namensfragen und die 20 Fragen zum Suchen. Läuft nur, wenn sich diese Datei ändert.
 # Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem iPhone.
 on:
   push:
@@ -22,8 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein, mittel]
-        variante: [beim_pruefen, ganz_oben]
-    name: ${{ matrix.stufe }} ${{ matrix.variante }}
+        fassung: [alt, neu]
+    name: ${{ matrix.stufe }} ${{ matrix.fassung }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,23 +40,11 @@ jobs:
             -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
           cmake --build /tmp/llama/bau -j 4 >/dev/null
 
-      - name: Namensregel für diese Variante
+      - name: Anweisung wählen
         shell: bash
         run: |
-          cat > /tmp/regel.py <<'PY'
-          import sys
-          text = open("App/Texte/Anweisung.txt", encoding="utf-8").read()
-          if sys.argv[1] == "beim_pruefen":
-              alt = "{MIT_SCHRITTE}"
-              neu = "{MIT_SCHRITTE}If the person asks for name ideas for a product, app, project, company or shop, your first output must be a call to pruefen with six ideas. Never write name ideas you have not checked. Names for pets or people need no check.\n\n"
-          else:
-              alt = "You have tools. Your own knowledge is outdated."
-              neu = alt + "{MIT_SCHRITTE} If the person asks for name ideas for a product, app, project, company or shop, your first output must be a call to pruefen with six ideas. Names for pets or people need no check.{/MIT_SCHRITTE}"
-          assert text.count(alt) == 1
-          open("/tmp/anweisung.txt", "w", encoding="utf-8").write(text.replace(alt, neu))
-          PY
-          python3 /tmp/regel.py ${{ matrix.variante }}
-          echo "ANWEISUNG=/tmp/anweisung.txt" >> "$GITHUB_ENV"
+          datei=$([ "${{ matrix.fassung }}" = alt ] && echo App/Texte/Anweisung.txt || echo Vorgaben/Anweisung-Entwurf.txt)
+          echo "ANWEISUNG=$datei" >> "$GITHUB_ENV"
 
       - name: Prüfung bauen
         run: |
@@ -83,6 +71,11 @@ jobs:
           summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
           curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
           echo "$summe  /tmp/modell/$datei" | sha256sum -c
+
+      - name: Stil, zehn Fragen zweimal
+        if: always()
+        timeout-minutes: 60
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell stil ${{ matrix.stufe }}
 
       - name: Namensfragen
         if: always()
