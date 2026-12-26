@@ -224,6 +224,56 @@ if was == "versuch" {
   exit(0)
 }
 
+// Ein Gespräch von Leons iPhone, das keinen Sinn ergab (26.12.2026). Ohne Zufall einmal mit
+// wiederverwendetem und einmal mit frisch gelesenem Gesprächsspeicher, danach dreimal wie im Testchat.
+if was == "gespraech" {
+  var modell = Modell.versuche.first { $0.zweck == CommandLine.arguments[3] }!
+  if let wert = ProcessInfo.processInfo.environment["GENAUIGKEIT"] { modell.genauigkeit = .init(rawValue: wert)! }
+  let system = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
+  let fragen = ["Hi wie gehts?", "Warum gut geschlafen?", "Häää? Ok? Danke?"]
+  let laeufe: [(name: String, temperatur: Float, frisch: Bool)] = [
+    ("ohne Zufall, Speicher wiederverwendet", 0, false), ("ohne Zufall, alles frisch gelesen", 0, true),
+    ("wie im Testchat 1", modell.temperatur, false), ("wie im Testchat 2", modell.temperatur, false),
+    ("wie im Testchat 3", modell.temperatur, false), ("Temperatur 0.5", 0.5, false),
+  ]
+  for lauf in laeufe {
+    var m = modell
+    m.temperatur = lauf.temperatur
+    let ki = try await laden(m)
+    let chat = UUID()
+    var verlauf: [Nachricht] = []
+    sagen("##### \(lauf.name)")
+    for frage in fragen {
+      if lauf.frisch { await ki.verwerfen() }
+      var a = auftrag(frage, chat: chat, verlauf: verlauf, anweisung: system)
+      a.denken = true
+      let puffer = Puffer()
+      let ergebnis = try await ki.antworten(a) { _ in "" } ereignis: {
+        if case .text(let stueck) = $0 { puffer.text += stueck }
+        if case .gedanke(let stueck) = $0 { puffer.gedanken += stueck }
+      }
+      let werte = ergebnis.messung
+      sagen("> \(frage)  (gelesen \(werte?.gelesen ?? 0), wiederverwendet \(werte?.wiederverwendet ?? 0))")
+      sagen("[Gedanken] \(puffer.gedanken.prefix(300).replacingOccurrences(of: "\n", with: " "))")
+      sagen(puffer.text)
+      verlauf += [a.frage, Nachricht(rolle: .ki, text: puffer.text)]
+    }
+    await ki.entladen()
+  }
+  // Zum Vergleich mit der Vorlage aus der Datei: so baut die App das dritte Mal Fragen auf.
+  var a = auftrag("Häää? Ok? Danke?", verlauf: [
+    Nachricht(rolle: .ich, text: "Hi wie gehts?"), Nachricht(rolle: .ki, text: "Gut."),
+  ], anweisung: "ANWEISUNG")
+  a.denken = true
+  let roh = Chatml.gespraech(a, verlauf: a.verlauf, art: modell.chatml!, anfang: "<BOS>").teile.map {
+    switch $0 {
+    case .steuer(let t), .text(let t), .bild(let t): t
+    }
+  }.joined()
+  sagen("APP-FORMAT \(roh.debugDescription)")
+  exit(0)
+}
+
 // MARK: Inserat auf einem Bildschirmfoto
 
 // Liest die KI ein Inserat richtig, je nachdem, wie fein sie das Bild sieht?

@@ -1,0 +1,90 @@
+name: Testchat-Gespräch nachstellen
+
+# Vorübergehend: Ein unsinniges Gespräch mit Bienenelfe vom iPhone nachstellen, mit vollem und
+# 4-Bit-Speicher, und das Format der App mit der Vorlage aus der Datei vergleichen.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/gespraech.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nachstellen:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        genauigkeit: [voll, vier]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl python3 >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_MTMD=ON -DLLAMA_BUILD_SERVER=ON >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
+            $kern App/KI/LlamaAntrieb.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Modell laden
+        run: |
+          mkdir /tmp/modell
+          adresse=https://huggingface.co/Aleph-Alpha/Bienenelfe-Mini-GGUF/resolve/0786ea75f40cceaf684456b03259fe507ee6b9cd
+          curl -sSfL --retry 3 -o /tmp/modell/Bienenelfe-Mini-IQ4_XS.gguf "$adresse/Bienenelfe-Mini-IQ4_XS.gguf"
+
+      - name: Empfohlene Einstellungen des Herstellers
+        if: matrix.genauigkeit == 'voll'
+        run: |
+          curl -sSL https://huggingface.co/Aleph-Alpha/Bienenelfe-Mini/raw/main/generation_config.json || true
+          echo
+          curl -sSL https://huggingface.co/Aleph-Alpha/Bienenelfe-Mini/raw/main/README.md \
+            | grep -n -i -E "temperature|top_p|top_k|min_p|penalt" || true
+
+      - name: Format mit der Vorlage aus der Datei vergleichen
+        if: matrix.genauigkeit == 'voll'
+        run: |
+          LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/llama/bau/bin/llama-server -m /tmp/modell/Bienenelfe-Mini-IQ4_XS.gguf \
+            --jinja -c 2048 --port 8080 > /tmp/server.log 2>&1 &
+          for i in $(seq 120); do curl -sf localhost:8080/health >/dev/null && break; sleep 5; done
+          python3 - <<'PY'
+          import json, urllib.request
+          def senden(pfad, daten):
+              anfrage = urllib.request.Request("http://localhost:8080" + pfad, json.dumps(daten).encode(),
+                                               {"Content-Type": "application/json"})
+              return json.load(urllib.request.urlopen(anfrage))
+          gespraech = [{"role": "system", "content": "ANWEISUNG"}, {"role": "user", "content": "Hi wie gehts?"},
+                       {"role": "assistant", "content": "Gut."}, {"role": "user", "content": "Häää? Ok? Danke?"}]
+          text = senden("/apply-template", {"messages": gespraech,
+                        "chat_template_kwargs": {"reasoning_effort": "low"}})["prompt"]
+          print("VORLAGE", repr(text))
+          anfang = senden("/tokenize", {"content": text, "add_special": True, "parse_special": True, "with_pieces": True})
+          print("ERSTE ZEICHEN", [t["piece"] for t in anfang["tokens"][:4]])
+          PY
+          kill %1
+
+      - name: Gespräch nachstellen
+        env:
+          GENAUIGKEIT: ${{ matrix.genauigkeit }}
+        timeout-minutes: 45
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell gespraech bienenelfe_iq4
