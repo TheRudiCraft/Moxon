@@ -66,8 +66,13 @@ jobs:
           print('GEFUNDEN', len(modelle))
           def grundmodell(m):
               marken = m.get('tags') or []
-              if any(t.startswith(('base_model:quantized:', 'base_model:finetune:', 'base_model:adapter:', 'base_model:merge:')) for t in marken):
-                  return False
+              autor = m['id'].split('/')[0]
+              for t in marken:
+                  if t.startswith(('base_model:quantized:', 'base_model:adapter:', 'base_model:merge:')):
+                      return False
+                  # Die eigene Chat-Fassung eines Herstellers bleibt, fremde Weiterbildungen nicht.
+                  if t.startswith('base_model:finetune:') and t.split(':')[2].split('/')[0] != autor:
+                      return False
               name = m['id'].lower()
               if any(w in name for w in ('gguf', 'mlx', 'awq', 'gptq', 'bit', 'fp8', 'int4', 'int8', 'abliterat', 'heretic', 'uncensored')):
                   return False
@@ -115,4 +120,24 @@ jobs:
               deutsch = 'de' in sprachen if isinstance(sprachen, list) else sprachen == 'de'
               print(f"M|{ablage}|{gesamt / 1e9:.1f}|{aktiv / 1e9:.2f}|{je}/{experten}|{art}|{str(info.get('createdAt'))[:10]}|"
                     f"{info.get('downloads')}|{info.get('likes')}|{karte.get('license')}|{'de' if deutsch else '-'}|{gguf}")
+          PY
+
+      - name: Maple und GigaChat
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          def holen(adresse):
+              try:
+                  return urllib.request.urlopen(adresse, timeout=60).read().decode('utf-8', 'replace')
+              except Exception as fehler:
+                  return '{}' if '/api/' in adresse else str(fehler)
+          for ablage in ['deepgrove/maple-preview-GGUF', 'ai-sage/GigaChat3.1-10B-A1.8B-GGUF']:
+              info = json.loads(holen(f'https://huggingface.co/api/models/{ablage}?blobs=true'))
+              print('=== MODELL', ablage, info.get('sha'), (info.get('gguf') or {}).get('architecture'))
+              for datei in info.get('siblings', []):
+                  if datei['rfilename'].endswith('.gguf'):
+                      print('DATEI', datei['rfilename'], datei.get('size'), (datei.get('lfs') or {}).get('sha256'))
+              print(holen(f'https://huggingface.co/{ablage}/raw/main/README.md')[:5000])
+          print('=== KARTE deepgrove/maple-preview')
+          print(holen('https://huggingface.co/deepgrove/maple-preview/raw/main/README.md')[:9000])
           PY
