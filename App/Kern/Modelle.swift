@@ -120,6 +120,8 @@ struct Modell: Identifiable, Equatable, Sendable {
   var tensorfold: TensorFold? = nil
   /// Nur bei TensorFold mit Qwen, von der Testseite: die Experten beim Laden auf 2 Bit verkleinern.
   var experten2Bit = false
+  /// Nur bei TensorFold mit MiniCPM, von der Testseite: höchstens so viele MB für geladene Experten.
+  var expertenCacheMB = 2048
   /// So viel Speicherplatz legt die Engine beim ersten Laden zusätzlich an.
   var zusatzPlatz: Int64 { tensorfold == .qwen ? 2_500_000_000 : 0 }
   /// Worauf wirklich gerechnet wird. Auf Leons iPhone liefen die MoE-Modelle auf dem Prozessor mit

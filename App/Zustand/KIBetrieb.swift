@@ -80,6 +80,10 @@ final class KIBetrieb {
   var experten2Bit: Bool = UserDefaults.standard.bool(forKey: "rechnen.2bit") {
     didSet { UserDefaults.standard.set(experten2Bit, forKey: "rechnen.2bit") }
   }
+  /// Nur TensorFold mit MiniCPM: Größe des Experten-Caches in MB. 2048 nimmt auch das Projekt.
+  var minicpmCache: Int = UserDefaults.standard.object(forKey: "rechnen.minicpmCache") as? Int ?? 2048 {
+    didSet { UserDefaults.standard.set(minicpmCache, forKey: "rechnen.minicpmCache") }
+  }
   /// Von der Testseite: der freie RAM steht über dem Eingabefeld.
   var ramAnzeige: Bool = UserDefaults.standard.bool(forKey: "test.ramAnzeige") {
     didSet { UserDefaults.standard.set(ramAnzeige, forKey: "test.ramAnzeige") }
@@ -92,12 +96,13 @@ final class KIBetrieb {
     didSet { UserDefaults.standard.set(versuchDenken, forKey: "test.denken") }
   }
 
-  private var rechenart: String { "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue) \(experten2Bit)" }
+  private var rechenart: String { "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue) \(experten2Bit) \(minicpmCache)" }
 
   private func eingestellt(_ modell: Modell) -> Modell {
     var modell = modell
     (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (kerne == 0 ? nil : kerne, rechenwerk, genauigkeit)
     modell.experten2Bit = experten2Bit
+    modell.expertenCacheMB = minicpmCache
     return modell
   }
 

@@ -78,7 +78,7 @@
         if let wert { setenv(name, wert, 1) } else { unsetenv(name) }
       }
       if familie == .minicpm {
-        let cache = min(3008, max(64, (frei - 2100) / 64 * 64))
+        let cache = min(modell.expertenCacheMB, max(64, (frei - 2100) / 64 * 64))
         setzen("TF_MINICPM5_DENSE_Q8", "1")
         setzen("TF_MINICPM5_CACHE_MB", String(cache))
         beschreibung = "TensorFold, Experten-Cache \(cache) MB"

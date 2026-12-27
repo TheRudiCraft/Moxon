@@ -453,6 +453,16 @@ private struct Technikabschnitt: View {
     ) {
       Toggle("Freien RAM im Chat anzeigen", isOn: Bindable(betrieb).ramAnzeige)
         .padding(.vertical, 6)
+      HStack {
+        Text("MiniCPM: Experten-Cache (MB)")
+        Spacer()
+        Picker("Experten-Cache", selection: Bindable(betrieb).minicpmCache) {
+          ForEach([1024, 2048, 3008], id: \.self) { Text(String($0)).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 210)
+      }
+      .padding(.vertical, 6)
       Toggle("TensorFold, Qwen: Experten in 2 Bit (schneller, ungenauer)", isOn: Bindable(betrieb).experten2Bit)
         .padding(.vertical, 6)
       Text(
