@@ -21,10 +21,12 @@
     // Alles Folgende nur auf `schlange`.
     private var sitzung: OpaquePointer?
     private var modell: Modell?
+    private var ordner = URL(fileURLWithPath: "/")
     private var beschreibung = ""
     /// Welches Gespräch die Engine gerade im Speicher hat, und wie viele Nachrichten.
     private var gespraech: UUID?
     private var nachrichten = 0
+    /// Mit dieser Anweisung wurde die Engine geöffnet, sie liest sie nur dabei.
     private var anweisung = ""
     /// Länge des Gesprächs nach der letzten Runde, in Token.
     private var laenge = 0
@@ -39,26 +41,34 @@
 
     // MARK: Laden
 
+    /// Geöffnet wird die Engine erst bei der ersten Frage: Vorher ist die Anweisung nicht bekannt.
     func laden(_ modell: Modell, ordner: URL) async throws {
       try await aufSchlange { [self] in
         schliessen()
-        guard let familie = modell.tensorfold else { throw Antriebsfehler.nichtGeladen }
-        let frei = Int(Geraet.ramFrei / 1_048_576)
-        let zweiBit = einstellen(familie, modell: modell, ordner: ordner, frei: frei)
-        // Ohne Anweisung öffnen, sie kommt mit der ersten Frage.
-        unsetenv("TF_QWEN4_SYSTEM")
-        var werte = TFQwen4Stats()
-        let neu = ordner.path.withCString { tf_qwen4_open($0, Self.platz, &werte) }
-        // Die 2-Bit-Datei schreibt die Engine bei jedem Öffnen mit diesem Schalter neu.
-        unsetenv("TF_QWEN4_EXPERT_Q2_WRITE")
-        guard let neu else {
-          throw Fehler(text: "TensorFold lädt nicht: \(Self.grund(werte))")
-        }
-        sitzung = neu
-        self.modell = modell
-        beschreibung += familie == .qwen ? (zweiBit ? ", Experten 2 Bit" : ", Experten 4 Bit") : ""
-        Protokoll.gemeinsam.schreiben("\(beschreibung), geöffnet, \(frei) MB waren frei")
+        guard modell.tensorfold != nil,
+          FileManager.default.fileExists(atPath: ordner.appendingPathComponent("config.json").path)
+        else { throw Antriebsfehler.nichtGeladen }
+        (self.modell, self.ordner) = (modell, ordner)
       }
+    }
+
+    private func oeffnen(_ modell: Modell, anweisung: String) throws -> OpaquePointer {
+      zumachen()
+      guard let familie = modell.tensorfold else { throw Antriebsfehler.nichtGeladen }
+      let frei = Int(Geraet.ramFrei / 1_048_576)
+      let zweiBit = einstellen(familie, modell: modell, ordner: ordner, frei: frei)
+      setenv("TF_QWEN4_SYSTEM", anweisung, 1)
+      var werte = TFQwen4Stats()
+      let beginn = ContinuousClock.now
+      let neu = ordner.path.withCString { tf_qwen4_open($0, Self.platz, &werte) }
+      // Die 2-Bit-Datei schreibt die Engine bei jedem Öffnen mit diesem Schalter neu.
+      unsetenv("TF_QWEN4_EXPERT_Q2_WRITE")
+      guard let neu else { throw Fehler(text: "TensorFold lädt nicht: \(Self.grund(werte))") }
+      (sitzung, self.anweisung) = (neu, anweisung)
+      beschreibung += familie == .qwen ? (zweiBit ? ", Experten 2 Bit" : ", Experten 4 Bit") : ""
+      let dauer = Int(beginn.duration(to: .now) / .seconds(1))
+      Protokoll.gemeinsam.schreiben("\(beschreibung), geöffnet in \(dauer) s, \(frei) MB waren frei")
+      return neu
     }
 
     /// Setzt die Schalter der Engine. Die Werte sind die, die das Projekt auf iPhones gemessen hat.
@@ -120,9 +130,13 @@
     }
 
     private func schliessen() {
+      zumachen()
+      modell = nil
+    }
+
+    private func zumachen() {
       if let sitzung { tf_qwen4_close(sitzung) }
       sitzung = nil
-      modell = nil
       gespraech = nil
       laenge = 0
     }
@@ -145,11 +159,17 @@
 
     private func runde(_ auftrag: Auftrag, _ sammler: Textempfaenger) throws -> Antwortergebnis {
       if halt.abgebrochen { return Antwortergebnis(ende: .gestoppt, messung: nil) }
-      guard let sitzung, let modell else { throw Antriebsfehler.nichtGeladen }
+      guard let modell else { throw Antriebsfehler.nichtGeladen }
+      // Andere Anweisung, etwa ein neuer Tag: dann neu öffnen.
+      let sitzung: OpaquePointer
+      if let offen = self.sitzung, anweisung == auftrag.anweisung {
+        sitzung = offen
+      } else {
+        sitzung = try oeffnen(modell, anweisung: auftrag.anweisung)
+      }
       var frage = auftrag.frage.fuerKI
-      let weiter = gespraech == auftrag.chat && nachrichten == auftrag.verlauf.count && anweisung == auftrag.anweisung
+      let weiter = gespraech == auftrag.chat && nachrichten == auftrag.verlauf.count
       if !weiter {
-        setenv("TF_QWEN4_SYSTEM", auftrag.anweisung, 1)
         guard tf_qwen4_reset(sitzung) == 0 else { throw Fehler(text: "TensorFold kann den Chat nicht leeren.") }
         laenge = 0
         // Die Engine nimmt keinen fertigen Verlauf an, etwa nach "Neu erzeugen" oder wenn das
@@ -159,7 +179,7 @@
           frage = "Unser Gespräch bisher:\n" + bisher.joined(separator: "\n") + "\n\nMeine nächste Nachricht:\n" + frage
         }
       }
-      (gespraech, nachrichten, anweisung) = (auftrag.chat, auftrag.verlauf.count + 2, auftrag.anweisung)
+      (gespraech, nachrichten) = (auftrag.chat, auftrag.verlauf.count + 2)
 
       var werte = TFQwen4Stats()
       // Frage und Antwort müssen zusammen in den Speicher passen, sonst lehnt die Engine vorher ab.
