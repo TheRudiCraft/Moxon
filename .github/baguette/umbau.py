@@ -55,7 +55,8 @@ class Baguette(TextModel):
     def generate_extra_tensors(self):
         breite = self.hparams["hidden_size"]
         for b in range(self.block_count):
-            yield self.format_tensor_name(T.FFN_GATE_INP_SHEXP, b), torch.zeros(breite)
+            # Nicht null: llama.cpp rechnet die Sigmoidfunktion als silu(x) / x, bei x = 0 gäbe das NaN.
+            yield self.format_tensor_name(T.FFN_GATE_INP_SHEXP, b), torch.ones(breite)
             yield self.format_tensor_name(T.FFN_GATE_SHEXP, b), torch.zeros(GEMEINSAM, breite)
             yield self.format_tensor_name(T.FFN_DOWN_SHEXP, b), torch.zeros(breite, GEMEINSAM)
             yield self.format_tensor_name(T.FFN_UP_SHEXP, b), torch.zeros(GEMEINSAM, breite)
