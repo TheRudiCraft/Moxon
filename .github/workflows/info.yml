@@ -1,0 +1,24 @@
+name: Modell-Infos
+
+# Vorübergehend: Welche QAT-Datei gibt es für das E4B?
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/info.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  info:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dateien
+        run: |
+          for ablage in unsloth/gemma-4-E4B-it-qat-GGUF unsloth/gemma-4-E2B-it-qat-GGUF google/gemma-4-E4B-it-qat-q4_0-gguf; do
+            echo "=== $ablage"
+            curl -sS "https://huggingface.co/api/models/$ablage?blobs=true" \
+              | jq -r '.sha, (.siblings[]? | select(.rfilename|endswith(".gguf")) | "DATEI \(.rfilename) \(.size) \(.lfs.sha256)")' || true
+          done
