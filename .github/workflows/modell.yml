@@ -29,115 +29,113 @@ jobs:
             unsloth/gemma-4-E4B-it-GGUF \
             unsloth/gemma-4-E2B-it-qat-GGUF
 
-      # Vorübergehend: alle MoE-Grundmodelle mit 9 bis 22 Milliarden Parametern auf Hugging Face.
+      # Vorübergehend: alle MoE-Modelle mit 7 bis 24 Milliarden Parametern, auch ganz neue ohne Downloads.
       - name: MoE-Suche
-        timeout-minutes: 12
+        timeout-minutes: 25
         run: |
           python3 - <<'PY'
           import json, time, urllib.request, urllib.error
           from concurrent.futures import ThreadPoolExecutor
           WURZEL = 'https://huggingface.co'
           def holen(adresse):
-              for versuch in range(4):
+              for versuch in range(5):
                   try:
                       with urllib.request.urlopen(adresse, timeout=60) as antwort:
                           return antwort.read().decode('utf-8', 'replace'), antwort.headers.get('Link', '')
                   except urllib.error.HTTPError as fehler:
                       if fehler.code != 429:
                           return None, ''
-                      time.sleep(70)
+                      time.sleep(75)
                   except Exception:
                       time.sleep(5)
               return None, ''
           modelle = {}
+          def sammeln(zusatz, seiten):
+              adresse = f'{WURZEL}/api/models?num_parameters=min:7B,max:24B&limit=1000&full=true&{zusatz}'
+              for seite in range(seiten):
+                  text, weiter = holen(adresse)
+                  if not text:
+                      break
+                  for m in json.loads(text):
+                      modelle[m['id']] = m
+                  if 'rel="next"' not in weiter:
+                      break
+                  adresse = weiter.split('<')[1].split('>')[0]
           for aufgabe in ['text-generation', 'image-text-to-text', 'any-to-any']:
-              for ordnung in ['downloads', 'likes', 'createdAt', 'trendingScore']:
-                  adresse = (f'{WURZEL}/api/models?num_parameters=min:9B,max:22B&pipeline_tag={aufgabe}'
-                             f'&sort={ordnung}&limit=500&full=true')
-                  for seite in range(3):
-                      text, weiter = holen(adresse)
-                      if not text:
-                          break
-                      for m in json.loads(text):
-                          modelle[m['id']] = m
-                      if 'rel="next"' not in weiter:
-                          break
-                      adresse = weiter.split('<')[1].split('>')[0]
+              sammeln(f'pipeline_tag={aufgabe}&sort=createdAt', 25)
+              for ordnung in ['downloads', 'likes', 'trendingScore']:
+                  sammeln(f'pipeline_tag={aufgabe}&sort={ordnung}', 3)
+          # Manche tragen keine Aufgabe, dafür Sprache oder Stichwort.
+          for marke in ['moe', 'mixture-of-experts', 'de', 'multilingual']:
+              sammeln(f'filter={marke}&sort=createdAt', 5)
           print('GEFUNDEN', len(modelle))
-          def grundmodell(m):
+          def lohnt(m):
               marken = m.get('tags') or []
-              autor = m['id'].split('/')[0]
-              for t in marken:
-                  if t.startswith(('base_model:quantized:', 'base_model:adapter:', 'base_model:merge:')):
-                      return False
-                  # Die eigene Chat-Fassung eines Herstellers bleibt, fremde Weiterbildungen nicht.
-                  if t.startswith('base_model:finetune:') and t.split(':')[2].split('/')[0] != autor:
-                      return False
-              name = m['id'].lower()
-              if any(w in name for w in ('gguf', 'mlx', 'awq', 'gptq', 'bit', 'fp8', 'int4', 'int8', 'abliterat', 'heretic', 'uncensored')):
+              if any(t.startswith(('base_model:quantized:', 'base_model:adapter:')) for t in marken):
                   return False
-              return (m.get('downloads') or 0) >= 200 or (m.get('likes') or 0) >= 5
-          wahl = [m for m in modelle.values() if grundmodell(m)]
-          print('GRUNDMODELLE', len(wahl))
+              name = m['id'].lower()
+              if any(w in name for w in ('gguf', 'mlx', 'awq', 'gptq', '-bit', 'bnb', 'fp8', 'int4', 'int8', 'exl')):
+                  return False
+              # Nachbauten anderer nur, wenn sie ausdrücklich Deutsch oder mehrsprachig sagen.
+              autor = m['id'].split('/')[0]
+              fremd = any(
+                  t.startswith(('base_model:finetune:', 'base_model:merge:')) and t.split(':')[2].split('/')[0] != autor
+                  for t in marken)
+              return not fremd or 'de' in marken or 'multilingual' in marken
+          wahl = [m for m in modelle.values() if lohnt(m)]
+          print('ZU PRÜFEN', len(wahl))
           def pruefen(m):
               text, _ = holen(f"{WURZEL}/{m['id']}/resolve/main/config.json")
               if not text:
                   return None
               try:
                   c = json.loads(text)
+                  c = c.get('text_config') or c.get('llm_config') or c.get('language_config') or c
+                  def erst(*namen):
+                      for n in namen:
+                          if c.get(n) not in (None, 0):
+                              return c[n]
+                  experten = erst('num_experts', 'num_local_experts', 'n_routed_experts', 'moe_num_experts',
+                                  'num_moe_experts', 'n_experts')
+                  if not experten or not isinstance(experten, int):
+                      return None
+                  je = erst('num_experts_per_tok', 'num_experts_per_token', 'moe_top_k', 'num_experts_topk', 'top_k_experts') or 0
+                  geteilt = erst('n_shared_experts', 'num_shared_experts') or 0
+                  if isinstance(geteilt, list):
+                      geteilt = len(geteilt)
+                  breite = erst('moe_intermediate_size', 'expert_hidden_size', 'moe_expert_intermediate_size', 'intermediate_size') or 0
+                  if isinstance(breite, list):
+                      breite = max(breite)
+                  return (m, experten, je, geteilt, breite, c.get('hidden_size') or 0,
+                          c.get('num_hidden_layers') or 0, c.get('model_type'))
               except Exception:
                   return None
-              c = c.get('text_config') or c.get('llm_config') or c.get('language_config') or c
-              def erst(*namen):
-                  for n in namen:
-                      if c.get(n) not in (None, 0):
-                          return c[n]
-              experten = erst('num_experts', 'num_local_experts', 'n_routed_experts', 'moe_num_experts', 'num_moe_experts')
-              if not experten:
-                  return None
-              je = erst('num_experts_per_tok', 'num_experts_per_token', 'moe_top_k', 'num_experts_topk') or 0
-              geteilt = erst('n_shared_experts', 'num_shared_experts') or 0
-              if isinstance(geteilt, list):
-                  geteilt = len(geteilt)
-              breite = erst('moe_intermediate_size', 'expert_hidden_size', 'moe_expert_intermediate_size', 'intermediate_size') or 0
-              if isinstance(breite, list):
-                  breite = max(breite)
-              return (m['id'], experten, je, geteilt, breite, c.get('hidden_size') or 0,
-                      c.get('num_hidden_layers') or 0, c.get('model_type'))
-          with ThreadPoolExecutor(6) as viele:
+          with ThreadPoolExecutor(5) as viele:
               moe = [x for x in viele.map(pruefen, wahl) if x]
           print('MOE', len(moe))
-          for (ablage, experten, je, geteilt, breite, versteckt, schichten, art) in moe:
-              info, _ = holen(f'{WURZEL}/api/models/{ablage}?expand[]=safetensors&expand[]=createdAt&expand[]=downloads&expand[]=likes&expand[]=cardData')
-              info = json.loads(info) if info else {}
-              gesamt = (info.get('safetensors') or {}).get('total') or 0
-              ruht = max(experten - je - geteilt, 0) * 3 * breite * versteckt * schichten
-              aktiv = max(gesamt - ruht, 0)
-              liste, _ = holen(f'{WURZEL}/api/models?filter=base_model:quantized:{ablage}&filter=gguf&sort=downloads&limit=1')
-              gguf = json.loads(liste)[0]['id'] if liste and json.loads(liste) else '-'
-              karte = info.get('cardData') or {}
-              sprachen = karte.get('language')
-              deutsch = 'de' in sprachen if isinstance(sprachen, list) else sprachen == 'de'
-              print(f"M|{ablage}|{gesamt / 1e9:.1f}|{aktiv / 1e9:.2f}|{je}/{experten}|{art}|{str(info.get('createdAt'))[:10]}|"
-                    f"{info.get('downloads')}|{info.get('likes')}|{karte.get('license')}|{'de' if deutsch else '-'}|{gguf}")
-          PY
-
-      - name: Maple und GigaChat
-        run: |
-          python3 - <<'PY'
-          import json, urllib.request
-          def holen(adresse):
-              try:
-                  return urllib.request.urlopen(adresse, timeout=60).read().decode('utf-8', 'replace')
-              except Exception as fehler:
-                  return '{}' if '/api/' in adresse else str(fehler)
-          for ablage in ['deepgrove/maple-preview-GGUF', 'ai-sage/GigaChat3.1-10B-A1.8B-GGUF']:
-              info = json.loads(holen(f'https://huggingface.co/api/models/{ablage}?blobs=true'))
-              print('=== MODELL', ablage, info.get('sha'), (info.get('gguf') or {}).get('architecture'))
-              for datei in info.get('siblings', []):
-                  if datei['rfilename'].endswith('.gguf'):
-                      print('DATEI', datei['rfilename'], datei.get('size'), (datei.get('lfs') or {}).get('sha256'))
-              print(holen(f'https://huggingface.co/{ablage}/raw/main/README.md')[:5000])
-          print('=== KARTE deepgrove/maple-preview')
-          print(holen('https://huggingface.co/deepgrove/maple-preview/raw/main/README.md')[:9000])
+          # Gleiche Bauform nur einmal genau ansehen, außer es steht Deutsch oder mehrsprachig dran.
+          gruppen = {}
+          for x in moe:
+              m = x[0]
+              marken = m.get('tags') or []
+              form = (x[7], x[1], x[2], x[4], x[5], x[6])
+              gruppen.setdefault(form, []).append(m)
+          print('BAUFORMEN', len(gruppen))
+          for form, liste in gruppen.items():
+              liste.sort(key=lambda m: -((m.get('downloads') or 0) + 50 * (m.get('likes') or 0)))
+              zeigen = [liste[0]] + [m for m in liste[1:] if 'de' in (m.get('tags') or [])][:6]
+              art, experten, je, breite, versteckt, schichten = form
+              for m in zeigen:
+                  ablage = m['id']
+                  info, _ = holen(f'{WURZEL}/api/models/{ablage}?expand[]=safetensors&expand[]=createdAt&expand[]=downloads&expand[]=likes&expand[]=cardData')
+                  info = json.loads(info) if info else {}
+                  gesamt = (info.get('safetensors') or {}).get('total') or 0
+                  aktiv = max(gesamt - max(experten - je, 0) * 3 * breite * versteckt * schichten, 0)
+                  karte = info.get('cardData') or {}
+                  sprachen = karte.get('language') or []
+                  sprachen = [sprachen] if isinstance(sprachen, str) else sprachen
+                  liste2, _ = holen(f'{WURZEL}/api/models?filter=base_model:quantized:{ablage}&filter=gguf&sort=downloads&limit=1')
+                  gguf = json.loads(liste2)[0]['id'] if liste2 and json.loads(liste2) else '-'
+                  print(f"M|{ablage}|{gesamt / 1e9:.1f}|{aktiv / 1e9:.2f}|{je}/{experten}|{art}|{str(info.get('createdAt'))[:10]}|"
+                        f"{info.get('downloads')}|{info.get('likes')}|{karte.get('license')}|{','.join(sprachen)[:60]}|{len(liste)}x|{gguf}")
           PY
