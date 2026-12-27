@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [granite, bienenelfe_iq4]
-        genauigkeit: [vier, fuenf]
+        modell: [marco, gigachat, ling3, villanova]
+        genauigkeit: [acht]
     name: ${{ matrix.modell }} ${{ matrix.genauigkeit }}
     steps:
       - uses: actions/checkout@v4

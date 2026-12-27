@@ -309,7 +309,51 @@ struct Modell: Identifiable, Equatable, Sendable {
         sha256: "5a38b08c441ae1adbafb1d2b8a7167e0d48734d83af68b268cefea1eec553dcd"),
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(auf: "<|start_of_role|>", rolleZu: "<|end_of_role|>", zu: "<|end_of_text|>\n")),
+    // Kaum Aktive, flüssiges Deutsch mit Fehlern.
+    versuch(
+      "marco", "Marco-Mini 17B (MoE, 0,9B aktiv)", "Alibaba", "Apache License 2.0",
+      "mradermacher/Marco-Mini-Instruct-i1-GGUF", "2a00ec9a613496e92a47f57bd0fd5b59120412f0",
+      Datei(
+        name: "Marco-Mini-Instruct.i1-IQ4_XS.gguf", bytes: 9_240_989_504,
+        sha256: "519af4e56e2360885c2dbda45d0928a684f4d57b03ae10e06141279e94415929"),
+      temperatur: 0.7, moe: true, ram: 2_500_000_000,
+      chatml: .init()),
+    // Nur unsere Anweisung, ohne den langen Vorspann aus der Vorlage des Herstellers.
+    versuch(
+      "gigachat", "GigaChat 3.1 10B (MoE, 1,8B aktiv)", "Sber", "MIT License",
+      "ai-sage/GigaChat3.1-10B-A1.8B-GGUF", "97045b260251cfa86f5ad25638fa2dd074153446",
+      Datei(
+        name: "GigaChat3.1-10B-A1.8B-q4_K_M.gguf", bytes: 6_474_702_976,
+        sha256: "68a8732fb5cee04f83ebffd7924e15c534d4442c5a43d2ba9e2041fe310b8deb"),
+      temperatur: 0.7, moe: true, ram: 2_500_000_000,
+      chatml: .init(
+        anfangszeichen: true, auf: "", rolleZu: "<|role_sep|>\n", zu: "<|message_sep|>\n\n")),
+    // Werte wie vom Hersteller empfohlen.
+    versuch(
+      "ling3", "Ling 3.0 Tiny 8B (MoE, 1,3B aktiv)", "inclusionAI", "MIT License",
+      "bartowski/Ling-3.0-tiny-GGUF", "ea072726af0d2e8ba325b2f90fc0efa762105a91",
+      Datei(
+        name: "Ling-3.0-tiny-Q4_K_M.gguf", bytes: 4_917_354_688,
+        sha256: "5eb12d8150f502e5ef15c05f0a03aec72ef8b8319fbaa8b2e03b43754ce9f2c5"),
+      temperatur: 1.0, topK: 20, moe: true, ram: 2_500_000_000,
+      chatml: lingFormat),
+    // Testweise (Leon, 27.12.2026): mehr Aktive als gewünscht, Deutsch ist eine Trainingssprache.
+    versuch(
+      "villanova", "Villanova2 15B (MoE, 3,9B aktiv)", "Villanova.AI", "Apache License 2.0",
+      "VillanovaAI/Villanova2-15B-A3B-GGUF", "4ce1353eac0ebf1600685b197356c7cfd8042a37",
+      Datei(
+        name: "Villanova2-15B-A3B-IQ4_NL.gguf", bytes: 8_884_177_344,
+        sha256: "c8fa1bc2e261792295e0892961489fbc4e054e20b20c364228b0418d9deaf7d6"),
+      temperatur: 0.7, moe: true, ram: 2_500_000_000,
+      chatml: .init(
+        kannDenken: true, denkenVorgeschrieben: true, vorFrueherer: "<think>\n\n</think>\n\n")),
   ]
+
+  private static let lingFormat = Chatml.Art(
+    kannDenken: true, denkenVorgeschrieben: true, denkAnfang: "\n<think>", leererGedanke: "\n<think></think>",
+    vorFrueherer: "\n<think></think>", zusatzOhne: "detailed thinking off", zusatzMit: "detailed thinking on",
+    zusatzTrenner: "\n", nameSystem: "SYSTEM", nameIch: "HUMAN", nameKI: "ASSISTANT", auf: "<role>",
+    rolleZu: "</role>", zu: "<|role_end|>")
 
   /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells. Niedrig ist der
   /// Anfang (Leon, 26.12.2026): in seinen Tests wurden damit alle Websites fertig, mit hoch keine.

@@ -831,6 +831,8 @@
       let kanalAuf = zeichen(chatml ? "<think>" : "<|channel>")
       let kanalZu = zeichen(chatml ? "</think>" : "<channel|>")
       let rundeZu = zeichen("<turn|>")
+      // Manche Versuchsmodelle beenden die Antwort mit einem Zeichen, das die Datei nicht als Ende führt.
+      let eigenesEnde = modell.chatml.flatMap { zeichen($0.zu.trimmingCharacters(in: .whitespacesAndNewlines)) }
       let (aufrufAuf, aufrufZu, antwortAuf) = (zeichen("<|tool_call>"), zeichen("<tool_call|>"), zeichen("<|tool_response>"))
       let beginn = ContinuousClock.now
       var ausbeute = Ausbeute()
@@ -884,7 +886,7 @@
           ausbeute.zeiten.wahl += vorWahl.duration(to: nachWahl) / .seconds(1)
           if vorab { ausbeute.zeiten.grafikwahl += 1 }
         }
-        if naechstes == rundeZu || (naechstes != aufrufZu && naechstes == antwortAuf)
+        if naechstes == rundeZu || naechstes == eigenesEnde || (naechstes != aufrufZu && naechstes == antwortAuf)
           || llama_vocab_is_eog(woerter, naechstes) && naechstes != aufrufZu
         {
           break
