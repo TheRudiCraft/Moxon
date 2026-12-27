@@ -175,11 +175,11 @@ if was == "wachsen" {
   let system = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
   let stufe: Denkstufe? = modell.chatml?.stufen.isEmpty == false ? .hoch : nil
 
-  func lauf(kontext: Int, temperatur: Float, grafikwahl: Bool = false) async throws -> String {
+  func lauf(kontext: Int, temperatur: Float, grafikwahl: Bool = false, ohneVorsorge: Bool? = nil) async throws -> String {
     var eng = modell
     (eng.kontext, eng.temperatur) = (kontext, temperatur)
     let ki = try await laden(eng)
-    if kontext < 2048 { await ki.ohneVorsorgeAntworten() }
+    if ohneVorsorge ?? (kontext < 2048) { await ki.ohneVorsorgeAntworten() }
     var a = auftrag(
       "Erzähl mir ausführlich, wie ein Tag auf einem Bauernhof abläuft, vom frühen Morgen bis in die Nacht.",
       anweisung: system)
@@ -208,6 +208,13 @@ if was == "wachsen" {
   let weit = try await lauf(kontext: 16_384, temperatur: 0)
   let gleich = zip(eng, weit).prefix { $0 == $1 }.count
   pruefen(eng == weit, "mit und ohne Wachsen dieselbe Antwort (gleich bis Zeichen \(gleich) von \(weit.count))")
+  // Woran liegt ein Unterschied: am Umzug oder schon an der Größe des Speichers?
+  for groesse in [2560, 8192] {
+    let fest = try await lauf(kontext: groesse, temperatur: 0, ohneVorsorge: true)
+    sagen(
+      "VERGLEICH fest \(groesse): gleich mit weit bis \(zip(fest, weit).prefix { $0 == $1 }.count), "
+        + "mit gewachsen bis \(zip(fest, eng).prefix { $0 == $1 }.count)")
+  }
   _ = try await lauf(kontext: 1280, temperatur: modell.temperatur, grafikwahl: true)
   exit(fehler == 0 ? 0 : 1)
 }
