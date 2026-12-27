@@ -45,7 +45,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 **Nachdenken:** Gemma 4 kann es nur an oder aus. Denken hat keine Grenze (Leon, 25.12.2026): nur `Denkwaechter` in `App/Kern/Denken.swift` greift bei echten Schleifen oder vollem Speicher ein, dazu der Knopf "Jetzt antworten". Später noch ein eingebauter Taschenrechner.
 
-**Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Nur dieses eine Bildmodell, kein Pro.
+**Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Nur dieses eine Bildmodell, kein Pro. Leons Idee (27.12.2026): dafür die Neural Engine nutzen. Vorher prüfen, ob es dafür eine Umwandlung gibt und ob sie auf dem iPhone wirklich schneller ist als die Grafikeinheit.
 
 **Andere Chats und Erinnerungen:** Plan in `Vorgaben/Erinnerungen-und-Chats.md`, noch nicht bauen.
 
