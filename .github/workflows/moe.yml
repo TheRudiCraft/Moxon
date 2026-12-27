@@ -34,7 +34,17 @@ jobs:
             -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF >/dev/null
           cmake --build /tmp/llama/bau -j 4 --target llama-server >/dev/null
 
+      - name: Schon umgewandelt?
+        id: datei
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /tmp/modell.gguf
+            /tmp/einstellungen.json
+          key: zaya1-q4km-${{ hashFiles('Pakete/llama/Package.swift') }}
+
       - name: Aus dem Original umwandeln, Q4_K_M
+        if: steps.datei.outputs.cache-hit != 'true'
         run: |
           cmake --build /tmp/llama/bau -j 4 --target llama-quantize >/dev/null
           python3 -m venv /tmp/py
@@ -47,6 +57,39 @@ jobs:
           /tmp/llama/bau/bin/llama-quantize /tmp/f16.gguf /tmp/modell.gguf Q4_K_M >/dev/null
           rm /tmp/f16.gguf
           ls -l /tmp/modell.gguf
+
+      - name: Datei aufheben
+        if: steps.datei.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /tmp/modell.gguf
+            /tmp/einstellungen.json
+          key: zaya1-q4km-${{ hashFiles('Pakete/llama/Package.swift') }}
+
+      - name: Nachsehen, was roh herauskommt
+        run: |
+          /tmp/llama/bau/bin/llama-server -m /tmp/modell.gguf -c 8192 --jinja --port 8081 > /tmp/probe.log 2>&1 &
+          server=$!
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8081/health >/dev/null && break; sleep 2; done
+          cat > /tmp/probe.py <<'PY'
+          import json, urllib.request
+          def ruf(weg, daten=None):
+              anfrage = urllib.request.Request('http://127.0.0.1:8081' + weg, json.dumps(daten).encode() if daten else None, {'Content-Type': 'application/json'})
+              return json.load(urllib.request.urlopen(anfrage, timeout=1200))
+          print('VORLAGE', json.dumps(ruf('/props').get('chat_template', ''))[:3000])
+          frage = [{'role': 'user', 'content': 'Erklär mir, warum der Himmel blau ist.'}]
+          text = ruf('/apply-template', {'messages': frage})['prompt']
+          print('PROMPT', json.dumps(text, ensure_ascii=False))
+          for name, eingabe in [('roh Englisch', 'The capital of France is'), ('roh Deutsch', 'Der Himmel ist blau, weil'), ('mit Vorlage', text)]:
+              a = ruf('/completion', {'prompt': eingabe, 'n_predict': 200, 'temperature': 0, 'return_tokens': True})
+              print('ROH', name, '| Ende', a.get('stop_type'), a.get('stopping_word'), '| Token', a.get('tokens', [])[:10], '|', json.dumps(a.get('content'), ensure_ascii=False))
+          a = ruf('/v1/chat/completions', {'messages': frage, 'max_tokens': 400})
+          print('CHAT', json.dumps(a['choices'][0], ensure_ascii=False)[:3000], a.get('usage'))
+          PY
+          python3 /tmp/probe.py || tail -40 /tmp/probe.log
+          grep -iE "warn|error|eos|bos|eog|stop" /tmp/probe.log | head -30
+          kill $server
 
       - name: Zehn deutsche Fragen
         run: |
@@ -74,8 +117,7 @@ jobs:
           werte = json.loads(inhalt or '{}')
           for nummer, frage in enumerate(fragen, 1):
               daten = json.dumps({'messages': [{'role': 'system', 'content': anweisung}, {'role': 'user', 'content': frage}],
-                                  'temperature': werte.get('temperature', 0.7), 'top_p': werte.get('top_p', 0.95), 'top_k': werte.get('top_k', 64), 'max_tokens': 1500,
-                                  'chat_template_kwargs': {'enable_thinking': False}}).encode()
+                                  'temperature': werte.get('temperature', 0.7), 'top_p': werte.get('top_p', 0.95), 'top_k': werte.get('top_k', 64), 'max_tokens': 3000}).encode()
               anfrage = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', daten, {'Content-Type': 'application/json'})
               antwort = json.load(urllib.request.urlopen(anfrage, timeout=1200))
               nachricht = antwort['choices'][0]['message']
@@ -83,6 +125,8 @@ jobs:
               gedacht = nachricht.get('reasoning_content') or ''
               print('=== FRAGE %d | %s | %.1f Token/s, Gedanken %d Zeichen, Ende %s' % (
                   nummer, frage[:60], zeiten.get('predicted_per_second', 0), len(gedacht), antwort['choices'][0]['finish_reason']))
+              if not nachricht.get('content'):
+                  print('(keine Antwort) Gedanken:', gedacht[:1500], '| Token', antwort.get('usage'))
               print(nachricht.get('content') or '')
               print('=== ENDE', flush=True)
           PY
