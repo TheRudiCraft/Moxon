@@ -1,0 +1,50 @@
+name: Modell-Infos
+
+# Vorübergehend: Prüfsummen, Gesprächsvorlagen und Bauart neuer Versuchsmodelle von Hugging Face.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/info.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  info:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          python3 -u - <<'PY'
+          import json, urllib.request
+          def holen(adresse):
+              try:
+                  return urllib.request.urlopen(adresse, timeout=60).read().decode('utf-8', 'replace')
+              except Exception as fehler:
+                  print('FEHLT', adresse, fehler)
+                  return ''
+          WURZEL = 'https://huggingface.co'
+          for ablage, muster in [('ai-sage/GigaChat3.1-10B-A1.8B-GGUF', 'q4_k_m'),
+                                 ('bartowski/Ling-3.0-tiny-GGUF', 'q4_k_m'),
+                                 ('mradermacher/Marco-Mini-Instruct-i1-GGUF', 'iq4_xs')]:
+              info = json.loads(holen(f'{WURZEL}/api/models/{ablage}?blobs=true') or '{}')
+              print('=== MODELL', ablage, info.get('sha'))
+              for d in info.get('siblings', []):
+                  if muster in d['rfilename'].lower():
+                      print('DATEI', d['rfilename'], d.get('size'), (d.get('lfs') or {}).get('sha256'))
+              g = info.get('gguf') or {}
+              print('BAUART', g.get('architecture'), 'BOS', repr(g.get('bos_token')), 'EOS', repr(g.get('eos_token')))
+              print('VORLAGE<<<')
+              print(g.get('chat_template'))
+              print('>>>VORLAGE')
+          for urmodell in ['ai-sage/GigaChat3.1-10B-A1.8B', 'inclusionAI/Ling-3.0-tiny', 'ATH-MaaS/Marco-Mini-Instruct']:
+              print('=== EINSTELLUNGEN', urmodell, holen(f'{WURZEL}/{urmodell}/resolve/main/generation_config.json'))
+          B = 'PleIAs/Baguettotron-MoE'
+          info = json.loads(holen(f'{WURZEL}/api/models/{B}?blobs=true') or '{}')
+          print('=== BAGUETTE', info.get('sha'), [(d['rfilename'], d.get('size')) for d in info.get('siblings', [])])
+          for datei in ['README.md', 'config.json', 'generation_config.json', 'tokenizer_config.json', 'chat_template.jinja'] + [
+                  d['rfilename'] for d in info.get('siblings', []) if d['rfilename'].endswith('.py')]:
+              print('=== DATEI', datei)
+              print(holen(f'{WURZEL}/{B}/resolve/main/{datei}')[:14000])
+          PY
