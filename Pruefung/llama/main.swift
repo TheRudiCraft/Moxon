@@ -235,8 +235,10 @@ if was == "umzug" {
   let gelesen = llama_tokenize(woerter, text, Int32(text.utf8.count), &ids, 4096, true, true)
   ids = Array(ids.prefix(Int(gelesen)))
 
+  var ohneBlitz = false
   func kontext(_ groesse: Int) -> OpaquePointer {
     var rahmen = llama_context_default_params()
+    if ohneBlitz { rahmen.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED }
     (rahmen.n_ctx, rahmen.n_batch, rahmen.n_ubatch, rahmen.swa_full) = (UInt32(groesse), 512, 512, false)
     return llama_init_from_model(daten, rahmen)!
   }
@@ -273,12 +275,37 @@ if was == "umzug" {
       bisher.append(wort)
     }
     let neu = kontext(ziel)
+    if weg == "erst aufräumen" {
+      // Was hinter dem Gleitfenster liegt, vorher aus dem alten Speicher nehmen.
+      let ende = Int(llama_memory_seq_pos_max(llama_get_memory(alt), 0))
+      let weg = llama_memory_seq_rm(llama_get_memory(alt), 0, 0, llama_pos(ende - 511))
+      sagen("  aufgeräumt bis \(ende - 511): \(weg)")
+    }
     switch weg {
     case "neu lesen":
       // Genau wie beim ersten Mal: erst die Frage, dann Wort für Wort.
       rechnen(neu, anfang)
       for wort in bisher.dropFirst(anfang.count) { rechnen(neu, [wort]) }
     default: umziehen(alt, nach: neu, ganz: weg == "ganz")
+    }
+    if weg == "beide umziehen" {
+      // Auch den alten frisch befüllen: Rechnen zwei umgezogene Speicher gleich?
+      let zwei = kontext(ziel)
+      umziehen(neu, nach: zwei, ganz: false)
+      rechnen(neu, [groesste(zahlen(alt))])
+      rechnen(zwei, [groesste(zahlen(alt))])
+      let abstand = zip(zahlen(neu), zahlen(zwei)).reduce(Float(0)) { max($0, abs($1.0 - $1.1)) }
+      sagen("UMZUG zweimal umgezogen: Abweichung \(abstand)")
+      return
+    }
+    do {
+      // Die fünf wahrscheinlichsten Wörter beim alten und beim neuen Speicher.
+      let wort = groesste(zahlen(alt))
+      rechnen(alt, [wort])
+      rechnen(neu, [wort])
+      let (a, b) = (zahlen(alt), zahlen(neu))
+      let oben = a.indices.sorted { a[$0] > a[$1] }.prefix(5)
+      sagen("  \(name) oben alt/neu: " + oben.map { "\($0) \(a[$0])/\(b[$0])" }.joined(separator: ", "))
     }
     var weitesteAbweichung: Float = 0
     var erste: Int?
@@ -308,6 +335,12 @@ if was == "umzug" {
   vergleich("C", beginn: lang, vorlauf: 10, ziel: 2560, weg: "ganz")
   vergleich("D", beginn: lang, vorlauf: 10, ziel: 2560, weg: "neu lesen")
   vergleich("E", beginn: 200, vorlauf: 10, ziel: 2560, weg: "Folge")
+  vergleich("F", beginn: 400, vorlauf: 10, ziel: 2560, weg: "Folge")
+  vergleich("G", beginn: lang, vorlauf: 10, ziel: 2560, weg: "erst aufräumen")
+  vergleich("H", beginn: lang, vorlauf: 600, ziel: 2560, weg: "Folge")
+  vergleich("I", beginn: lang, vorlauf: 10, ziel: 2560, weg: "beide umziehen")
+  ohneBlitz = true
+  vergleich("J ohne Flash Attention", beginn: lang, vorlauf: 10, ziel: 2560, weg: "Folge")
   exit(0)
 }
 
