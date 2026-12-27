@@ -256,7 +256,7 @@ struct Modell: Identifiable, Equatable, Sendable {
     var modell = Modell(
       stufe: .klein,
       technik: .llama,
-      name: "Gemma 4 E2B",
+      name: "Gemma 4 E2B QAT",
       anbieter: "Google",
       lizenz: "Apache License 2.0",
       ablage: "unsloth/gemma-4-E2B-it-qat-GGUF",
@@ -286,6 +286,16 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
   static let versuche: [Modell] = [
+    // Die QAT-Fassungen beider Stufen zum Vergleich (Leon, 27.12.2026). Sie rechnen in Gemmas Format,
+    // das E2B ist dieselbe Datei wie beim Tempo-Vergleich.
+    kleinQAT,
+    versuch(
+      "e4bqat", "Gemma 4 E4B QAT", "Google", "Apache License 2.0",
+      "unsloth/gemma-4-E4B-it-qat-GGUF", "8c5a9e4fd5482e2be20fe0bf013b4c262a8f4265",
+      Datei(
+        name: "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf", bytes: 4_215_695_776,
+        sha256: "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3"),
+      temperatur: 1.0, moe: false, ram: 3_000_000_000, chatml: nil),
     versuch(
       "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
       "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",

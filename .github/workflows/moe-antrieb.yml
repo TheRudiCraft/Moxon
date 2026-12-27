@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [marcomini]
+        modell: [e4bqat]
         genauigkeit: [acht]
     name: ${{ matrix.modell }} ${{ matrix.genauigkeit }}
     steps:

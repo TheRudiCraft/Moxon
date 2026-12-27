@@ -50,11 +50,11 @@ final class KIBetrieb {
   /// Die Bildteile für llama.cpp, eigene Dateien.
   private let bildablagen: [Modell.Stufe: Modelllager]
   /// Die QAT-Fassung von Schnell, nur für den Vergleich auf der Testseite.
-  let vergleichslager = Modelllager(.kleinQAT)
+  let vergleichslager: Modelllager
   /// Steht nur während eines Vergleichs: Schnell rechnet dann mit der QAT-Fassung.
   @ObservationIgnored var vergleicht = false
   /// Die Versuchsmodelle für den Testchat.
-  let versuchslager = Modell.versuche.map { Modelllager($0) }
+  let versuchslager: [Modelllager]
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
@@ -113,7 +113,7 @@ final class KIBetrieb {
         ablagen[technik(stufe)]?[stufe].map { (stufe, $0) }
       })
   }
-  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] + versuchslager }
+  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] + versuchslager.filter { $0 !== vergleichslager } }
   /// Was für diese Stufe wirklich geladen wird.
   private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
     if vergleicht && stufe == .klein && technik(stufe) == .llama { return vergleichslager }
@@ -159,6 +159,10 @@ final class KIBetrieb {
     where Modell.entfernt.contains(where: { name.hasPrefix("klein-\($0)-") }) {
       try? FileManager.default.removeItem(at: Ordner.modelle.appending(path: name))
     }
+    // Ein Lager je Datei: Zwei für denselben Ordner würden sich beim Download in die Quere kommen.
+    let qat = Modelllager(.kleinQAT)
+    vergleichslager = qat
+    versuchslager = Modell.versuche.map { $0.kennung == qat.modell.kennung ? qat : Modelllager($0) }
     ablagen = Dictionary(
       uniqueKeysWithValues: Modell.Technik.allCases.map { technik in
         (technik, Dictionary(

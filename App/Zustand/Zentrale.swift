@@ -63,7 +63,8 @@ final class Zentrale {
   func testgespraech() -> Gespraech {
     // Manche Versuchsmodelle beginnen mit eingeschaltetem Denken, außer du hattest es ausgeschaltet.
     let format = betrieb.versuch?.modell.chatml
-    let denken = format?.kannDenken == true && (betrieb.versuchDenken ?? (format?.startStufe != nil))
+    // Ohne eigenes Format ist es Gemma, das kann Denken auch.
+    let denken = format?.kannDenken != false && (betrieb.versuchDenken ?? (format?.startStufe != nil))
     return Gespraech(Unterhaltung(stufe: .klein, denken: denken, privat: true), zentrale: self)
   }
 
