@@ -5,6 +5,7 @@
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
 // Aufruf: llamapruefung ORDNER [form | e2b | wachsen klein-oder-Versuch | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR]
 import Foundation
+import llama
 
 final class Protokoll: @unchecked Sendable {
   static let gemeinsam = Protokoll()
@@ -217,6 +218,97 @@ if was == "wachsen" {
   }
   _ = try await lauf(kontext: 1280, temperatur: modell.temperatur, grafikwahl: true)
   exit(fehler == 0 ? 0 : 1)
+}
+
+// Rechnet ein umgezogener Gesprächsspeicher dasselbe wie der alte? Direkt gegen llama.cpp: nach dem
+// Umzug bekommen beide dieselben Wörter, verglichen werden die rohen Zahlen der Wortauswahl.
+if was == "umzug" {
+  llama_backend_init()
+  var angaben = llama_model_default_params()
+  angaben.n_gpu_layers = 0
+  let daten = llama_model_load_from_file(ordner.appending(path: Modell.kleinLlama.dateien[0].name).path, angaben)!
+  let woerter = llama_model_get_vocab(daten)
+  let anzahl = Int(llama_vocab_n_tokens(woerter))
+  let text = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
+    + "\nErzähl mir ausführlich, wie ein Tag auf einem Bauernhof abläuft."
+  var ids = [llama_token](repeating: 0, count: 4096)
+  let gelesen = llama_tokenize(woerter, text, Int32(text.utf8.count), &ids, 4096, true, true)
+  ids = Array(ids.prefix(Int(gelesen)))
+
+  func kontext(_ groesse: Int) -> OpaquePointer {
+    var rahmen = llama_context_default_params()
+    (rahmen.n_ctx, rahmen.n_batch, rahmen.n_ubatch, rahmen.swa_full) = (UInt32(groesse), 512, 512, false)
+    return llama_init_from_model(daten, rahmen)!
+  }
+  func rechnen(_ lauf: OpaquePointer, _ token: [llama_token]) {
+    var token = token
+    for anfang in stride(from: 0, to: token.count, by: 512) {
+      let status = token.withUnsafeMutableBufferPointer {
+        llama_decode(lauf, llama_batch_get_one($0.baseAddress! + anfang, Int32(min(512, $0.count - anfang))))
+      }
+      precondition(status == 0)
+    }
+  }
+  func zahlen(_ lauf: OpaquePointer) -> [Float] {
+    Array(UnsafeBufferPointer(start: llama_get_logits_ith(lauf, -1)!, count: anzahl))
+  }
+  func groesste(_ werte: [Float]) -> llama_token { llama_token(werte.indices.max { werte[$0] < werte[$1] }!) }
+  func umziehen(_ von: OpaquePointer, nach: OpaquePointer, ganz: Bool) {
+    let groesse = ganz ? llama_state_get_size(von) : llama_state_seq_get_size_ext(von, 0, 0)
+    var puffer = [UInt8](repeating: 0, count: groesse)
+    let geschrieben = ganz ? llama_state_get_data(von, &puffer, groesse) : llama_state_seq_get_data_ext(von, &puffer, groesse, 0, 0)
+    let gelesen = ganz ? llama_state_set_data(nach, puffer, geschrieben) : llama_state_seq_set_data_ext(nach, puffer, geschrieben, 0, 0)
+    sagen("  Umzug: \(geschrieben) Byte geschrieben, \(gelesen) gelesen")
+  }
+
+  /// `beginn` Wörter vom Anfang, nach `vorlauf` Schritten wird umgezogen.
+  func vergleich(_ name: String, beginn: Int, vorlauf: Int, ziel: Int, weg: String) {
+    let alt = kontext(1280)
+    let anfang = Array(ids.prefix(beginn))
+    rechnen(alt, anfang)
+    var bisher = anfang
+    for _ in 0..<vorlauf {
+      let wort = groesste(zahlen(alt))
+      rechnen(alt, [wort])
+      bisher.append(wort)
+    }
+    let neu = kontext(ziel)
+    switch weg {
+    case "neu lesen":
+      // Genau wie beim ersten Mal: erst die Frage, dann Wort für Wort.
+      rechnen(neu, anfang)
+      for wort in bisher.dropFirst(anfang.count) { rechnen(neu, [wort]) }
+    default: umziehen(alt, nach: neu, ganz: weg == "ganz")
+    }
+    var weitesteAbweichung: Float = 0
+    var erste: Int?
+    var anders: Int?
+    for schritt in 0..<150 {
+      let wort = groesste(zahlen(alt))
+      rechnen(alt, [wort])
+      rechnen(neu, [wort])
+      let (a, b) = (zahlen(alt), zahlen(neu))
+      let abweichung = zip(a, b).reduce(Float(0)) { max($0, abs($1.0 - $1.1)) }
+      weitesteAbweichung = max(weitesteAbweichung, abweichung)
+      if abweichung > 0.05, erste == nil { erste = schritt }
+      if groesste(a) != groesste(b), anders == nil { anders = schritt }
+    }
+    sagen(
+      "UMZUG \(name) (Frage \(beginn), nach \(vorlauf) Wörtern, in \(ziel), \(weg)): größte Abweichung "
+        + "\(weitesteAbweichung), über 0,05 ab Schritt \(erste.map(String.init) ?? "nie"), "
+        + "anderes Wort ab Schritt \(anders.map(String.init) ?? "nie")")
+    llama_free(alt)
+    llama_free(neu)
+  }
+
+  sagen("Frage hat \(ids.count) Token, Fenster \(llama_model_n_swa(daten))")
+  let lang = ids.count
+  vergleich("A", beginn: lang, vorlauf: 10, ziel: 2560, weg: "Folge")
+  vergleich("B", beginn: lang, vorlauf: 10, ziel: 1280, weg: "Folge")
+  vergleich("C", beginn: lang, vorlauf: 10, ziel: 2560, weg: "ganz")
+  vergleich("D", beginn: lang, vorlauf: 10, ziel: 2560, weg: "neu lesen")
+  vergleich("E", beginn: 200, vorlauf: 10, ziel: 2560, weg: "Folge")
+  exit(0)
 }
 
 if was == "groesse" {

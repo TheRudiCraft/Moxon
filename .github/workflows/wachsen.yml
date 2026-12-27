@@ -72,6 +72,10 @@ jobs:
           curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
           echo "$summe  /tmp/modell/$datei" | sha256sum -c
 
+      - name: Umgezogenen Speicher nachrechnen
+        if: matrix.modell == 'klein'
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell umzug
+
       - name: Mitten in der Antwort vergrößern
         env:
           GENAUIGKEIT: ${{ matrix.genauigkeit }}
