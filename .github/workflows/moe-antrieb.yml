@@ -15,12 +15,15 @@ permissions:
 jobs:
   chatten:
     runs-on: ubuntu-latest
-    container: swift:6.4-noble
+    # Auf /mnt ist Platz für große Modelle.
+    container:
+      image: swift:6.4-noble
+      volumes: ["/mnt:/daten"]
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        modell: [e4bqat]
+        modell: [gptoss]
         genauigkeit: [acht]
     name: ${{ matrix.modell }} ${{ matrix.genauigkeit }}
     steps:
@@ -53,18 +56,19 @@ jobs:
       - name: Modell laden
         shell: bash
         run: |
-          mkdir /tmp/modell
+          mkdir -p /daten/modell
+          df -h /daten /tmp
           block=$(awk '/"${{ matrix.modell }}", "/{f=1} f{print} f && /temperatur:/{exit}' App/Kern/Modelle.swift)
           ablage=$(echo "$block" | grep -o '"[A-Za-z0-9._-]*/[A-Za-z0-9._-]*"' | tr -d '"' | head -1)
           fassung=$(echo "$block" | grep -o '"[0-9a-f]\{40\}"' | tr -d '"' | head -1)
           datei=$(echo "$block" | grep -o 'name: "[^"]*\.gguf"' | cut -d'"' -f2)
           summe=$(echo "$block" | grep -o 'sha256: "[0-9a-f]*"' | cut -d'"' -f2)
           echo "$ablage $fassung $datei"
-          curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
-          echo "$summe  /tmp/modell/$datei" | sha256sum -c
+          curl -sSfL --retry 3 -o "/daten/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
+          echo "$summe  /daten/modell/$datei" | sha256sum -c
 
       - name: Drei Fragen über den Antrieb der App
         env:
           GENAUIGKEIT: ${{ matrix.genauigkeit }}
         timeout-minutes: 60
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell versuch ${{ matrix.modell }}
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /daten/modell versuch ${{ matrix.modell }}

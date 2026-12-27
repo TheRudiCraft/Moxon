@@ -200,6 +200,8 @@ enum Chatml {
     var leererGedanke = "<think>\n\n</think>\n\n"
     /// Manche Vorlagen setzen das vor jede frühere Antwort.
     var vorFrueherer = ""
+    /// Das Format von gpt-oss mit seinen Kanälen. Dann gelten `auf`, `rolleZu` und `zu` nicht.
+    var harmonie = false
     /// Gibt es im Chat einen Schalter fürs Denken?
     var schaltbar: Bool { kannDenken && !denktImmer }
     /// Sätze, die die Vorlage selbst an die Anweisung hängt, ohne und mit Denken.
@@ -220,8 +222,9 @@ enum Chatml {
   /// `anfang` ist das Anfangszeichen aus der Datei des Modells. `marke` wie bei Gemma 4: bis
   /// dorthin bleibt bei der nächsten Frage alles gleich.
   static func gespraech(
-    _ auftrag: Auftrag, verlauf: [Nachricht], art: Art, anfang: String
+    _ auftrag: Auftrag, verlauf: [Nachricht], art: Art, anfang: String, heute: Date = Date()
   ) -> (teile: [Gemmaformat.Teil], marke: Int) {
+    if art.harmonie { return Harmonie.gespraech(auftrag, verlauf: verlauf, art: art, heute: heute) }
     var teile: [Gemmaformat.Teil] = art.anfangszeichen ? [.steuer(anfang)] : []
     func runde(_ rolle: String, _ text: String) {
       teile.append(.steuer(art.auf + rolle + art.rolleZu))
@@ -247,5 +250,89 @@ enum Chatml {
       }
     }
     return (teile, marke)
+  }
+}
+
+/// Für gpt-oss von OpenAI ("Harmony"): Jede Nachricht hat eine Rolle, jede Antwort der KI dazu
+/// einen Kanal. In `analysis` denkt sie, in `final` steht die Antwort:
+/// `<|channel|>analysis<|message|>…<|end|><|start|>assistant<|channel|>final<|message|>…<|return|>`
+struct Harmonie {
+  /// Nachgebaut nach der Vorlage, die llama.cpp für gpt-oss mitbringt, ohne Werkzeuge.
+  static func gespraech(
+    _ auftrag: Auftrag, verlauf: [Nachricht], art: Chatml.Art, heute: Date
+  ) -> (teile: [Gemmaformat.Teil], marke: Int) {
+    var teile: [Gemmaformat.Teil] = []
+    func nachricht(_ kopf: String, _ text: String) {
+      teile += [.steuer("<|start|>\(kopf)<|message|>"), .text(text), .steuer("<|end|>")]
+    }
+    // Ganz abschalten lässt sich das Denken nicht.
+    let stufe = auftrag.denken ? art.stufe(gewaehlt: auftrag.denkstufe) : .niedrig
+    let aufwand = switch stufe { case .niedrig: "low"; case .mittel: "medium"; case .hoch: "high" }
+    let tag = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: heute)
+    nachricht(
+      "system",
+      "You are a helpful assistant.\nKnowledge cutoff: 2024-06\n"
+        + String(format: "Current date: %04d-%02d-%02d", tag.year ?? 0, tag.month ?? 0, tag.day ?? 0)
+        + "\n\nReasoning: \(aufwand)\n\n"
+        + "# Valid channels: analysis, commentary, final. Channel must be included for every message.")
+    let anweisung = auftrag.anweisung.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !anweisung.isEmpty { nachricht("developer", "# Instructions\n\n\(anweisung)\n\n") }
+    for eintrag in verlauf + [auftrag.frage] {
+      // Frühere Gedanken gehen nie zurück, nur die Antwort.
+      nachricht(
+        eintrag.rolle == .ich ? "user" : "assistant<|channel|>final",
+        eintrag.fuerKI.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    teile.append(.steuer("<|start|>assistant"))
+    return (teile, teile.count)
+  }
+
+  // MARK: Beim Schreiben
+
+  enum Zeichen: String, CaseIterable {
+    case kanal = "<|channel|>"
+    case nachricht = "<|message|>"
+    case start = "<|start|>"
+    case ende = "<|end|>"
+  }
+
+  enum Folge: Equatable {
+    case weiter
+    /// Ab jetzt kommt Inhalt: Gedanken oder die Antwort.
+    case inhalt(gedanken: Bool)
+    case schluss
+  }
+
+  private enum Stelle: Equatable { case dazwischen, kopf, gedanken, antwort }
+  private var stelle: Stelle
+  private var kopf: [UInt8] = []
+
+  /// `mittendrin`: Die App hat den Anfang der Nachricht schon selbst hingeschrieben.
+  init(mittendrin: Bool, denkt: Bool) {
+    stelle = mittendrin ? (denkt ? .gedanken : .antwort) : .dazwischen
+  }
+
+  mutating func steuer(_ zeichen: Zeichen) -> Folge {
+    switch zeichen {
+    case .kanal:
+      (stelle, kopf) = (.kopf, [])
+    case .nachricht:
+      let gedanken = kopf.starts(with: "analysis".utf8)
+      stelle = gedanken ? .gedanken : .antwort
+      return .inhalt(gedanken: gedanken)
+    case .start:
+      stelle = .dazwischen
+    case .ende:
+      // Endet die Antwort so statt mit dem Schlusszeichen, ist trotzdem Schluss.
+      if stelle == .antwort { return .schluss }
+      stelle = .dazwischen
+    }
+    return .weiter
+  }
+
+  /// Gehört dieses Stück zum Inhalt? Der Name des Kanals und die Rolle gehören nicht dazu.
+  mutating func inhalt(_ stueck: [UInt8]) -> Bool {
+    if stelle == .kopf { kopf += stueck }
+    return stelle == .gedanken || stelle == .antwort
   }
 }

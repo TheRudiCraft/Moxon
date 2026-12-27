@@ -120,7 +120,7 @@ struct Eingabefeld: View {
         plus
         // Bei manchen Versuchsmodellen gibt es am Denken nichts zu schalten.
         if gespraech.versuch?.chatml?.stufen.isEmpty == false {
-          Denkstufenwahl(stufe: gespraech.denkstufe) {
+          Denkstufenwahl(stufe: gespraech.denkstufe, mitAus: gespraech.versuch?.chatml?.schaltbar != false) {
             gespraech.denkstufeWaehlen($0)
           }
         } else if gespraech.versuch?.chatml?.schaltbar != false {
@@ -193,12 +193,14 @@ struct Eingabefeld: View {
 /// Aus, niedrig, mittel oder hoch, für Modelle, die das können.
 private struct Denkstufenwahl: View {
   let stufe: Denkstufe?
+  /// Manche Modelle denken immer, dann gibt es nur die Stufen.
+  var mitAus = true
   let waehlen: (Denkstufe?) -> Void
 
   var body: some View {
     Menu {
       Picker("Denken", selection: Binding(get: { stufe }, set: { waehlen($0) })) {
-        Text("Aus").tag(Denkstufe?.none)
+        if mitAus { Text("Aus").tag(Denkstufe?.none) }
         ForEach(Denkstufe.allCases, id: \.self) { Text($0.name).tag(Denkstufe?.some($0)) }
       }
     } label: {
