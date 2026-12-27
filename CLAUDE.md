@@ -47,6 +47,8 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 **Bilder erstellen** und bearbeiten mit FLUX.2 Klein 4B, danach Hochskalieren. Erst bei der ersten Bildanfrage laden. Nur dieses eine Bildmodell, kein Pro. Leons Idee (27.12.2026): dafür die Neural Engine nutzen. Vorher prüfen, ob es dafür eine Umwandlung gibt und ob sie auf dem iPhone wirklich schneller ist als die Grafikeinheit.
 
+**Desktop-Version (nur eine Idee, Leon, 27.12.2026):** als Code-Modell vielleicht North Mini Code (Cohere, 30B, 3B aktiv, Apache 2.0), Laguna XS (Poolside, 33B, 3B aktiv) als Alternative. Kleinere Fassungen haben wir bei beiden nicht gefunden.
+
 **Andere Chats und Erinnerungen:** Plan in `Vorgaben/Erinnerungen-und-Chats.md`, noch nicht bauen.
 
 ## Lizenz
