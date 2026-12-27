@@ -18,6 +18,7 @@ struct Testseite: View {
       Abschnittsseite(titel: "Testseite") {
         Technikabschnitt()
         Abschnitt(titel: "Tests", fuss: "Stufe und Technik wählst du im jeweiligen Test.") {
+          Weiter(titel: "Kerne-Test (MoE)") { Kerntestseite() }
           Weiter(titel: "Tempo-Vergleich (QAT)") { Temposeite() }
           Weiter(titel: "Vergleichstest") { Vergleichsseite() }
           Weiter(titel: "Kontext-Test") { Kontexttestseite(stufe: stufe) }

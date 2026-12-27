@@ -321,7 +321,8 @@
         while true {
           runde = try schreiben(
             werkzeuge: auftrag.werkzeuge.map(\.name), temperatur: modell.temperatur, gedanken: gedanken,
-            denkt: denkt, waechter: &waechter, bisher: &bisher, versuche: &versuche, vorgabe: vorgabe,
+            denkt: denkt, waechter: &waechter, bisher: &bisher, versuche: &versuche, hoechstens: auftrag.hoechstens,
+            vorgabe: vorgabe,
             ereignis: ereignis)
           vorgabe = nil
           gesamt.dazu(runde)

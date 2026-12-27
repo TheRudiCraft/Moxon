@@ -80,6 +80,8 @@ struct Auftrag: Sendable {
   var aufrufe = 4
   /// So viel Platz bleibt für die Antwort frei, bevor alter Verlauf wegfällt.
   var reserve = Gedaechtnis.reserve
+  /// Für den Kerne-Test, nur llama.cpp: nach so vielen Token aufhören.
+  var hoechstens = Int.max
   /// Für den Tempo-Vergleich: die Zeiten je Token messen.
   var messen = false
   /// Versuch auf der Testseite, nur llama.cpp: das nächste Wort auf der Grafikeinheit auswählen.

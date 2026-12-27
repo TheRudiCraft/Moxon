@@ -47,11 +47,11 @@ extension Pruefstand {
     CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
   }
 
-  /// Wartet, bis das iPhone wieder normal warm ist, höchstens vier Minuten. Ob es geklappt hat,
+  /// Wartet, bis das iPhone wieder normal warm ist, sonst höchstens vier Minuten. Ob es geklappt hat,
   /// steht bei jedem Lauf dabei.
-  private func kaltWerden() async throws {
+  func kaltWerden(hoechstens: Int = 240) async throws {
     await betrieb.entladen(alles: true)
-    for sekunde in 0..<240 {
+    for sekunde in 0..<hoechstens {
       let kalt = ProcessInfo.processInfo.thermalState == .nominal
       if sekunde >= 10, kalt { break }
       laeuft = kalt ? "Pause, noch \(10 - sekunde) s" : "Wartet, bis das iPhone abgekühlt ist"

@@ -225,3 +225,30 @@ final class DenkenTests: XCTestCase {
     XCTAssertEqual(waechter.pruefen("x", jetzt: false, knapp: true), .antworten("x" + Denkwaechter.schlussVoll, .kontextVoll))
   }
 }
+
+final class KerntestTests: XCTestCase {
+  func testJedeEinstellungGleichOftUndAbwechselnd() {
+    let folge = Kerntest.reihenfolge()
+    XCTAssertEqual(folge.count, Kerntest.einstellungen.count * Kerntest.runden)
+    for einstellung in Kerntest.einstellungen {
+      XCTAssertEqual(folge.filter { $0.einstellung == einstellung }.count, Kerntest.runden)
+    }
+    let erste = (0..<Kerntest.runden).map { folge[$0 * Kerntest.einstellungen.count].einstellung }
+    XCTAssertEqual(Set(erste).count, Kerntest.runden)
+  }
+
+  func testSiegerNurOhneUeberschneidung() {
+    func laeufe(_ tempo: (Kerntest.Einstellung, Int) -> Double) -> [Kerntest.Lauf] {
+      Kerntest.reihenfolge().map {
+        Kerntest.Lauf(einstellung: $0.einstellung, runde: $0.runde, schreiben: tempo($0.einstellung, $0.runde), lesen: 50)
+      }
+    }
+    let klar = laeufe { einstellung, runde in einstellung.kerne == 4 && einstellung.genauigkeit == .acht ? 25 : 15 + Double(runde) }
+    XCTAssertTrue(Kerntest.fazit(klar).contains("Klar vorn"))
+    XCTAssertTrue(Kerntest.fazit(klar).contains("4 Kerne, 8 Bit"))
+    let knapp = laeufe { einstellung, runde in Double(einstellung.kerne) / 10 + Double(runde) }
+    XCTAssertTrue(Kerntest.fazit(knapp).contains("Kein klarer Sieger"))
+    XCTAssertEqual(Kerntest.fazit(Array(klar.dropLast())), "Noch nicht alle Läufe fertig.")
+    XCTAssertEqual(Kerntest.zeilen(klar).count, 6)
+  }
+}

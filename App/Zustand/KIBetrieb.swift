@@ -37,6 +37,8 @@ final class KIBetrieb {
   struct Messvorgabe {
     let kontext: Int
     let genauigkeit: Modell.Genauigkeit
+    /// Nur der Kerne-Test legt sie fest.
+    var kerne: Int? = nil
   }
 
   struct Messung: Identifiable {
@@ -263,6 +265,7 @@ final class KIBetrieb {
       (modell.kontext, modell.genauigkeit) = (messvorgabe.kontext, messvorgabe.genauigkeit)
       // Ohne Zufall, damit sich Antworten verschiedener Genauigkeit vergleichen lassen.
       (modell.temperatur, modell.waechst) = (0, false)
+      if let kerne = messvorgabe.kerne { modell.kerne = kerne }
     }
     // Immer nur ein Modell im RAM.
     if geladen != nil, geladen != stufe || geladeneDatei != modell.kennung || geladeneArt != rechenart {

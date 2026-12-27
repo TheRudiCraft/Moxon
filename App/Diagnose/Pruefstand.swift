@@ -17,6 +17,8 @@ final class Pruefstand {
   var zeigt: Laufend?
   /// Ergebnisse des Tempo-Vergleichs, siehe Tempolauf.swift.
   var tempolaeufe: [String: [Tempotest.Lauf]] = [:]
+  /// Ergebnisse des Kerne-Tests je Modell, siehe Kernlauf.swift.
+  var kernlaeufe: [String: [Kerntest.Lauf]] = [:]
   /// Ergebnisse je Stufe und Technik, damit MLX und llama.cpp nebeneinander stehen bleiben.
   private var kontexte: [String: [Kontexttest.Ergebnis]] = [:]
   private var antworten: [String: [Testfrage.Ergebnis]] = [:]
