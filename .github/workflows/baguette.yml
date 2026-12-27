@@ -1,0 +1,33 @@
+name: Baguettotron umbauen
+
+# Vorübergehend: Lässt sich Baguettotron-MoE für llama.cpp umbauen, und wie gut ist sein Deutsch?
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/baguette.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  info:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Angaben zum Tokenizer
+        run: |
+          basis=https://huggingface.co/PleIAs/Baguettotron-MoE/resolve/main
+          curl -sSfL -o /tmp/tokenizer.json $basis/tokenizer.json
+          curl -sSfL $basis/config.json
+          echo
+          python3 - <<'PY'
+          import json
+          t = json.load(open('/tmp/tokenizer.json', encoding='utf-8'))
+          for schluessel in ('normalizer', 'pre_tokenizer', 'post_processor', 'decoder'):
+              print('##', schluessel, json.dumps(t.get(schluessel), ensure_ascii=False)[:2000])
+          m = t['model']
+          print('## model', {k: (v if k not in ('vocab', 'merges') else len(v)) for k, v in m.items()})
+          print('## Beispiele', list(m['vocab'])[:40], (m.get('merges') or [])[:10])
+          print('## added', len(t['added_tokens']), [a['content'] for a in t['added_tokens']][:60])
+          PY
