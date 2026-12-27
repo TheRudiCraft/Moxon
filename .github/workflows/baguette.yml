@@ -57,8 +57,15 @@ jobs:
       - name: Umbauen und verkleinern
         run: |
           TMPDIR=$BAU python3 .github/baguette/umbau.py /tmp/llama $BAU/hf $BAU/voll.gguf $FORM
+          python3 .github/baguette/vergleich.py $BAU/hf
           rm $BAU/hf/model.safetensors
           ls -l $BAU/voll.gguf
+          /tmp/llama/bau/bin/llama-server -m $BAU/voll.gguf -c 2048 --port 8080 > /tmp/voll.log 2>&1 &
+          dienst=$!
+          for i in $(seq 1 300); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; sleep 2; done
+          echo "Ungekürzt:"; python3 .github/baguette/dort.py || tail -40 /tmp/voll.log
+          grep -iE "warn|nan" /tmp/voll.log | head
+          kill $dienst; wait $dienst || true
           erneut=; [ $FORM = q8_0 ] && erneut=--allow-requantize
           /tmp/llama/bau/bin/llama-quantize $erneut $BAU/voll.gguf $BAU/klein.gguf Q4_K_M 4 | tail -5
           rm $BAU/voll.gguf
@@ -69,5 +76,6 @@ jobs:
         run: |
           /tmp/llama/bau/bin/llama-server -m $BAU/klein.gguf -c 2048 --jinja --port 8080 > /tmp/server.log 2>&1 &
           for i in $(seq 1 120); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; sleep 2; done
+          echo "Verkleinert:"; python3 .github/baguette/dort.py
           python3 .github/baguette/fragen.py /tmp/llama $BAU/klein.gguf $BAU/hf || { tail -60 /tmp/server.log; exit 1; }
           grep -E "VmHWM" /proc/$(pgrep llama-server)/status
