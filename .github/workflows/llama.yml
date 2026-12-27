@@ -109,6 +109,9 @@ jobs:
         timeout-minutes: 25
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b fragen klein
 
+      - name: Gesprächsspeicher wächst mitten in der Antwort
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b wachsen klein
+
       - name: 20 Fragen mit dem E4B
         if: always()
         timeout-minutes: 40

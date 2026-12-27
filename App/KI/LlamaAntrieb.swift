@@ -232,6 +232,10 @@
     /// So lässt sich nachweisen, dass auf dem Weg in die Antwort nichts verloren geht.
     private(set) var mitschnitt: [UInt8]?
     func mitschneiden() { mitschnitt = [] }
+    /// Auch nur für die Prüfung: Der Speicher wird nicht schon vor der Antwort größer, damit das
+    /// sicher mitten darin passiert.
+    private var ohneVorsorge = false
+    func ohneVorsorgeAntworten() { ohneVorsorge = true }
 
     // MARK: Antworten
 
@@ -269,7 +273,7 @@
 
       // Erst wachsen, dann vergessen: Der Verlauf bleibt, bis es wirklich eng wird.
       let alles = auftrag.verlauf.reduce(Gedaechtnis.schaetzung(vorspann: auftrag)) { $0 + zaehlen($1) }
-      while alles + zaehlen(auftrag.frage) + Gedaechtnis.reserve > platz,
+      while !ohneVorsorge, alles + zaehlen(auftrag.frage) + Gedaechtnis.reserve > platz,
         try vergroessern(bisher: imSpeicherAlsEingabe, bis: max(modell.kontext, 32_768))
       {}
       var verlauf = Gedaechtnis.behalten(auftrag, kontext: platz) { zaehlen($0) }

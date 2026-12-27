@@ -3,13 +3,15 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
-// Aufruf: llamapruefung ORDNER [form | e2b | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR]
+// Aufruf: llamapruefung ORDNER [form | e2b | wachsen klein-oder-Versuch | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR]
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
   static let gemeinsam = Protokoll()
   private(set) var rechenfehler = 0
+  private(set) var gewachsen = 0
   func schreiben(_ text: String) {
+    if text.contains("Gesprächsspeicher jetzt") { gewachsen += 1 }
     if text.contains("Rechnen fehlgeschlagen") { rechenfehler += 1 }
     sagen("  [Protokoll] \(text.trimmingCharacters(in: .newlines))")
   }
@@ -162,6 +164,52 @@ func laden(_ modell: Modell) async throws -> LlamaAntrieb {
   try await ki.laden(modell, ordner: ordner)
   sagen("geladen in \(Int(-beginn.timeIntervalSinceNow)) s")
   return ki
+}
+
+// Absturz auf Leons iPhone (27.12.2026, Build 67): Wurde der Gesprächsspeicher mitten in einer
+// Antwort größer, wählte die App das nächste Wort aus dem neuen, noch leeren Speicher.
+if was == "wachsen" {
+  let wahl = CommandLine.arguments[3]
+  var modell = Modell.versuche.first { $0.zweck == wahl } ?? Modell.kleinLlama
+  if let wert = ProcessInfo.processInfo.environment["GENAUIGKEIT"] { modell.genauigkeit = .init(rawValue: wert)! }
+  let system = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
+  let stufe: Denkstufe? = modell.chatml?.stufen.isEmpty == false ? .hoch : nil
+
+  func lauf(kontext: Int, temperatur: Float, grafikwahl: Bool = false) async throws -> String {
+    var eng = modell
+    (eng.kontext, eng.temperatur) = (kontext, temperatur)
+    let ki = try await laden(eng)
+    if kontext < 2048 { await ki.ohneVorsorgeAntworten() }
+    var a = auftrag(
+      "Erzähl mir ausführlich, wie ein Tag auf einem Bauernhof abläuft, vom frühen Morgen bis in die Nacht.",
+      anweisung: system)
+    a.denken = stufe != nil
+    a.denkstufe = stufe
+    a.wahlAufGrafik = grafikwahl
+    let puffer = Puffer()
+    let vorher = Protokoll.gemeinsam.gewachsen
+    let ergebnis = try await ki.antworten(a) { _ in "" } ereignis: {
+      if case .text(let stueck) = $0 { puffer.text += stueck }
+      if case .gedanke(let stueck) = $0 { puffer.gedanken += stueck }
+    }
+    let gewachsen = Protokoll.gemeinsam.gewachsen - vorher
+    sagen(
+      "=== Kontext \(kontext), Temperatur \(temperatur)\(grafikwahl ? ", Wortauswahl im Rechengang" : ""): "
+        + "gelesen \(ergebnis.messung?.gelesen ?? 0), \(ergebnis.messung?.token ?? 0) Token geschrieben, "
+        + "\(gewachsen)-mal gewachsen, \(ergebnis.ende)")
+    sagen(String(puffer.text.suffix(300)))
+    pruefen(!puffer.text.isEmpty && ergebnis.ende == .fertig, "Antwort ist fertig geworden")
+    if kontext < 2048 { pruefen(gewachsen > 0, "mitten in der Antwort gewachsen") }
+    await ki.entladen()
+    return puffer.gedanken + "\n---\n" + puffer.text
+  }
+
+  let eng = try await lauf(kontext: 1280, temperatur: 0)
+  let weit = try await lauf(kontext: 16_384, temperatur: 0)
+  let gleich = zip(eng, weit).prefix { $0 == $1 }.count
+  pruefen(eng == weit, "mit und ohne Wachsen dieselbe Antwort (gleich bis Zeichen \(gleich) von \(weit.count))")
+  _ = try await lauf(kontext: 1280, temperatur: modell.temperatur, grafikwahl: true)
+  exit(fehler == 0 ? 0 : 1)
 }
 
 if was == "groesse" {
