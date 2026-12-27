@@ -228,15 +228,13 @@ final class Gespraech: Identifiable {
 
   /// Die Stufe, mit der gerade gedacht wird. `nil` heißt Denken aus.
   var denkstufe: Denkstufe? {
-    chat.denken || versuch?.chatml?.denktImmer == true
-      ? versuch?.chatml?.stufe(gewaehlt: zentrale.betrieb.versuchDenkstufe) : nil
+    chat.denken ? versuch?.chatml?.stufe(gewaehlt: zentrale.betrieb.versuchDenkstufe) : nil
   }
 
   /// `nil` heißt Denken aus.
   func denkstufeWaehlen(_ stufe: Denkstufe?) {
     if let stufe { zentrale.betrieb.versuchDenkstufe = stufe }
-    // Wer immer denkt, hat nichts umzuschalten.
-    if versuch?.chatml?.denktImmer != true, chat.denken != (stufe != nil) { denkenUmschalten() }
+    if chat.denken != (stufe != nil) { denkenUmschalten() }
   }
 
   private static func dateien(_ nachrichten: [Nachricht]) -> [Anhang] {

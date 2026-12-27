@@ -280,7 +280,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Frühere Versuche. Ihre geladenen Dateien räumt die App beim Start weg.
   static let entfernt = [
     "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
-    "ling3",
+    "ling3", "gptoss",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
@@ -340,18 +340,6 @@ struct Modell: Identifiable, Equatable, Sendable {
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(
         kannDenken: true, denkenVorgeschrieben: true, vorFrueherer: "<think>\n\n</think>\n\n")),
-    // Denkt immer, nur wie gründlich lässt sich wählen. Die Datei ist größer als der RAM des
-    // iPhones (Leon, 27.12.2026, zum Ausprobieren).
-    versuch(
-      "gptoss", "gpt-oss 20B", "OpenAI", "Apache License 2.0", "unsloth/gpt-oss-20b-GGUF",
-      "d449b42d93e1c2c7bda5312f5c25c8fb91dfa9b4",
-      Datei(
-        name: "gpt-oss-20b-Q4_K_M.gguf", bytes: 11_624_759_488,
-        sha256: "c27536640e410032865dc68781d80a08b98f8db5e93575919af8ccc0568aeb4f"),
-      temperatur: 1.0, moe: true, ram: 3_000_000_000,
-      chatml: .init(
-        kannDenken: true, denktImmer: true, harmonie: true, stufen: [.niedrig: "", .mittel: "", .hoch: ""],
-        startStufe: .niedrig)),
   ]
 
   /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells. Niedrig ist der

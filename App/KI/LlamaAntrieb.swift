@@ -322,7 +322,7 @@
           runde = try schreiben(
             werkzeuge: auftrag.werkzeuge.map(\.name), temperatur: modell.temperatur, gedanken: gedanken,
             denkt: denkt, waechter: &waechter, bisher: &bisher, versuche: &versuche, hoechstens: auftrag.hoechstens,
-            vorgabe: vorgabe, mittendrin: !vorsatz.isEmpty,
+            vorgabe: vorgabe,
             ereignis: ereignis)
           vorgabe = nil
           gesamt.dazu(runde)
@@ -421,8 +421,6 @@
         let (auf, zu) =
           switch modell.chatml {
           case nil: ("<|channel>thought\n", "\n<channel|>")
-          case let art? where art.harmonie:
-            ("<|channel|>analysis<|message|>", "<|end|><|start|>assistant<|channel|>final<|message|>")
           case let art?: (art.denkenVorgeschrieben ? "" : "<think>\n", "\n</think>\n\n")
           }
         vorsatz =
@@ -791,7 +789,7 @@
     private func schreiben(
       werkzeuge: [String], temperatur: Float, gedanken: String, denkt: Bool, waechter: inout Denkwaechter,
       bisher: inout [Eingabe], versuche: inout Int, hoechstens: Int = .max, vorgabe: String? = nil,
-      mittendrin: Bool = false, ereignis: (Ereignis) -> Void
+      ereignis: (Ereignis) -> Void
     ) throws -> Ausbeute {
       guard let modell else { throw Antriebsfehler.nichtGeladen }
       /// Eine Auswahlkette mit den Einstellungen der Stufe.
@@ -851,11 +849,6 @@
       /// Hält den Anfang der Antwort, solange er noch ein Werkzeugaufruf sein könnte.
       var sieb = Aufrufsieb(werkzeuge: werkzeuge)
       var anfang = ""
-      var kanaele = modell.chatml?.harmonie == true ? Harmonie(mittendrin: mittendrin, denkt: denkt) : nil
-      var kanalzeichen: [llama_token: Harmonie.Zeichen] = [:]
-      if kanaele != nil {
-        for art in Harmonie.Zeichen.allCases { if let token = zeichen(art.rawValue) { kanalzeichen[token] = art } }
-      }
 
       while true {
         if Task.isCancelled || halt.angehalten {
@@ -894,10 +887,8 @@
           ausbeute.zeiten.wahl += vorWahl.duration(to: nachWahl) / .seconds(1)
           if vorab { ausbeute.zeiten.grafikwahl += 1 }
         }
-        let kanal = kanalzeichen[naechstes]
-        if kanal == nil,
-          naechstes == rundeZu || naechstes == eigenesEnde || (naechstes != aufrufZu && naechstes == antwortAuf)
-            || llama_vocab_is_eog(woerter, naechstes) && naechstes != aufrufZu
+        if naechstes == rundeZu || naechstes == eigenesEnde || (naechstes != aufrufZu && naechstes == antwortAuf)
+          || llama_vocab_is_eog(woerter, naechstes) && naechstes != aufrufZu
         {
           break
         }
@@ -906,17 +897,7 @@
 
         var fertig = false
         if ausbeute.token <= 6 { anfang += String(decoding: stueck(naechstes, besonders: true), as: UTF8.self) }
-        if let kanal {
-          switch kanaele?.steuer(kanal) {
-          case .inhalt(let gedanken):
-            if denkt, !gedanken { ausbeute.fertigGedacht = true }
-            (denkt, bytes) = (gedanken, [])
-          case .schluss: fertig = true
-          default: break
-          }
-        } else if kanaele?.inhalt(stueck(naechstes, besonders: false)) == false {
-          // Der Name des Kanals oder der Rolle.
-        } else if !werkzeuge.isEmpty, naechstes == aufrufAuf {
+        if !werkzeuge.isEmpty, naechstes == aufrufAuf {
           roh = []
         } else if roh != nil {
           if naechstes == aufrufZu {
