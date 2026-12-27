@@ -36,7 +36,7 @@ enum Dateileser {
     let art = (try? datei.resourceValues(forKeys: [.contentTypeKey]))?.contentType ?? UTType(filenameExtension: datei.pathExtension)
     guard (Teilordner.groesse(datei) ?? 0) < 200_000_000 else { throw Fehler.zuGross }
     if art?.conforms(to: .image) == true {
-      return try bild(Data(contentsOf: datei), name: datei.lastPathComponent, archiv: archiv)
+      return try bild(datei, name: datei.lastPathComponent, archiv: archiv)
     }
 
     let text = try await lesen(datei, art: art).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -50,15 +50,26 @@ enum Dateileser {
   }
 
   static func bild(_ daten: Data, name: String = "Foto", archiv: Archiv) throws -> Anhang {
-    // Dreht das Bild richtig herum und verkleinert es, ohne es ganz in den RAM zu laden.
+    try verkleinern(CGImageSourceCreateWithData(daten as CFData, nil), name: name, archiv: archiv)
+  }
+
+  /// Liest das Bild gleich aus der Datei, das Original muss dafür nicht in den RAM.
+  static func bild(_ datei: URL, name: String = "Foto", archiv: Archiv) throws -> Anhang {
+    try verkleinern(CGImageSourceCreateWithURL(datei as CFURL, nil), name: name, archiv: archiv)
+  }
+
+  /// Dreht das Bild richtig herum und verkleinert es, ohne es ganz in den RAM zu laden.
+  private static func verkleinern(_ quelle: CGImageSource?, name: String, archiv: Archiv) throws -> Anhang {
     let wahl: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceThumbnailMaxPixelSize: bildkante,
     ]
-    guard let quelle = CGImageSourceCreateWithData(daten as CFData, nil),
-      let klein = CGImageSourceCreateThumbnailAtIndex(quelle, 0, wahl as CFDictionary),
-      let jpeg = UIImage(cgImage: klein).jpegData(compressionQuality: 0.85)
-    else { throw Fehler.bild }
+    // Was beim Lesen nebenbei entsteht, gleich wieder freigeben, nicht erst nach dem letzten Bild.
+    let jpeg: Data? = autoreleasepool {
+      quelle.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, wahl as CFDictionary) }
+        .flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
+    }
+    guard let jpeg else { throw Fehler.bild }
     return try archiv.ablegen(jpeg, art: .bild, name: name, endung: "jpg")
   }
 

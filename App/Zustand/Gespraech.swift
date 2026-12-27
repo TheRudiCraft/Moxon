@@ -169,10 +169,15 @@ final class Gespraech: Identifiable {
 
   // MARK: Anhänge
 
+  @ObservationIgnored private var letzterAnhang: Task<Void, Never>?
+
   func anhaengen(_ was: @escaping @Sendable (Archiv) async throws -> Anhang) {
     laedtAnhang += 1
     let archiv = zentrale.archiv
-    Task {
+    // Einer nach dem anderen: Fünf große Fotos gleichzeitig zu öffnen kostet fünfmal den RAM.
+    let davor = letzterAnhang
+    letzterAnhang = Task {
+      await davor?.value
       do {
         let anhang = try await Task.detached(priority: .userInitiated) { try await was(archiv) }.value
         anhaenge.append(anhang)

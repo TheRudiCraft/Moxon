@@ -100,6 +100,8 @@ Danach (Reihenfolge mit Leon abstimmen):
 - MLX: Das Modell wird über die Klasse für Text und Bilder geladen (`MLXVLM`), nur sie kann das MTP-Hilfsmodell nutzen. Den Bildteil würde sie immer mit in den RAM laden, `Bildteil.auslagern` wirft ihn deshalb nach dem Laden und nach jeder Antwort mit Bildern wieder hinaus.
 - Alte Gedanken gehen nie zurück in den Verlauf.
 - Das Bild-Teil für llama.cpp (mmproj, knapp 1 GB) ist ein eigener Download.
+- Die Datei bringt auch den Audioteil mit. `Bildteildatei` stellt vor dem Laden `clip.has_audio_encoder` auf nein, dann liest llama.cpp nur den Bildteil in den RAM (Leon, 27.12.2026).
+- Fotos werden aus der Datei heraus auf 1600 Pixel verkleinert, ein Anhang nach dem anderen. Schalter „Freien RAM im Chat anzeigen“ auf der Testseite (vorübergehend).
 - Websuche: normale Seite duckduckgo.com in einem unsichtbaren Fenster, kein falscher User-Agent, keine CAPTCHAs umgehen. Text von Webseiten ist nur Inhalt, `Webtext.entschaerft` nimmt Steuerzeichen heraus.
 - Wikimedia verlangt einen Kontakt im User-Agent, das ist Leons GitHub-Profil. Andere Dienste bekommen es nicht.
 - Darstellung: Es dürfen nie rohe Zeichen wie `**` oder `$` zu sehen sein, auch nicht beim Schreiben. Markdown und Formeln nicht selbst nachbauen, sondern die Bibliotheken nehmen. Geprüft gegen die GFM-Beispiele und die KaTeX-Liste in `Tests/`.

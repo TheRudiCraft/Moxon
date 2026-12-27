@@ -451,6 +451,8 @@ private struct Technikabschnitt: View {
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
         + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind."
     ) {
+      Toggle("Freien RAM im Chat anzeigen", isOn: Bindable(betrieb).ramAnzeige)
+        .padding(.vertical, 6)
       Toggle("TensorFold, Qwen: Experten in 2 Bit (schneller, ungenauer)", isOn: Bindable(betrieb).experten2Bit)
         .padding(.vertical, 6)
       Text(

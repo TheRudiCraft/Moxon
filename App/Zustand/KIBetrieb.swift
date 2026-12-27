@@ -80,6 +80,10 @@ final class KIBetrieb {
   var experten2Bit: Bool = UserDefaults.standard.bool(forKey: "rechnen.2bit") {
     didSet { UserDefaults.standard.set(experten2Bit, forKey: "rechnen.2bit") }
   }
+  /// Von der Testseite: der freie RAM steht über dem Eingabefeld.
+  var ramAnzeige: Bool = UserDefaults.standard.bool(forKey: "test.ramAnzeige") {
+    didSet { UserDefaults.standard.set(ramAnzeige, forKey: "test.ramAnzeige") }
+  }
   /// Im Testchat zuletzt gewählt: die Stufe, und ob Denken an war. `nil`: wie das Modell beginnt.
   var versuchDenkstufe: Denkstufe? = UserDefaults.standard.string(forKey: "test.denkstufe").flatMap(Denkstufe.init) {
     didSet { UserDefaults.standard.set(versuchDenkstufe?.rawValue, forKey: "test.denkstufe") }

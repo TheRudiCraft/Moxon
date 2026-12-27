@@ -4,6 +4,7 @@
 
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Das Feld unten: Plus, Text, Denken, Mikrofon und Senden.
 struct Eingabefeld: View {
@@ -36,6 +37,14 @@ struct Eingabefeld: View {
       {
         Bildhinweis(lager: teil)
       }
+      if zentrale.betrieb.ramAnzeige {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+          Text("Freier RAM: \(Geraet.ramFrei.alsGroesse)")
+            .font(Gestalt.Schrift.klein)
+            .foregroundStyle(Gestalt.Farbe.nebentext)
+            .monospacedDigit()
+        }
+      }
       feld
     }
     // Sonst quetscht iOS bei offener Tastatur den Text zusammen.
@@ -54,8 +63,10 @@ struct Eingabefeld: View {
     .onChange(of: fotos) { _, neue in
       for foto in neue {
         gespraech.anhaengen { archiv in
-          guard let daten = try await foto.loadTransferable(type: Data.self) else { throw Dateileser.Fehler.bild }
-          return try Dateileser.bild(daten, archiv: archiv)
+          // Als Datei holen, nicht als Daten im RAM.
+          guard let kopie = try await foto.loadTransferable(type: Fotodatei.self) else { throw Dateileser.Fehler.bild }
+          defer { try? FileManager.default.removeItem(at: kopie.ort) }
+          return try Dateileser.bild(kopie.ort, archiv: archiv)
         }
       }
       if !neue.isEmpty { fotos = [] }
@@ -451,5 +462,18 @@ private struct Kamera: UIViewControllerRepresentable {
     }
 
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { kamera.schliessen() }
+  }
+}
+
+/// Ein ausgewähltes Foto als Datei. iOS gibt die Datei nur kurz frei, deshalb eine Kopie.
+private struct Fotodatei: Transferable {
+  let ort: URL
+
+  static var transferRepresentation: some TransferRepresentation {
+    FileRepresentation(importedContentType: .image) { geschickt in
+      let kopie = FileManager.default.temporaryDirectory.appendingPathComponent("foto-" + UUID().uuidString)
+      try FileManager.default.copyItem(at: geschickt.file, to: kopie)
+      return Fotodatei(ort: kopie)
+    }
   }
 }
