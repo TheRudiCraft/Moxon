@@ -311,7 +311,7 @@ struct Modell: Identifiable, Equatable, Sendable {
       chatml: .init(auf: "<|start_of_role|>", rolleZu: "<|end_of_role|>", zu: "<|end_of_text|>\n")),
     // Kaum Aktive, flüssiges Deutsch mit Fehlern.
     versuch(
-      "marco", "Marco-Mini 17B (MoE, 0,9B aktiv)", "Alibaba", "Apache License 2.0",
+      "marcomini", "Marco-Mini 17B (MoE, 0,9B aktiv)", "Alibaba", "Apache License 2.0",
       "mradermacher/Marco-Mini-Instruct-i1-GGUF", "2a00ec9a613496e92a47f57bd0fd5b59120412f0",
       Datei(
         name: "Marco-Mini-Instruct.i1-IQ4_XS.gguf", bytes: 9_240_989_504,

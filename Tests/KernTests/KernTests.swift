@@ -163,6 +163,13 @@ final class SonstigeTests: XCTestCase {
     XCTAssertNil(messung.tokenProSekunde)
   }
 
+  /// Ein neues Versuchsmodell darf nicht heißen wie ein entferntes, sonst löscht die App seine Dateien.
+  func testVersucheWerdenNichtWeggeraeumt() {
+    let zwecke = Modell.versuche.compactMap(\.zweck)
+    XCTAssertEqual(Set(zwecke).count, zwecke.count)
+    XCTAssertEqual(Set(zwecke).intersection(Modell.entfernt), [])
+  }
+
   func testAngabenZumModell() {
     let alle = Modell.Stufe.allCases.flatMap { stufe in Modell.Technik.allCases.map { stufe.modell($0) } }
     for modell in alle + alle.compactMap(\.bildteil) {
