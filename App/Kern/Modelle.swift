@@ -279,7 +279,8 @@ struct Modell: Identifiable, Equatable, Sendable {
 
   /// Frühere Versuche. Ihre geladenen Dateien räumt die App beim Start weg.
   static let entfernt = [
-    "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3",
+    "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
+    "ling3",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
@@ -300,15 +301,6 @@ struct Modell: Identifiable, Equatable, Sendable {
         name: "Bienenelfe-Mini-IQ4_XS.gguf", bytes: 6_567_016_128,
         sha256: "acd027eaba732127810321f9d0a3a41a91c5ed2e835edcea6163dfa926f42324"),
       temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
-    // Kleiner als Bienenelfe (7B, 1B aktiv). Auf Deutsch geprüft am 26.12.2026, siehe CLAUDE.md.
-    versuch(
-      "granite", "Granite 4.0 H-Tiny 7B (MoE, 1B aktiv)", "IBM", "Apache License 2.0",
-      "ibm-granite/granite-4.0-h-tiny-GGUF", "240a43d5efe7bdcfa4205b0019bb95e4cc6e5315",
-      Datei(
-        name: "granite-4.0-h-tiny-Q4_K_M.gguf", bytes: 4_230_976_352,
-        sha256: "5a38b08c441ae1adbafb1d2b8a7167e0d48734d83af68b268cefea1eec553dcd"),
-      temperatur: 0.7, moe: true, ram: 2_500_000_000,
-      chatml: .init(auf: "<|start_of_role|>", rolleZu: "<|end_of_role|>", zu: "<|end_of_text|>\n")),
     // Kaum Aktive, flüssiges Deutsch mit Fehlern.
     versuch(
       "marcomini", "Marco-Mini 17B (MoE, 0,9B aktiv)", "Alibaba", "Apache License 2.0",
@@ -328,15 +320,6 @@ struct Modell: Identifiable, Equatable, Sendable {
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(
         anfangszeichen: true, auf: "", rolleZu: "<|role_sep|>\n", zu: "<|message_sep|>\n\n")),
-    // Werte wie vom Hersteller empfohlen.
-    versuch(
-      "ling3", "Ling 3.0 Tiny 8B (MoE, 1,3B aktiv)", "inclusionAI", "MIT License",
-      "bartowski/Ling-3.0-tiny-GGUF", "ea072726af0d2e8ba325b2f90fc0efa762105a91",
-      Datei(
-        name: "Ling-3.0-tiny-Q4_K_M.gguf", bytes: 4_917_354_688,
-        sha256: "5eb12d8150f502e5ef15c05f0a03aec72ef8b8319fbaa8b2e03b43754ce9f2c5"),
-      temperatur: 1.0, topK: 20, moe: true, ram: 2_500_000_000,
-      chatml: lingFormat),
     // Testweise (Leon, 27.12.2026): mehr Aktive als gewünscht, Deutsch ist eine Trainingssprache.
     versuch(
       "villanova", "Villanova2 15B (MoE, 3,9B aktiv)", "Villanova.AI", "Apache License 2.0",
@@ -348,12 +331,6 @@ struct Modell: Identifiable, Equatable, Sendable {
       chatml: .init(
         kannDenken: true, denkenVorgeschrieben: true, vorFrueherer: "<think>\n\n</think>\n\n")),
   ]
-
-  private static let lingFormat = Chatml.Art(
-    kannDenken: true, denkenVorgeschrieben: true, denkAnfang: "\n<think>", leererGedanke: "\n<think></think>",
-    vorFrueherer: "\n<think></think>", zusatzOhne: "detailed thinking off", zusatzMit: "detailed thinking on",
-    zusatzTrenner: "\n", nameSystem: "SYSTEM", nameIch: "HUMAN", nameKI: "ASSISTANT", auf: "<role>",
-    rolleZu: "</role>", zu: "<|role_end|>")
 
   /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells. Niedrig ist der
   /// Anfang (Leon, 26.12.2026): in seinen Tests wurden damit alle Websites fertig, mit hoch keine.

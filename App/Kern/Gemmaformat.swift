@@ -211,12 +211,6 @@ enum Chatml {
     var startStufe: Denkstufe? = nil
     /// Welcher Satz gilt, wenn nichts anderes gewählt ist.
     func stufe(gewaehlt: Denkstufe?) -> Denkstufe { gewaehlt ?? startStufe ?? .hoch }
-    /// Was zwischen Anweisung und Zusatz steht.
-    var zusatzTrenner = "\n\n"
-    /// Wie die Vorlage die drei Rollen nennt.
-    var nameSystem = "system"
-    var nameIch = "user"
-    var nameKI = "assistant"
     /// Womit eine Nachricht beginnt, was nach der Rolle kommt und womit sie endet.
     var auf = "<|im_start|>"
     var rolleZu = "\n"
@@ -231,19 +225,19 @@ enum Chatml {
     var teile: [Gemmaformat.Teil] = art.anfangszeichen ? [.steuer(anfang)] : []
     func runde(_ rolle: String, _ text: String) {
       teile.append(.steuer(art.auf + rolle + art.rolleZu))
-      if rolle == art.nameKI, !art.vorFrueherer.isEmpty { teile.append(.steuer(art.vorFrueherer)) }
+      if rolle == "assistant", !art.vorFrueherer.isEmpty { teile.append(.steuer(art.vorFrueherer)) }
       teile.append(.text(text.trimmingCharacters(in: .whitespacesAndNewlines)))
       teile.append(.steuer(art.zu))
     }
     let stufe = art.stufe(gewaehlt: auftrag.denkstufe)
     let zusatz = auftrag.denken ? art.stufen[stufe] ?? art.zusatzMit : art.zusatzOhne
     let system = [auftrag.anweisung.trimmingCharacters(in: .whitespacesAndNewlines), zusatz ?? ""]
-      .filter { !$0.isEmpty }.joined(separator: art.zusatzTrenner)
-    if !system.isEmpty { runde(art.nameSystem, system) }
+      .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    if !system.isEmpty { runde("system", system) }
     for nachricht in verlauf + [auftrag.frage] {
-      runde(nachricht.rolle == .ich ? art.nameIch : art.nameKI, nachricht.fuerKI)
+      runde(nachricht.rolle == .ich ? "user" : "assistant", nachricht.fuerKI)
     }
-    teile.append(.steuer(art.auf + art.nameKI + art.rolleZu))
+    teile.append(.steuer(art.auf + "assistant" + art.rolleZu))
     let marke = teile.count
     if art.kannDenken {
       if !auftrag.denken {
