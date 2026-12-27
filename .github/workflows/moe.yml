@@ -20,10 +20,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Maple-Preview
-            ablage: deepgrove/maple-preview-GGUF
-            datei: maple-preview-TQ1_0-head-Q4_K.gguf
-            urmodell: deepgrove/maple-preview
+          - name: Qwen3-16B-A3B
+            urmodell: kalomaze/Qwen3-16B-A3B
+          - name: Qwen4-9B-A3B
+            urmodell: Theunixroot/Qwen4-9B-A3B
+          - name: Qwen1.5-MoE
+            urmodell: Qwen/Qwen1.5-MoE-A2.7B-Chat
+          - name: DeepSeek-V2-Lite
+            urmodell: deepseek-ai/DeepSeek-V2-Lite-Chat
+          - name: Ling-lite
+            urmodell: inclusionAI/Ling-lite-1.5
+          - name: ERNIE-21B-A3B
+            urmodell: baidu/ERNIE-4.5-21B-A3B-PT
+          - name: Granite-3B-A800M
+            urmodell: ibm-granite/granite-3.1-3b-a800m-instruct
+          - name: EuroMoE-2.6B
+            urmodell: utter-project/EuroMoE-2.6B-A0.6B-Instruct-2512
+          - name: Villanova2
+            urmodell: VillanovaAI/Villanova2-15B-A3B
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -38,15 +52,21 @@ jobs:
 
       - name: Modell laden
         run: |
-          ablage="${{ matrix.ablage }}"
-          datei="${{ matrix.datei }}"
-          if [ -z "$datei" ]; then
-            curl -sSfL "https://huggingface.co/api/models/$ablage" | jq -r '.siblings[].rfilename' | tee /tmp/dateien
-            datei=$(grep -iE 'q4_k_m\.gguf$' /tmp/dateien | head -1)
-            test -n "$datei" || { echo "Keine GGUF-Datei in Q4_K_M gefunden"; exit 1; }
-          fi
+          urmodell="${{ matrix.urmodell }}"
+          # Die meistgeladene GGUF-Fassung dieses Modells, die eine Q4-Datei hat.
+          ablagen="$urmodell-GGUF $(curl -sSfL "https://huggingface.co/api/models?filter=base_model:quantized:$urmodell&filter=gguf&sort=downloads&limit=8" | jq -r '.[].id' | tr '\n' ' ')"
+          datei=""
+          for ablage in $ablagen; do
+            namen=$(curl -sSfL "https://huggingface.co/api/models/$ablage" | jq -r '.siblings[].rfilename' || true)
+            for muster in 'iq4_xs\.gguf$' 'q4_k_m\.gguf$' 'q4_0\.gguf$'; do
+              datei=$(echo "$namen" | grep -iE "$muster" | head -1 || true)
+              test -n "$datei" && break
+            done
+            test -n "$datei" && break
+          done
+          test -n "$datei" || { echo "Keine passende GGUF-Datei für $urmodell (gesehen: $ablagen)"; exit 1; }
           echo "--- Empfohlene Einstellungen"
-          curl -sSfL "https://huggingface.co/${{ matrix.urmodell }}/resolve/main/generation_config.json" \
+          curl -sSfL "https://huggingface.co/$urmodell/resolve/main/generation_config.json" \
             | tee /tmp/einstellungen.json || echo '{}' > /tmp/einstellungen.json
           echo
           echo "Genommen: $ablage / $datei"
@@ -92,5 +112,5 @@ jobs:
               print(nachricht.get('content') or '')
               print('=== ENDE', flush=True)
           PY
-          python3 /tmp/fragen.py
+          python3 /tmp/fragen.py || { tail -40 /tmp/server.log; exit 1; }
           grep -E "VmPeak|VmHWM" /proc/$(pgrep llama-server)/status
