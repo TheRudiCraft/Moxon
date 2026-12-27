@@ -74,8 +74,12 @@ final class Gespraech: Identifiable {
 
   func denkenUmschalten() {
     aendern { $0.denken.toggle() }
-    // Im Testchat bleibt die Einstellung für die normalen Chats, wie sie ist.
-    if versuch == nil { zentrale.einstellungen.denken = chat.denken }
+    // Der Testchat merkt sich seine eigene Wahl, die für die normalen Chats bleibt, wie sie ist.
+    if versuch == nil {
+      zentrale.einstellungen.denken = chat.denken
+    } else {
+      zentrale.betrieb.versuchDenken = chat.denken
+    }
   }
 
   private func sichern() {

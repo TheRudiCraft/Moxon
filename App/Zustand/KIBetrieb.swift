@@ -58,14 +58,29 @@ final class KIBetrieb {
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
-  // Von der Testseite. Gilt für alle Chats, bis die App neu startet.
+  // Von der Testseite. Gilt für alle Chats und bleibt auch nach einem Neustart.
   /// Prozessorkerne, 0 heißt Auto: dann entscheidet das Modell.
-  var kerne = 0
-  var rechenwerk = Modell.Rechenwerk.auto
+  var kerne: Int = UserDefaults.standard.integer(forKey: "rechnen.kerne") {
+    didSet { UserDefaults.standard.set(kerne, forKey: "rechnen.kerne") }
+  }
+  var rechenwerk: Modell.Rechenwerk =
+    UserDefaults.standard.string(forKey: "rechnen.werk").flatMap(Modell.Rechenwerk.init) ?? .auto
+  {
+    didSet { UserDefaults.standard.set(rechenwerk.rawValue, forKey: "rechnen.werk") }
+  }
   /// Genauigkeit des Gesprächsspeichers.
-  var genauigkeit = Modell.Genauigkeit.voll
-  /// Für Versuchsmodelle mit Denkstufen. Aus steht im Chat, wie bei allen, `nil` heißt: wie das Modell beginnt.
-  var versuchDenkstufe: Denkstufe?
+  var genauigkeit: Modell.Genauigkeit =
+    UserDefaults.standard.string(forKey: "rechnen.speicher").flatMap(Modell.Genauigkeit.init) ?? .voll
+  {
+    didSet { UserDefaults.standard.set(genauigkeit.rawValue, forKey: "rechnen.speicher") }
+  }
+  /// Im Testchat zuletzt gewählt: die Stufe, und ob Denken an war. `nil`: wie das Modell beginnt.
+  var versuchDenkstufe: Denkstufe? = UserDefaults.standard.string(forKey: "test.denkstufe").flatMap(Denkstufe.init) {
+    didSet { UserDefaults.standard.set(versuchDenkstufe?.rawValue, forKey: "test.denkstufe") }
+  }
+  var versuchDenken: Bool? = UserDefaults.standard.object(forKey: "test.denken") as? Bool {
+    didSet { UserDefaults.standard.set(versuchDenken, forKey: "test.denken") }
+  }
 
   private var rechenart: String { "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue)" }
 

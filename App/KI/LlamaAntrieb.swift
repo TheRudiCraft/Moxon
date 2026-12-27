@@ -816,6 +816,9 @@
       // Nach dem Vergrößern des Gesprächsspeichers wählt wieder der Prozessor.
       var rechengang = wahlAufGrafik && temperatur > 0 && !waechter.anders ? try kette() : nil
       var angehaengt: OpaquePointer?
+      var rechengangVorbei = false
+      /// Der Speicher ist fast voll und ließ sich nicht vergrößern.
+      var knapp = false
       defer {
         // Erst abhängen, dann freigeben.
         if let angehaengt, angehaengt == lauf { _ = llama_set_sampler(lauf, 0, nil) }
@@ -853,16 +856,6 @@
           ausbeute.ende = .abgeschnitten
           break
         }
-        // Keine feste Grenze für die Länge. Schluss ist erst, wenn der Platz wirklich aus ist.
-        var knapp = false
-        if imSpeicher.count > platz - 768 {
-          let ging = try vergroessern(bisher: bisher)
-          knapp = !ging
-          if imSpeicher.count >= platz - 8 {
-            ausbeute.ende = .abgeschnitten
-            break
-          }
-        }
         if denkt {
           let jetzt = sofort.an
           if jetzt || knapp || ausbeute.gedanken.utf8.count - geprueft >= 160 {
@@ -877,7 +870,7 @@
         let vorab = angehaengt != nil && llama_get_sampled_token_ith(lauf, -1) >= 0
         let naechstes = llama_sampler_sample(vorab ? rechengang : wahl, lauf, -1)
         // Nach dem ersten Wort: ab dem nächsten Rechengang wird dort gewählt.
-        if angehaengt == nil, let kette = rechengang {
+        if angehaengt == nil, !rechengangVorbei, let kette = rechengang {
           if llama_set_sampler(lauf, 0, kette) {
             angehaengt = lauf
           } else {
@@ -947,6 +940,19 @@
           }
         }
         if ausbeute.token % 16 == 1 { ausbeute.ramSpitze = max(ausbeute.ramSpitze, Geraet.ram().jetzt) }
+        // Keine feste Grenze für die Länge. Schluss ist erst, wenn der Platz wirklich aus ist.
+        // Vergrößert wird erst hier, nach der Wortauswahl: Ein neuer Speicher hat noch nichts
+        // gerechnet, aus ihm ließe sich kein Wort wählen (Absturz). Das Rechnen gleich darunter füllt ihn.
+        if imSpeicher.count > platz - 768, !knapp {
+          // Vor dem Abbauen des alten Speichers abhängen.
+          if angehaengt != nil { _ = llama_set_sampler(lauf, 0, nil) }
+          (angehaengt, rechengangVorbei) = (nil, true)
+          knapp = try !vergroessern(bisher: bisher)
+        }
+        if imSpeicher.count >= platz - 8 {
+          ausbeute.ende = .abgeschnitten
+          break
+        }
         let vorRechnen = ContinuousClock.now
         if messen { ausbeute.zeiten.uebergabe += nachWahl.duration(to: vorRechnen) / .seconds(1) }
         do {
@@ -954,6 +960,7 @@
           bisher.append(.token([naechstes]))
         } catch Llamafehler.rechnen where versuche < 2 {
           versuche += 1
+          (angehaengt, rechengangVorbei) = (nil, true)
           try neuAufbauen()
           bisher.append(.token([naechstes]))
           _ = try einlesen(bisher, marke: 0)

@@ -61,9 +61,9 @@ final class Zentrale {
 
   /// Der Chat auf der Testseite: wie ein privater, nur mit einem Versuchsmodell.
   func testgespraech() -> Gespraech {
-    // Manche Versuchsmodelle beginnen mit eingeschaltetem Denken.
-    betrieb.versuchDenkstufe = nil
-    let denken = betrieb.versuch?.modell.chatml?.startStufe != nil
+    // Manche Versuchsmodelle beginnen mit eingeschaltetem Denken, außer du hattest es ausgeschaltet.
+    let format = betrieb.versuch?.modell.chatml
+    let denken = format?.kannDenken == true && (betrieb.versuchDenken ?? (format?.startStufe != nil))
     return Gespraech(Unterhaltung(stufe: .klein, denken: denken, privat: true), zentrale: self)
   }
 

@@ -395,8 +395,8 @@ private struct Technikabschnitt: View {
     }
     Abschnitt(
       titel: "Rechnen",
-      fuss: "Gilt für alle Chats, den normalen und den Testchat, und den Tempo-Vergleich, bis die App "
-        + "neu startet. Der Kontext-Test wählt seine Genauigkeit weiter selbst. Auto und Voll sind wie immer: Grafikeinheit mit 4 Kernen, bei MoE-Modellen der Prozessor mit allen Kernen. "
+      fuss: "Gilt für alle Chats, den normalen und den Testchat, und den Tempo-Vergleich. Bleibt auch "
+        + "nach einem Neustart. Der Kontext-Test wählt seine Genauigkeit weiter selbst. Auto und Voll sind wie immer: Grafikeinheit mit 4 Kernen, bei MoE-Modellen der Prozessor mit allen Kernen. "
         + "Bei GPU müssen bei MoE auch die Experten in den RAM, große Modelle laden dann wohl nicht oder "
         + "die App stürzt ab."
     ) {
