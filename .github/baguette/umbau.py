@@ -36,17 +36,18 @@ class Baguette(TextModel):
         self.gguf_writer.add_expert_shared_feed_forward_length(GEMEINSAM)
 
     def modify_tensors(self, data_torch, name, bid):
-        if ".block_sparse_moe.experts." in name:
+        # Die Gewichte heißen ...experts.<Nummer>.<w1|w2|w3>.weight.
+        if ".experts." in name:
             teile = name.split(".")
             schicht = self.experten.setdefault(bid, {})
-            schicht[(int(teile[5]), teile[6])] = data_torch
+            schicht[(int(teile[-3]), teile[-2])] = data_torch
             anzahl = self.hparams["num_local_experts"]
             if len(schicht) == anzahl * 3:
                 for w, art in (("w1", T.FFN_GATE_EXP), ("w2", T.FFN_DOWN_EXP), ("w3", T.FFN_UP_EXP)):
                     yield self.format_tensor_name(art, bid), torch.stack([schicht[(x, w)] for x in range(anzahl)])
                 del self.experten[bid]
             return
-        if name.endswith("block_sparse_moe.gate.weight"):
+        if name.endswith(".gate.weight"):
             yield self.format_tensor_name(T.FFN_GATE_INP, bid), data_torch
             return
         yield from super().modify_tensors(data_torch, name, bid)
