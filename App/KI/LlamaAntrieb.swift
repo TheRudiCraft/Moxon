@@ -504,10 +504,23 @@
       angaben.use_gpu = true
       angaben.print_timings = false
       if let hoechstens = modell?.bildtoken { angaben.image_max_tokens = Int32(hoechstens) }
+      if !mitAudio, Bildteildatei.ohneAudio(pfad) {
+        Protokoll.gemeinsam.schreiben("llama: Audioteil im Bildteil abgeschaltet")
+      }
+      let vorher = Self.freierRam
       sehen = mtmd_init_from_file(pfad, daten, angaben)
       if sehen == nil { Protokoll.gemeinsam.schreiben("llama: Bildteil ließ sich nicht laden") }
+      Protokoll.gemeinsam.schreiben("llama: \(bilder.count) Bild(er), Bildteil geladen, frei \(vorher) → \(Self.freierRam)")
+      (bildNummer, bilderGesamt) = (0, bilder.count)
       ordnerDerBilder = auftrag.anhaenge
     }
+
+    private var bildNummer = 0
+    private var bilderGesamt = 0
+    /// Nur für die Prüfung auf Linux: der Vergleich mit dem unveränderten Bildteil.
+    private var mitAudio = false
+    func audioBehalten() { mitAudio = true }
+    private static var freierRam: String { "\(Geraet.ramFrei / 1_048_576) MB" }
 
     private var ordnerDerBilder = URL(fileURLWithPath: "/")
 
@@ -694,6 +707,8 @@
               throw Llamafehler.rechnen
             }
             imSpeicher += Array(repeating: nummer, count: anzahl)
+            bildNummer += 1
+            Protokoll.gemeinsam.schreiben("llama: Bild \(bildNummer) von \(bilderGesamt) gelesen, frei \(Self.freierRam)")
           }
           anfang += anzahl
         }

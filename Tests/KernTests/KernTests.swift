@@ -163,6 +163,31 @@ final class SonstigeTests: XCTestCase {
     XCTAssertNil(messung.tokenProSekunde)
   }
 
+  /// Der Audioteil wird mit einem Byte abgeschaltet, alles andere in der Datei bleibt.
+  func testAudioteilAbschalten() throws {
+    func zahl(_ wert: UInt64, _ breite: Int) -> [UInt8] { (0..<breite).map { UInt8(truncatingIfNeeded: wert >> (8 * $0)) } }
+    func text(_ s: String) -> [UInt8] { zahl(UInt64(s.utf8.count), 8) + Array(s.utf8) }
+    var daten = Array("GGUF".utf8) + zahl(3, 4) + zahl(0, 8) + zahl(4, 8)
+    daten += text("general.architecture") + zahl(8, 4) + text("clip")
+    daten += text("tokenizer.liste") + zahl(9, 4) + zahl(8, 4) + zahl(2, 8) + text("a") + text("bcd")
+    daten += text("clip.has_vision_encoder") + zahl(7, 4) + [1]
+    daten += text("clip.has_audio_encoder") + zahl(7, 4) + [1]
+    daten += [9, 9, 9]
+    let datei = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: datei) }
+    try Data(daten).write(to: datei)
+
+    XCTAssertEqual(Bildteildatei.stelle(datei.path)?.wert, 1)
+    XCTAssertTrue(Bildteildatei.ohneAudio(datei.path))
+    XCTAssertFalse(Bildteildatei.ohneAudio(datei.path))
+    var erwartet = daten
+    erwartet[daten.count - 4] = 0
+    XCTAssertEqual([UInt8](try Data(contentsOf: datei)), erwartet)
+
+    try Data("keine GGUF".utf8).write(to: datei)
+    XCTAssertFalse(Bildteildatei.ohneAudio(datei.path))
+  }
+
   /// TensorFold bekommt nur die neue Frage, sein Denktext muss trotzdem sauber getrennt werden,
   /// auch wenn die Marken zerteilt ankommen.
   func testGedankenfilterTrenntZerteilteMarken() {

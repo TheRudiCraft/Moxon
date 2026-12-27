@@ -324,6 +324,39 @@ if was == "gespraech" {
   exit(0)
 }
 
+// MARK: Bildteil mit und ohne Audio
+
+// Dieselben Bilder, ohne Zufall: Liefert der Bildteil ohne Audio dieselben Antworten? Und
+// überstehen 3 und 5 Bilder auf einmal das Lesen?
+if was == "bildvergleich" {
+  var modell = Modell.kleinLlama
+  modell.kontext = 8192
+  modell.temperatur = 0
+  let ki = try await laden(modell)
+  if CommandLine.arguments.contains("mitaudio") { await ki.audioBehalten() }
+  let bilder = ["katze.jpg", "espresso.jpg", "motorrad.jpg", "inserat.jpg", "gross.jpg"]
+  let faelle: [(text: String, bilder: [String])] =
+    bilder.map { ("Beschreibe das Bild genau.", [$0]) }
+    + [("Was ist auf jedem dieser drei Bilder?", Array(bilder.prefix(3))), ("Was ist auf jedem dieser fünf Bilder?", bilder)]
+  for fall in faelle {
+    await ki.verwerfen()
+    var a = auftrag(fall.text, anweisung: "")
+    a.frage.anhaenge = fall.bilder.map { Anhang(art: .bild, name: $0, ablage: $0) }
+    a.anhaenge = ordner
+    a.bildteil = ordner.appending(path: "mmproj-F16.gguf")
+    a.hoechstens = 200
+    let puffer = Puffer()
+    _ = try await ki.antworten(a) { _ in "" } ereignis: {
+      if case .text(let stueck) = $0 { puffer.text += stueck }
+    }
+    print("=== \(fall.bilder.joined(separator: " "))")
+    print(puffer.text)
+  }
+  let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
+  FileHandle.standardError.write(Data((status.split(separator: "\n").filter { $0.hasPrefix("VmHWM") }.joined() + "\n").utf8))
+  exit(0)
+}
+
 // MARK: Inserat auf einem Bildschirmfoto
 
 // Liest die KI ein Inserat richtig, je nachdem, wie fein sie das Bild sieht?
