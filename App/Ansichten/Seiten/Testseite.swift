@@ -38,6 +38,10 @@ struct Testseite: View {
             Wertzeile("Gespräch", "\(letzte.werte.gespraech) Token")
             if letzte.werte.kv > 0 { Wertzeile("Gesprächsspeicher", letzte.werte.kv.alsGroesse) }
             Wertzeile("RAM dabei", letzte.werte.ramSpitze.alsGroesse)
+            if !letzte.werte.waerme.isEmpty {
+              Wertzeile("Beim Schreiben nachgeladen", letzte.werte.nachgeladen.alsGroesse)
+              Wertzeile("Wärme", letzte.werte.waerme)
+            }
             Wertzeile("Gemessen bei", letzte.art)
             // Was llama.cpp selbst meldet: ob wirklich die Grafikeinheit rechnet.
             if !letzte.werte.geraet.isEmpty {

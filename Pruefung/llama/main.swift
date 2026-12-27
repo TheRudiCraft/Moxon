@@ -20,6 +20,7 @@ final class Protokoll: @unchecked Sendable {
 enum Geraet {
   static var ramFrei: Int64 { 0 }
   static var waerme: String { "normal" }
+  static var nachgeladen: Int64 { 0 }
   static func ram() -> (jetzt: Int64, spitze: Int64) { (0, 0) }
 }
 

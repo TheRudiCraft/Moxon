@@ -46,6 +46,10 @@ struct Antwortmessung: Equatable, Sendable {
   /// Größe des Gesprächsspeichers bei llama.cpp in Bytes, 0 wenn unbekannt.
   var kv: Int64 = 0
   var zeiten: Tokenzeiten?
+  /// Beim Schreiben aus Dateien nachgeladene Bytes, nur llama.cpp.
+  var nachgeladen: Int64 = 0
+  /// Wie warm das iPhone dabei war, leer wenn nicht gemessen.
+  var waerme = ""
   /// Was llama.cpp beim Laden über die Grafikeinheit gemeldet hat.
   var geraet = ""
 
@@ -63,6 +67,7 @@ struct Antwortmessung: Equatable, Sendable {
       format: "%@, erstes Wort nach %.2f s, %d Token geschrieben, %d gelesen, %d aus dem Speicher, RAM-Spitze %d MB",
       tempo, bisErstesWort, token, gelesen, wiederverwendet, Int(ramSpitze / 1_000_000))
     let ende = denkende.map { ", Denken beendet: \($0.text)" } ?? ""
-    return gedacht > 0 ? text + ", \(gedacht) Token gedacht" + ende : text
+    let lage = waerme.isEmpty ? "" : ", \(nachgeladen / 1_000_000) MB nachgeladen, \(waerme)"
+    return (gedacht > 0 ? text + ", \(gedacht) Token gedacht" + ende : text) + lage
   }
 }

@@ -269,6 +269,7 @@
       guard let modell, lauf != nil else { throw Antriebsfehler.nichtGeladen }
 
       let beginn = ContinuousClock.now
+      let waermeVorher = Geraet.waerme
       bildteilLaden(auftrag)
 
       // Erst wachsen, dann vergessen: Der Verlauf bleibt, bis es wirklich eng wird.
@@ -436,6 +437,9 @@
           bisErstesWort: beginn.duration(to: gesamt.erstesWortUm ?? .now) / .seconds(1), schreibdauer: gesamt.dauer,
           token: gesamt.token, gelesen: gelesen, wiederverwendet: wiederverwendet, gedacht: gesamt.gedacht,
           denkende: denkende, ramSpitze: gesamt.ramSpitze)
+        werte.nachgeladen = gesamt.nachgeladen
+        let waermeJetzt = Geraet.waerme
+        werte.waerme = waermeVorher == waermeJetzt ? waermeJetzt : "\(waermeVorher), danach \(waermeJetzt)"
         werte.kv = Speicherbericht.gemeinsam.bytes
         werte.zeiten = auftrag.messen ? gesamt.zeiten : nil
         werte.geraet = Speicherbericht.gemeinsam.grafikbericht
@@ -776,6 +780,7 @@
       var dauer = 0.0
       var erstesWortUm: ContinuousClock.Instant?
       var ramSpitze: Int64 = 0
+      var nachgeladen: Int64 = 0
       var gedanken = ""
       var gedacht = 0
       var denkt = false
@@ -793,6 +798,7 @@
         dauer += runde.dauer
         erstesWortUm = erstesWortUm ?? runde.erstesWortUm
         ramSpitze = max(ramSpitze, runde.ramSpitze)
+        nachgeladen += runde.nachgeladen
         schrieb = schrieb || runde.schrieb
         zeiten.dazu(runde.zeiten)
       }
@@ -851,6 +857,7 @@
       let eigenesEnde = modell.chatml.flatMap { zeichen($0.zu.trimmingCharacters(in: .whitespacesAndNewlines)) }
       let (aufrufAuf, aufrufZu, antwortAuf) = (zeichen("<|tool_call>"), zeichen("<tool_call|>"), zeichen("<|tool_response>"))
       let beginn = ContinuousClock.now
+      let nachgeladenVorher = Geraet.nachgeladen
       var ausbeute = Ausbeute()
       ausbeute.gedanken = gedanken
       var bytes: [UInt8] = []
@@ -1017,6 +1024,7 @@
       }
       ausbeute.denkt = denkt
       ausbeute.dauer = beginn.duration(to: .now) / .seconds(1)
+      ausbeute.nachgeladen = Geraet.nachgeladen - nachgeladenVorher
       ausbeute.ramSpitze = max(ausbeute.ramSpitze, Geraet.ram().jetzt)
       return ausbeute
     }

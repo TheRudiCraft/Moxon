@@ -22,6 +22,21 @@ enum Geraet {
     return (Int64(info.phys_footprint), info.ledger_phys_footprint_peak)
   }
 
+  /// So viele Bytes hat die App seit dem Start aus Dateien nachladen müssen. Bei MoE-Modellen sind
+  /// das die Experten, die gerade nicht im RAM lagen.
+  static var nachgeladen: Int64 {
+    var info = task_events_info_data_t()
+    var anzahl = mach_msg_type_number_t(
+      MemoryLayout<task_events_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let status = withUnsafeMutablePointer(to: &info) { zeiger in
+      zeiger.withMemoryRebound(to: integer_t.self, capacity: Int(anzahl)) {
+        task_info(mach_task_self_, task_flavor_t(TASK_EVENTS_INFO), $0, &anzahl)
+      }
+    }
+    guard status == KERN_SUCCESS else { return 0 }
+    return Int64(info.pageins) * Int64(getpagesize())
+  }
+
   /// So viel RAM darf die App noch belegen, bevor iOS sie beendet.
   static var ramFrei: Int64 { Int64(os_proc_available_memory()) }
   /// So viel RAM gibt iOS der App insgesamt.
