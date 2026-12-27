@@ -9,6 +9,12 @@ enum KI {
       Attrappe()
     #else
       switch modell.technik {
+      case .tensorfold:
+        #if canImport(CTensorFold)
+          return TensorFoldAntrieb()
+        #else
+          return MLXAntrieb()
+        #endif
       case .mlx: return MLXAntrieb()
       case .llama:
         #if canImport(llama)

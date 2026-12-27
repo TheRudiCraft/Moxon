@@ -41,6 +41,8 @@ quellen["llama.cpp, ggml"] = [pathlib.Path(__file__).parent / "lizenzen/llama.cp
 # Fremde Teile, die in MLX und llama.cpp stecken und eigene Hinweise verlangen.
 quellen["Teile von MLX"] = [pathlib.Path(__file__).parent / "lizenzen/mlx-teile.txt"]
 quellen["Teile von llama.cpp"] = [pathlib.Path(__file__).parent / "lizenzen/llama-teile.txt"]
+# Nur für die Versuchsmodelle, wird mit Pakete/tensorfold/bauen.sh gebaut.
+quellen["TensorFold, Zig"] = [pathlib.Path(__file__).parent / "lizenzen/tensorfold.txt"]
 quellen["Readability"] = [ziel.parent / "Lizenz-Apache.txt"]
 quellen["MLXVLM (Hinweise)"] = [pakete / "mlx-swift-lm/Libraries/MLXVLM/NOTICE_MLXVLM.md"]
 

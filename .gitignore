@@ -7,3 +7,6 @@ Payload/
 DerivedData/
 Package.resolved
 Pruefung/Packages/
+
+# Gebaute TensorFold-Engine
+Pakete/tensorfold/bin/

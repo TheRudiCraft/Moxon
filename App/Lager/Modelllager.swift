@@ -84,7 +84,7 @@ final class Modelllager {
 
   func laden(mobilErlaubt: Bool) {
     fehler = nil
-    guard Geraet.speicherFrei > modell.bytes - geladen + 300_000_000 else {
+    guard Geraet.speicherFrei > modell.bytes - geladen + modell.zusatzPlatz + 300_000_000 else {
       fehler = Dateipruefung.Fehler.keinPlatz.errorDescription
       return
     }

@@ -30,6 +30,9 @@ final class Stuecklader: NSObject, @unchecked Sendable {
 
   /// Im Vordergrund laufen nur wenige Stücke gleichzeitig, damit eine Pause wenig kostet.
   private static let gleichzeitig = 4
+  /// So viele bekommt iOS beim Verlassen höchstens auf einmal, 8 GB. Mehr Aufgaben bei sehr großen
+  /// Modellen (TensorFold, fast 3000 Stücke) sind nicht erprobt.
+  private static let imHintergrund = 512
   private static let versucheJeStueck = 6
 
   /// Eine Adresse je Datei, in derselben Reihenfolge wie im Teilordner.
@@ -172,7 +175,7 @@ final class Stuecklader: NSObject, @unchecked Sendable {
 
   private func nachschieben() {
     guard !gleichtAb else { return }
-    let grenze = alleAufEinmal ? Int.max : Self.gleichzeitig
+    let grenze = alleAufEinmal ? Self.imHintergrund : Self.gleichzeitig
     for stueck in plan.fehlend {
       guard laufend.count < grenze else { return }
       if laufend[stueck] == nil { beauftragen(stueck) }

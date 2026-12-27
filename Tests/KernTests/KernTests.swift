@@ -163,6 +163,36 @@ final class SonstigeTests: XCTestCase {
     XCTAssertNil(messung.tokenProSekunde)
   }
 
+  /// TensorFold bekommt nur die neue Frage, sein Denktext muss trotzdem sauber getrennt werden,
+  /// auch wenn die Marken zerteilt ankommen.
+  func testGedankenfilterTrenntZerteilteMarken() {
+    var filter = Gedankenfilter()
+    var ereignisse: [Ereignis] = []
+    for stueck in ["<thi", "nk>\n\n</think>\n\n", "Hallo", " a <b> c <", "think>kurz</th", "ink>Ende <"] {
+      ereignisse += filter.dazu(stueck)
+    }
+    ereignisse += filter.schluss()
+    var (text, gedanken) = ("", "")
+    for ereignis in ereignisse {
+      if case .text(let neu) = ereignis { text += neu }
+      if case .gedanke(let neu) = ereignis { gedanken += neu }
+    }
+    XCTAssertEqual(text, "Hallo a <b> c Ende <")
+    XCTAssertEqual(gedanken, "kurz")
+  }
+
+  func testTensorFoldModelleSindNichtZurWahlFuerDieStufen() {
+    XCTAssertEqual(Modell.Technik.allCases, [.llama, .mlx])
+    let neu = Modell.versuche.filter { $0.tensorfold != nil }
+    XCTAssertEqual(neu.count, 2)
+    for modell in neu {
+      // Gleiche Namen würden sich beim Laden überschreiben.
+      XCTAssertEqual(Set(modell.dateien.map(\.name)).count, modell.dateien.count)
+      XCTAssertTrue(modell.dateien.contains { $0.name == "tokenizer.json" })
+      XCTAssertTrue(modell.dateien.allSatisfy { $0.sha256.count == 64 })
+    }
+  }
+
   /// Ein neues Versuchsmodell darf nicht heißen wie ein entferntes, sonst löscht die App seine Dateien.
   func testVersucheWerdenNichtWeggeraeumt() {
     let zwecke = Modell.versuche.compactMap(\.zweck)

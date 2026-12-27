@@ -76,6 +76,10 @@ final class KIBetrieb {
   {
     didSet { UserDefaults.standard.set(genauigkeit.rawValue, forKey: "rechnen.speicher") }
   }
+  /// Nur TensorFold mit Qwen: die Experten beim Laden auf 2 Bit verkleinern.
+  var experten2Bit: Bool = UserDefaults.standard.bool(forKey: "rechnen.2bit") {
+    didSet { UserDefaults.standard.set(experten2Bit, forKey: "rechnen.2bit") }
+  }
   /// Im Testchat zuletzt gewählt: die Stufe, und ob Denken an war. `nil`: wie das Modell beginnt.
   var versuchDenkstufe: Denkstufe? = UserDefaults.standard.string(forKey: "test.denkstufe").flatMap(Denkstufe.init) {
     didSet { UserDefaults.standard.set(versuchDenkstufe?.rawValue, forKey: "test.denkstufe") }
@@ -84,18 +88,23 @@ final class KIBetrieb {
     didSet { UserDefaults.standard.set(versuchDenken, forKey: "test.denken") }
   }
 
-  private var rechenart: String { "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue)" }
+  private var rechenart: String { "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue) \(experten2Bit)" }
 
   private func eingestellt(_ modell: Modell) -> Modell {
     var modell = modell
     (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (kerne == 0 ? nil : kerne, rechenwerk, genauigkeit)
+    modell.experten2Bit = experten2Bit
     return modell
   }
 
   /// Womit gerechnet wurde, steht bei jedem Messwert.
   func messart(_ stufe: Modell.Stufe) -> String {
     let name = versuch != nil && stufe == .klein ? "Testchat" : "Chat"
-    guard let modell = ziel(stufe).map({ eingestellt($0.modell) }), modell.technik == .llama else { return name }
+    let gerade = ziel(stufe).map { eingestellt($0.modell) }
+    if let familie = gerade?.tensorfold {
+      return "\(name), TensorFold" + (familie == .qwen ? ", Experten \(experten2Bit ? 2 : 4) Bit" : "")
+    }
+    guard let modell = gerade, modell.technik == .llama else { return name }
     let anzahl = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) ?? 4
     // Bei Auto steht dabei, was daraus wurde.
     let werk = rechenwerk == .auto && modell.rechnetAuf == .cpu ? "Auto (CPU)" : rechenwerk.name

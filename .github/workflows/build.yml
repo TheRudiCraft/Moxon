@@ -31,6 +31,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Die Engine für die TensorFold-Versuchsmodelle, nur neu gebaut, wenn sich das Skript ändert.
+      - uses: actions/cache@v4
+        with:
+          path: Pakete/tensorfold/bin
+          key: tensorfold-${{ runner.os }}-${{ hashFiles('Pakete/tensorfold/bauen.sh') }}
+
+      - name: TensorFold bauen
+        run: sh Pakete/tensorfold/bauen.sh
+
       - name: Projekt erzeugen
         run: |
           xcodebuild -version
@@ -66,6 +75,8 @@ jobs:
           test -f "$APP/Frameworks/llama.framework/llama"
           otool -L "$APP/$APP_NAME" | grep -q "@rpath/llama.framework/llama"
           otool -l "$APP/$APP_NAME" | grep -q "@executable_path/Frameworks"
+          # Ohne die TensorFold-Bibliothek fiele ihr Antrieb still weg.
+          strings "$APP/$APP_NAME" | grep -q TF_QWEN4_ROUTED
           codesign --force --sign - "$APP/Frameworks/llama.framework"
           codesign --force --sign - --entitlements Config/App.entitlements "$APP"
           codesign -d --entitlements - --xml "$APP" | grep -q increased-memory-limit

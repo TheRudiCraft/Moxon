@@ -24,6 +24,7 @@ struct Modell: Identifiable, Equatable, Sendable {
       case (.mittel, .mlx): .mittel
       case (.klein, .llama): .kleinLlama
       case (.mittel, .llama): .mittelLlama
+      case (_, .tensorfold): modell(.llama)
       }
     }
     /// Womit die Stufe gerechnet wird, wenn nichts anderes gewählt ist.
@@ -33,11 +34,25 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Womit das Modell gerechnet wird, siehe Antrieb.swift.
   enum Technik: String, Sendable, Codable, CaseIterable, Identifiable {
     case llama, mlx
+    /// Nur für Versuchsmodelle, siehe TensorFoldAntrieb.
+    case tensorfold
+
+    /// Zur Wahl für die beiden Stufen. TensorFold rechnet nur seine eigenen Modelle.
+    static let allCases: [Technik] = [.llama, .mlx]
 
     var id: String { rawValue }
     /// Nur für die versteckte Testseite.
-    var name: String { self == .mlx ? "MLX" : "llama.cpp" }
+    var name: String {
+      switch self {
+      case .llama: "llama.cpp"
+      case .mlx: "MLX"
+      case .tensorfold: "TensorFold"
+      }
+    }
   }
+
+  /// Welche Modellfamilie TensorFold rechnet, danach richten sich seine Schalter.
+  enum TensorFold: Sendable { case qwen, minicpm }
 
   /// Wie genau llama.cpp den berechneten Verlauf speichert. Weniger Bits brauchen weniger RAM.
   enum Genauigkeit: String, Sendable, Codable, CaseIterable, Identifiable {
@@ -58,6 +73,8 @@ struct Modell: Identifiable, Equatable, Sendable {
     let name: String
     let bytes: Int64
     let sha256: String
+    /// Ort im Ablageordner, wenn er anders heißt als die Datei auf dem iPhone.
+    var pfad: String? = nil
   }
 
   let stufe: Stufe
@@ -99,6 +116,12 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Nur für Messungen im Testchat: so viele Prozessorkerne und worauf gerechnet wird.
   var kerne: Int? = nil
   var rechenwerk = Rechenwerk.auto
+  /// Nur bei TensorFold.
+  var tensorfold: TensorFold? = nil
+  /// Nur bei TensorFold mit Qwen, von der Testseite: die Experten beim Laden auf 2 Bit verkleinern.
+  var experten2Bit = false
+  /// So viel Speicherplatz legt die Engine beim ersten Laden zusätzlich an.
+  var zusatzPlatz: Int64 { tensorfold == .qwen ? 2_500_000_000 : 0 }
   /// Worauf wirklich gerechnet wird. Auf Leons iPhone liefen die MoE-Modelle auf dem Prozessor mit
   /// 6 Kernen deutlich schneller als mit der Grafikeinheit (26.12.2026: Bienenelfe 15 statt 8,
   /// Granite 25 statt 15 Token/s).
@@ -143,7 +166,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   }
 
   func adresse(_ datei: Datei) -> URL {
-    URL(string: "https://huggingface.co/\(ablage)/resolve/\(fassung)/\(datei.name)?download=true")!
+    URL(string: "https://huggingface.co/\(ablage)/resolve/\(fassung)/\(datei.pfad ?? datei.name)?download=true")!
   }
 
   static let klein = Modell(
@@ -340,6 +363,133 @@ struct Modell: Identifiable, Equatable, Sendable {
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(
         kannDenken: true, denkenVorgeschrieben: true, vorFrueherer: "<think>\n\n</think>\n\n")),
+    // Mit der Engine TensorFold (Leon, 27.12.2026): die Experten bleiben in den Dateien.
+    tensorfold(
+      .qwen, "tfqwen35", "Qwen4 35B (TensorFold, 3B aktiv)", "Alibaba",
+      "RadixArk/Qwen4-35B-A3B-NVFP4", "7d83fac3c8f038eebf69d6373e332853fb5001a7", qwenDateien,
+      ram: 4_500_000_000),
+    tensorfold(
+      .minicpm, "tfminicpm15", "MiniCPM5 15B (TensorFold, 2,5B aktiv)", "OpenBMB",
+      "ThinkOff/MiniCPM5-15B-A2.5B-NVFP4-experts", "957bde59a6bcebacba1c597597d8c6dffd5dc9d1", minicpmDateien,
+      ram: 2_800_000_000),
+  ]
+
+  private static func tensorfold(
+    _ familie: TensorFold, _ zweck: String, _ name: String, _ anbieter: String, _ ablage: String,
+    _ fassung: String, _ dateien: [Datei], ram: Int64
+  ) -> Modell {
+    var modell = Modell(
+      stufe: .klein, technik: .tensorfold, name: name, anbieter: anbieter, lizenz: "Apache License 2.0",
+      ablage: ablage, fassung: fassung, dateien: dateien, kontext: 4096, temperatur: 0.7, topP: 0.95, topK: 20,
+      ramBedarf: ram, bildBedarf: 0)
+    // Ohne Denken, die Engine stellt es selbst aus.
+    (modell.zweck, modell.tensorfold, modell.chatml) = (zweck, familie, .init())
+    return modell
+  }
+
+  private static let qwenDateien: [Datei] = [
+      Datei(
+        name: "config.json", bytes: 26_083,
+        sha256: "a8ef46632c62dbc4a69372d806da844df0a7add1da899a8c9d4b973666f684e7"),
+      Datei(
+        name: "generation_config.json", bytes: 201,
+        sha256: "fd7aeda4b1c5c23c80381ab32a06bde66a1da9a0266a3ae75eff7395c83a09fc"),
+      Datei(
+        name: "hf_quant_config.json", bytes: 19_278,
+        sha256: "dacf3dea8f63a9bc102a4b87368266b19af6a5d1a15284921ce8e1f2902fe228"),
+      Datei(
+        name: "tokenizer_config.json", bytes: 7_334,
+        sha256: "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15"),
+      Datei(
+        name: "tokenizer.json", bytes: 13_305_274,
+        sha256: "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e", pfad: "tokenizer-compat/tokenizer.json"),
+      Datei(
+        name: "chat_template.jinja", bytes: 11_373,
+        sha256: "50383841da44f207c2963a785171af043576cd160e905140878537cf72dd4e78", pfad: "tokenizer-compat/chat_template.jinja"),
+      Datei(
+        name: "model.safetensors.index.json", bytes: 13_708_825,
+        sha256: "d9a3a102b669ec1be69fb9fd532e4f8dab63a6505240c677ae3a276ab215294c"),
+      Datei(
+        name: "model-00001-of-00011.safetensors", bytes: 4_320_101_152,
+        sha256: "566336d97ebfd9aeb83093cf024d40a73240790201dc6c4010e3aa442f189f63"),
+      Datei(
+        name: "model-00002-of-00011.safetensors", bytes: 4_320_101_160,
+        sha256: "8cb0444328c504137fca8ade50c3b4a9f6220cdd94c4a41e25a0bd77d30d5ab5"),
+      Datei(
+        name: "model-00003-of-00011.safetensors", bytes: 4_320_101_160,
+        sha256: "af172e98b6e71431dcaf0ce3c54c418af3b5771703d15d6bb11c19e52de9d35a"),
+      Datei(
+        name: "model-00004-of-00011.safetensors", bytes: 4_320_101_168,
+        sha256: "082608a9178ef1ef898637e4efcdf538db94a22257f704cc9d359254e13950f3"),
+      Datei(
+        name: "model-00005-of-00011.safetensors", bytes: 3_200_074_952,
+        sha256: "8fbb9547980711d6650a4711561d72df9495c657912726d5c567cf24070a970b"),
+      Datei(
+        name: "model-00006-of-00011.safetensors", bytes: 5_001_858_732,
+        sha256: "ffb28872f4e6b7ded5d607543b3efe7a2e4227997cd6688b8d3a22da18c4899f"),
+      Datei(
+        name: "model-00007-of-00011.safetensors", bytes: 5_003_655_704,
+        sha256: "a9c6ee89bdf9226257a667c6dde66d8a9ae981f1ae8282a8c8937439642b5bd3"),
+      Datei(
+        name: "model-00008-of-00011.safetensors", bytes: 4_985_053_736,
+        sha256: "44312db528b88f06f84f33a2b18a5c8635ecbfa9d56fbfb10ab4474d2564239d"),
+      Datei(
+        name: "model-00009-of-00011.safetensors", bytes: 5_003_360_472,
+        sha256: "268bd47f06b70c160ecd70a151e2ed5cc18c30af3c3b3f939b7841445fc8a307"),
+      Datei(
+        name: "model-00010-of-00011.safetensors", bytes: 4_783_456_968,
+        sha256: "6679357c331d9c9939dfef1ae087a025c5160d9f7583a08cf915c56d92a885ba"),
+      Datei(
+        name: "model-00011-of-00011.safetensors", bytes: 1_620_050_576,
+        sha256: "7b9c7021126ca84d276d0be9e93030d1b747985c794ed360cd7630d307172623"),
+  ]
+
+  private static let minicpmDateien: [Datei] = [
+      Datei(
+        name: "LICENSE", bytes: 11_358,
+        sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
+      Datei(
+        name: "config.json", bytes: 2_343,
+        sha256: "a11ab8f3606c77313c398705b8a09c2454a0c7bb73d2f5afcee790d9fc15d24f"),
+      Datei(
+        name: "generation_config.json", bytes: 213,
+        sha256: "9ac4f32e5f32358697a9f438a3ea89ef80e6ba786c72c49e932f9f21c122fdb1"),
+      Datei(
+        name: "hf_quant_config.json", bytes: 3_010,
+        sha256: "a6a94f52beaf57414ae429375d058bdb1de7b2db6a095bac65acd2ce7e991f58"),
+      Datei(
+        name: "tokenizer.json", bytes: 9_894_271,
+        sha256: "3e065a558a034185fe299917b398685c1facd0169a9eea1e629eb30c171fed81"),
+      Datei(
+        name: "tokenizer_config.json", bytes: 94_391,
+        sha256: "daab558a87488612988d1700dc29b9989cc05b061e67d580cebb48cd81839112"),
+      Datei(
+        name: "special_tokens_map.json", bytes: 551,
+        sha256: "82d96d7a9e6ced037f12394b7ea6a5b02e6ca87e0d11edaa8d60d9be857ce7db"),
+      Datei(
+        name: "chat_template.jinja", bytes: 5_862,
+        sha256: "f921403fdf57b3c8ee5bfef4c8ede0260a80c89e1e4f51b2bf13f5fbdf707a55"),
+      Datei(
+        name: "model.safetensors.index.json", bytes: 3_719_473,
+        sha256: "5a3123e84c474ba4f77c8a132a8b71149dfec81d78e8fa6e8c08b8c622377c2c"),
+      Datei(
+        name: "model-00000-of-00006.safetensors", bytes: 1_512_385_940,
+        sha256: "c9cfe7a6893991e3a6379d9150e256f71c1542dca303c7450826091f38f964cd"),
+      Datei(
+        name: "model-00001-of-00006.safetensors", bytes: 1_510_882_320,
+        sha256: "4f244a2a78019d96386d4eb3b3e4fce8cc40272276373a96c078107685089377"),
+      Datei(
+        name: "model-00002-of-00006.safetensors", bytes: 1_510_886_096,
+        sha256: "b1ecd505432c0e66ba466b9e33b1e5eab44143ba1644d16cbfaa7ef170ec0d27"),
+      Datei(
+        name: "model-00003-of-00006.safetensors", bytes: 1_510_886_368,
+        sha256: "67d22196f41b297e29c7abb0a051a633ec538f7e8b7fbf3b68ca558eed479800"),
+      Datei(
+        name: "model-00004-of-00006.safetensors", bytes: 1_591_192_992,
+        sha256: "2d05941cccd4fcf93ae7f5f487262aae0c0c43556f166da6e657e2fe228cd81c"),
+      Datei(
+        name: "model-00005-of-00006.safetensors", bytes: 2_838_691_860,
+        sha256: "52619a64d0baef61f286c89eaa6d8c27f94587528da93e9d72e9fa8e6eb4ac95"),
   ]
 
   /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells. Niedrig ist der

@@ -451,6 +451,15 @@ private struct Technikabschnitt: View {
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
         + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind."
     ) {
+      Toggle("TensorFold, Qwen: Experten in 2 Bit (schneller, ungenauer)", isOn: Bindable(betrieb).experten2Bit)
+        .padding(.vertical, 6)
+      Text(
+        "Qwen braucht rund 50 GB freien Speicher, mit 2 Bit rund 60 GB. Nach dem Umschalten die App neu starten. "
+          + "Die App offen lassen, solange eine TensorFold-Antwort läuft."
+      )
+      .font(Gestalt.Schrift.klein)
+      .foregroundStyle(Gestalt.Farbe.nebentext)
+      .padding(.bottom, 6)
       ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
         Dateizeile(name: lager.modell.name, lager: lager)
         if lager.stand == .bereit {
