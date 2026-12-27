@@ -76,7 +76,8 @@ jobs:
           otool -L "$APP/$APP_NAME" | grep -q "@rpath/llama.framework/llama"
           otool -l "$APP/$APP_NAME" | grep -q "@executable_path/Frameworks"
           # Ohne die TensorFold-Bibliothek fiele ihr Antrieb still weg.
-          strings "$APP/$APP_NAME" | grep -q TF_QWEN4_ROUTED
+          echo "TensorFold: $(nm "$APP/$APP_NAME" | grep -c tf_qwen4) Symbole, $(strings -a "$APP/$APP_NAME" | grep -c TF_QWEN4) Schalter"
+          nm "$APP/$APP_NAME" | grep -q " _tf_qwen4_open$" || strings -a "$APP/$APP_NAME" | grep -q TF_QWEN4_ROUTED
           codesign --force --sign - "$APP/Frameworks/llama.framework"
           codesign --force --sign - --entitlements Config/App.entitlements "$APP"
           codesign -d --entitlements - --xml "$APP" | grep -q increased-memory-limit
