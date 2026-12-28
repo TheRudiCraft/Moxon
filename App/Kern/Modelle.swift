@@ -24,7 +24,7 @@ struct Modell: Identifiable, Equatable, Sendable {
       case (.mittel, .mlx): .mittel
       case (.klein, .llama): .kleinLlama
       case (.mittel, .llama): .mittelLlama
-      case (_, .tensorfold): modell(.llama)
+      case (_, .tensorfold), (_, .dory): modell(.llama)
       }
     }
     /// Womit die Stufe gerechnet wird, wenn nichts anderes gewählt ist.
@@ -36,8 +36,10 @@ struct Modell: Identifiable, Equatable, Sendable {
     case llama, mlx
     /// Nur für Versuchsmodelle, siehe TensorFoldAntrieb.
     case tensorfold
+    /// Ein zweites llama.cpp nur für Dory, siehe DoryAntrieb.
+    case dory
 
-    /// Zur Wahl für die beiden Stufen. TensorFold rechnet nur seine eigenen Modelle.
+    /// Zur Wahl für die beiden Stufen. TensorFold und Dory rechnen nur ihre eigenen Modelle.
     static let allCases: [Technik] = [.llama, .mlx]
 
     var id: String { rawValue }
@@ -47,6 +49,7 @@ struct Modell: Identifiable, Equatable, Sendable {
       case .llama: "llama.cpp"
       case .mlx: "MLX"
       case .tensorfold: "TensorFold"
+      case .dory: "llama.cpp für Dory"
       }
     }
   }
@@ -122,6 +125,8 @@ struct Modell: Identifiable, Equatable, Sendable {
   var tensorfold: TensorFold? = nil
   /// Nur bei TensorFold mit Qwen, von der Testseite: die Experten beim Laden auf 2 Bit verkleinern.
   var experten2Bit = false
+  /// Nur bei Dory, von der Testseite: wie oft der mittlere Block je Wort läuft, 1 bis 4.
+  var durchlaeufe: Int? = nil
   /// So viel Speicherplatz legt die Engine beim ersten Laden zusätzlich an.
   var zusatzPlatz: Int64 { tensorfold == .qwen ? 2_500_000_000 : 0 }
   /// Worauf wirklich gerechnet wird. Auf Leons iPhone liefen die MoE-Modelle auf dem Prozessor mit
@@ -415,6 +420,19 @@ struct Modell: Identifiable, Equatable, Sendable {
         sha256: "532c329d6c9a350a9d67aa46069397276f2c609e3e676bd1d8ba4d519d7f9773"),
       temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 3_000_000_000,
       chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
+    // Von Leon gewünscht (28.12.2026), mit dem eigenen llama.cpp aus Pakete/dory. NVIDIA nennt nur Englisch
+    // als Sprache. Auswahl wie von NVIDIA.
+    versuch(
+      "dory", "Nemotron Dory 2.0 4B", "NVIDIA", "OpenMDW 1.1",
+      "maternion/Nemotron-Labs-Dory2.0-4B-GGUF", "8741fc13ab9622777d0f4a7c7ca97c2ef20f0465",
+      Datei(
+        name: "NVIDIA-Nemotron-Labs-Dory2.0-4B-Q4_K_M.gguf", bytes: 2_763_124_960,
+        sha256: "ba476fb88f856d329ce98786e26b6574b2c556864f9651132d46a0589b74272c"),
+      temperatur: 1.0, moe: false, ram: 3_000_000_000,
+      chatml: .init(
+        kannDenken: true, denkenVorgeschrieben: true, leererGedanke: "<think></think>",
+        vorFrueherer: "<think></think>"),
+      technik: .dory),
     // Mit der Engine TensorFold (Leon, 27.12.2026): die Experten bleiben in den Dateien.
     tensorfold(
       .qwen, "tfqwen35", "Qwen4 35B (TensorFold, 3B aktiv)", "Alibaba",
@@ -516,10 +534,10 @@ struct Modell: Identifiable, Equatable, Sendable {
   private static func versuch(
     _ zweck: String, _ name: String, _ anbieter: String, _ lizenz: String, _ ablage: String,
     _ fassung: String, _ datei: Datei, temperatur: Float, topP: Float = 0.95, topK: Int = 64,
-    moe: Bool, ram: Int64, chatml: Chatml.Art?
+    moe: Bool, ram: Int64, chatml: Chatml.Art?, technik: Technik = .llama
   ) -> Modell {
     var modell = Modell(
-      stufe: .klein, technik: .llama, name: name, anbieter: anbieter, lizenz: lizenz, ablage: ablage,
+      stufe: .klein, technik: technik, name: name, anbieter: anbieter, lizenz: lizenz, ablage: ablage,
       fassung: fassung, dateien: [datei], kontext: 16_384, temperatur: temperatur, topP: topP, topK: topK,
       // Geschätzt, bei MoE ohne die Experten, die bleiben in der Datei. Auf dem iPhone nicht gemessen.
       ramBedarf: ram, bildBedarf: 0)
