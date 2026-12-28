@@ -37,14 +37,17 @@ xcrun --sdk iphoneos clang++ -c "$hier/dory.cpp" -o "$tmp/dory.o" -std=c++17 -O2
 laden=""
 for a in $(find "$tmp/bau" -name '*.a'); do laden="$laden -force_load $a"; done
 printf '_dory_*\n' > "$tmp/sichtbar.txt"
-xcrun --sdk iphoneos ld -r -arch arm64 -platform_version ios $IOS $IOS -exported_symbols_list "$tmp/sichtbar.txt" \
+xcrun --sdk iphoneos ld -r -d -arch arm64 -platform_version ios $IOS $IOS -exported_symbols_list "$tmp/sichtbar.txt" \
   -o "$tmp/dory_alles.o" "$tmp/dory.o" $laden
+# Ein Feld ohne Anfangswert lässt ld stehen, nmedit versteckt auch das.
+xcrun --sdk iphoneos nm -gU "$tmp/dory_alles.o" | awk 'NF == 3 && $3 ~ /^_dory_/ { print $3 }' >"$tmp/behalten.txt"
+xcrun --sdk iphoneos nmedit -s "$tmp/behalten.txt" "$tmp/dory_alles.o"
 
 mkdir -p "$ziel"
 xcrun --sdk iphoneos libtool -static -o "$ziel/libdory.a" "$tmp/dory_alles.o"
 cp "$hier/dory.h" "$hier/module.modulemap" "$ziel/"
 # Kein Name des zweiten llama.cpp darf nach außen dringen.
-fremd=$(xcrun --sdk iphoneos nm -gU "$ziel/libdory.a" | awk 'NF == 3 && $3 !~ /^_dory_/ { print $3 }' | head -5)
+fremd=$(xcrun --sdk iphoneos nm -gU "$ziel/libdory.a" | awk 'NF == 3 && $3 !~ /^_dory_/ { print $2 " " $3 }' | head -20)
 [ -z "$fremd" ] || { echo "von außen sichtbar: $fremd" >&2; rm -rf "$ziel"; exit 1; }
 ls -l "$ziel"
 rm -rf "$tmp"
