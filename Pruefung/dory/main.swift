@@ -4,6 +4,7 @@
 
 // Lässt App/KI/DoryAntrieb.swift auf Linux mit dem echten Modell auf Deutsch antworten.
 // Aufruf: dorypruefung ORDNER DURCHLÄUFE...
+import CDory
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
@@ -32,6 +33,25 @@ let vorlage = try String(contentsOfFile: "App/Texte/Anweisung.txt", encoding: .u
 let anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date())
 var fehler = 0
 
+// Kommt der Text so zurück, wie er hineinging? Jedes Stück steht in eckigen Klammern.
+do {
+  var grund = [CChar](repeating: 0, count: 400)
+  let datei = ordner.appendingPathComponent(Modell.versuche.first { $0.zweck == "dory" }!.dateien[0].name).path
+  guard let d = dory_oeffnen(datei, 512, 1, 4, false, &grund, 400) else { fatalError("lädt nicht") }
+  sagen("Anfangszeichen: \(dory_anfang(d))")
+  for text in ["Ein Zug braucht für 270 km eineinhalb Stunden.", "Heute ist der 28. Dezember 2026.", "mit den Tomaten"] {
+    var token = [Int32](repeating: 0, count: 200)
+    let anzahl = dory_zerlegen(d, text, Int32(text.utf8.count), false, &token, 200)
+    let stuecke = token.prefix(Int(max(0, anzahl))).map { t -> String in
+      var puffer = [CChar](repeating: 0, count: 64)
+      let n = dory_stueck(d, t, &puffer, 64)
+      return "[" + String(decoding: puffer.prefix(Int(n)).map { UInt8(bitPattern: $0) }, as: UTF8.self) + " \(t)]"
+    }
+    sagen("\(text)\n  -> \(stuecke.joined())")
+  }
+  dory_schliessen(d)
+}
+
 for durchlaeufe in CommandLine.arguments.dropFirst(2).compactMap({ Int($0) }) {
   var modell = Modell.versuche.first { $0.zweck == "dory" }!
   modell.durchlaeufe = durchlaeufe
@@ -49,7 +69,7 @@ for durchlaeufe in CommandLine.arguments.dropFirst(2).compactMap({ Int($0) }) {
   for frage in fragen {
     var a = Auftrag(chat: chat, verlauf: verlauf, frage: Nachricht(rolle: .ich, text: frage.text), anweisung: anweisung)
     a.denken = frage.denken
-    a.hoechstens = 500
+    a.hoechstens = 1500
     let puffer = Puffer()
     let ergebnis = try await ki.antworten(a) { _ in "" } ereignis: {
       if case .text(let stueck) = $0 { puffer.text += stueck }
