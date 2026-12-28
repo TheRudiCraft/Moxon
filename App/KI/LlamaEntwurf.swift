@@ -37,6 +37,9 @@
 
     private(set) var geraten = 0
     private(set) var getroffen = 0
+    /// Für die Prüfung: in wie vielen Runden geraten wurde und wie oft schon das erste Wort galt.
+    nonisolated(unsafe) static var runden = 0
+    nonisolated(unsafe) static var ersteRichtig = 0
 
     private struct Anteil {
       let wort: llama_token
@@ -159,6 +162,10 @@
       let richtig = ergebnis.count - 1
       geraten += entwurf.count
       getroffen += richtig
+      if !entwurf.isEmpty {
+        Self.runden += 1
+        if richtig > 0 { Self.ersteRichtig += 1 }
+      }
       if richtig == entwurf.count, entwurf.count == anzahl {
         weite = min(weite + 1, Self.hoechstens)
       } else if richtig < entwurf.count {

@@ -266,6 +266,28 @@
     private var ohneVorsorge = false
     func ohneVorsorgeAntworten() { ohneVorsorge = true }
 
+    /// Auch nur für die Prüfung: rechnet die letzten `anzahl` Token im Speicher noch einmal einzeln.
+    /// Je Token: wie weit es unter dem besten lag (0 heißt, es war das beste) und wie wahrscheinlich
+    /// es war (als Logarithmus). Danach ist der Gesprächsspeicher wie vorher.
+    func nachrechnen(letzte anzahl: Int) throws -> [(abstand: Float, ln: Float)] {
+      let ids = imSpeicher
+      let anfang = ids.count - anzahl
+      guard anfang > 0, !ids.contains(where: { $0 < 0 }) else { return [] }
+      vergessen()
+      try rechnen(Array(ids[..<anfang]))
+      let woerterzahl = Int(llama_vocab_n_tokens(woerter))
+      return try ids[anfang...].map { wort in
+        guard let logits = llama_get_logits_ith(lauf, -1) else { throw Llamafehler.rechnen }
+        var beste = logits[0]
+        for i in 1..<woerterzahl where logits[i] > beste { beste = logits[i] }
+        var summe: Float = 0
+        for i in 0..<woerterzahl { summe += exp(logits[i] - beste) }
+        let ergebnis = (abstand: beste - logits[Int(wort)], ln: logits[Int(wort)] - beste - log(summe))
+        try rechnen([wort])
+        return ergebnis
+      }
+    }
+
     // MARK: Vorauslesen
 
     func vorauslesen(_ auftrag: Auftrag) async {
