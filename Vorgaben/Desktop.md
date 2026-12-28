@@ -20,7 +20,8 @@ Der Mac rechnet, das iPhone ist nur der Chat. Gedacht für Leute mit wenig Speic
 
 - **Moxon**: chatten wie auf dem iPhone, auf Macs mit 16 GB oder mehr auch mit größeren Modellen. Über diese App läuft auch die Verbindung zum iPhone.
 - **Moxon Code**: etwas wie Claude Code, mit eigenen Code-Modellen. Wird später extra geplant.
-- Unterstützt werden sollen die Macs, die offiziell Sonoma beziehungsweise Sequoia können.
+- Offiziell unterstützt ab macOS Sequoia (15). Dass die MacBook Air von 2018 und 2019 damit wegfallen, ist in Ordnung.
+- Später soll es Moxon auch für Windows-PCs geben.
 - Unterwegs später vielleicht über iCloud, sonst über Tailscale (im Gespräch als "TSG" verstanden).
 - Leons Geräte: Mac mini 2018 (Intel), MacBook Pro 2014 (Intel), bald MacBook Air M1.
 
@@ -56,9 +57,15 @@ Das ist alles eine Grundidee, noch nichts davon ist geplant.
 
 ### Welches macOS
 
-- Vorschlag: ab **Sequoia (15)**. Die Formel-Bibliothek SwaTex verlangt macOS 15, für Sonoma müsste man sie ändern oder ersetzen. llama.cpp liefe schon ab 13.3.
+- Leon (28.12.2026): ab **Sequoia (15)**. Die Formel-Bibliothek SwaTex verlangt macOS 15, für Sonoma müsste man sie ändern oder ersetzen. llama.cpp liefe schon ab 13.3.
 - Gegenüber Sonoma fallen damit nur die MacBook Air von 2018 und 2019 weg.
-- Das MacBook Pro 2014 kommt offiziell nur bis Big Sur (11) und ist damit draußen.
+- Das MacBook Pro 2014 kommt offiziell nur bis Big Sur (11). Leons Gerät läuft gepatcht mit macOS 26, darauf ginge die App dann wohl auch, ohne Zusage.
+
+### Windows (später)
+
+- Die Oberfläche aus SwiftUI gibt es dort nicht, die muss neu gebaut werden.
+- llama.cpp, die Modelldateien und die Anweisung lassen sich weiter benutzen. Ob `App/Kern` mit Swift unter Windows baut, ist zu prüfen.
+- Deshalb die Verbindung zum iPhone von Anfang an so festlegen, dass sie nicht an Apple hängt. Dann passt derselbe Weg später auch für den PC.
 
 ### Unterwegs
 
