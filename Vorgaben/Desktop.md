@@ -50,7 +50,7 @@ Das ist alles eine Grundidee, noch nichts davon ist geplant.
 
 - Echtes Tempo, Koppeln im WLAN und Ruhezustand zeigt nur ein echter Mac. Dafür gibt es Leons Mac mini (Intel) und bald das MacBook Air (Apple Chip).
 - Ohne bezahltes Apple-Entwicklerkonto (99 $ im Jahr) lässt sich die Mac-App nicht beglaubigen. macOS blockt sie beim ersten Start, man muss sie in den Systemeinstellungen freigeben.
-- Keine Meldung "fertig" aufs iPhone, wenn die App zu ist. Dafür bräuchte es Apples Push-Dienst, also das bezahlte Konto und einen Server.
+- Keine Meldung "fertig" aufs iPhone, wenn die App zu ist. Dafür braucht es Apples Push-Dienst, also das bezahlte Konto. Ein eigener Server wäre nicht nötig, wenn die Meldung über iCloud (CloudKit) läuft.
 - Ein schlafender Mac ist nicht erreichbar. Die App kann den Schlaf verhindern, ein zugeklapptes MacBook schläft trotzdem.
 - Gast-WLANs, Firmennetze und VPNs verhindern oft, dass sich die Geräte finden.
 - Intel: macOS 27 läuft nur auf Apple Chips. Intel-Macs bleiben auf Sequoia oder Tahoe, der Mac mini 2018 auf Sequoia. Ob Xcode 27 noch für Intel baut, ist zu prüfen.
@@ -69,7 +69,8 @@ Das ist alles eine Grundidee, noch nichts davon ist geplant.
 
 ### Unterwegs
 
-- iCloud (CloudKit) geht nur mit dem bezahlten Apple-Entwicklerkonto.
+- Leon (28.12.2026): für unterwegs können wir Tailscale nehmen.
+- iCloud (CloudKit) braucht nur beim Entwickler das bezahlte Konto, Nutzer nur ihre normale Apple-ID. Das gilt aber nur für App Store, TestFlight oder eine beglaubigte Mac-App. Über SideStore wird die App mit der kostenlosen Apple-ID des Nutzers neu unterschrieben, damit geht iCloud nicht.
 - Tailscale ist für Privatleute kostenlos und braucht keinen eigenen Server. Dafür braucht man dort ein Konto, und das iPhone kann nur ein VPN gleichzeitig. Bonjour geht darüber nicht, der QR-Code sollte deshalb auch die Adresse des Macs enthalten.
 
 ### Zur Sicherheit
