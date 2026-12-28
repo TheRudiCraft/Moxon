@@ -26,6 +26,9 @@ final class Zentrale {
   private(set) var ordner: [Chatordner] = []
   /// Der offene Chat.
   private(set) var gespraech: Gespraech!
+  /// Der Chat auf der Testseite, solange er offen ist. Steht hier und nicht in der Ansicht: Ein
+  /// Blatt bekommt Änderungen an `@State` der Seite darunter nicht immer mit, es blieb beim Ladekreis.
+  private(set) var testchat: Gespraech?
   /// Chats, in denen noch eine Antwort läuft, obwohl sie nicht mehr offen sind.
   @ObservationIgnored private var laufende: [UUID: Gespraech] = [:]
   @ObservationIgnored private let schreiber = DispatchQueue(label: "Archiv", qos: .utility)
@@ -60,18 +63,20 @@ final class Zentrale {
   }
 
   /// Der Chat auf der Testseite: wie ein privater, nur mit einem Versuchsmodell.
-  func testgespraech() -> Gespraech {
+  func testchatBeginnen() {
     // Manche Versuchsmodelle beginnen mit eingeschaltetem Denken, außer du hattest es ausgeschaltet.
     let format = betrieb.versuch?.modell.chatml
     // Ohne eigenes Format ist es Gemma, das kann Denken auch.
     let denken = format?.kannDenken != false && (betrieb.versuchDenken ?? (format?.startStufe != nil))
     let test = Gespraech(Unterhaltung(stufe: .klein, denken: denken, privat: true), zentrale: self)
     test.istTest = true
-    return test
+    testchat = test
   }
 
   /// Vom Testchat bleibt nichts übrig.
-  func testgespraechWegwerfen(_ test: Gespraech) {
+  func testchatSchliessen() {
+    guard let test = testchat else { return }
+    testchat = nil
     vorleser.stoppen()
     test.verwerfen()
     test.entwurfVerwerfen()

@@ -374,9 +374,8 @@ private struct Technikabschnitt: View {
   @Environment(Zentrale.self) private var zentrale
 
   private var stufen: [Modell.Stufe] { Modell.Stufe.allCases }
-  /// Das Versuchsmodell, dessen Testchat offen ist, und das Gespräch darin.
+  /// Das Versuchsmodell, dessen Testchat offen ist. Das Gespräch darin hält die Zentrale.
   @State private var testlager: Modelllager?
-  @State private var testgespraech: Gespraech?
 
   var body: some View {
     let betrieb = zentrale.betrieb
@@ -500,7 +499,7 @@ private struct Technikabschnitt: View {
     ) {
       if let testlager {
         // Unter dem Namen des Versuchsmodells antwortet nie ein anderes.
-        Blatt { Testchat(name: testlager.modell.name, gespraech: betrieb.versuch === testlager ? testgespraech : nil) }
+        Blatt { Testchat(name: testlager.modell.name, gespraech: betrieb.versuch === testlager ? zentrale.testchat : nil) }
       }
     }
     .onChange(of: testlager?.modell.kennung) { testchatUmschalten() }
@@ -509,8 +508,7 @@ private struct Technikabschnitt: View {
   /// Macht die KI passend zu dem, was gerade offen ist. Hängt nur an `testlager`: Das Schließen
   /// meldet iOS erst nach der Bewegung, da kann der Testchat schon wieder offen sein.
   private func testchatUmschalten() {
-    if let testgespraech { zentrale.testgespraechWegwerfen(testgespraech) }
-    testgespraech = nil
+    zentrale.testchatSchliessen()
     let lager = testlager
     Task {
       await zentrale.betrieb.versuchen(lager)
@@ -518,8 +516,8 @@ private struct Technikabschnitt: View {
       guard testlager === lager else { return }
       if lager == nil {
         zentrale.betrieb.vorladen(zentrale.gespraech.chat.stufe)
-      } else if testgespraech == nil {
-        testgespraech = zentrale.testgespraech()
+      } else if zentrale.testchat == nil {
+        zentrale.testchatBeginnen()
       }
     }
   }
