@@ -116,6 +116,8 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Nur für Messungen im Testchat: so viele Prozessorkerne und worauf gerechnet wird.
   var kerne: Int? = nil
   var rechenwerk = Rechenwerk.auto
+  /// MTP, von der Testseite: die Datei des Hilfsmodells, mit dem gerechnet werden soll.
+  var hilfsdatei: URL? = nil
   /// Nur bei TensorFold.
   var tensorfold: TensorFold? = nil
   /// Nur bei TensorFold mit Qwen, von der Testseite: die Experten beim Laden auf 2 Bit verkleinern.
@@ -164,6 +166,37 @@ struct Modell: Identifiable, Equatable, Sendable {
       fassung: fassung, dateien: [datei], kontext: kontext, temperatur: temperatur, topP: topP, topK: topK,
       ramBedarf: 0, bildBedarf: 0)
     teil.zweck = "bild"
+    return teil
+  }
+
+  /// Googles MTP-Hilfsmodell zu den vier Gemma-4-Dateien, ein eigener kleiner Download.
+  var hilfsmodell: Modell? {
+    let datei: Datei
+    switch ablage {
+    case "unsloth/gemma-4-E2B-it-GGUF":
+      datei = Datei(
+        name: "mtp-gemma-4-E2B-it.gguf", bytes: 97_817_664,
+        sha256: "9eba819938efccfd6044f8af84e3bbfddc639a2bcf32ebc36420e6a649191919")
+    case "unsloth/gemma-4-E4B-it-GGUF":
+      datei = Datei(
+        name: "mtp-gemma-4-E4B-it.gguf", bytes: 98_653_248,
+        sha256: "b6a723115efa510d3b3215db1e26790dae84cd08c2134a764f3d194f1f0c3376")
+    case "unsloth/gemma-4-E2B-it-qat-GGUF":
+      datei = Datei(
+        name: "mtp-gemma-4-E2B-it.gguf", bytes: 59_235_648,
+        sha256: "586f2460b909008640981ec34060aa864e03c144fbabfb3173c4335087e4aae0")
+    case "unsloth/gemma-4-E4B-it-qat-GGUF":
+      datei = Datei(
+        name: "mtp-gemma-4-E4B-it.gguf", bytes: 59_678_016,
+        sha256: "423074e537504b4f9ec5eafed5c639fac82c96631626efccacdd3c4039b20605")
+    default:
+      return nil
+    }
+    var teil = Modell(
+      stufe: stufe, technik: technik, name: name + ", Hilfsmodell", anbieter: anbieter, lizenz: lizenz, ablage: ablage,
+      fassung: fassung, dateien: [datei], kontext: kontext, temperatur: temperatur, topP: topP, topK: topK,
+      ramBedarf: 0, bildBedarf: 0)
+    teil.zweck = "mtp"
     return teil
   }
 

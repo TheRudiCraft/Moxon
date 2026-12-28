@@ -3,7 +3,7 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
-// Aufruf: llamapruefung ORDNER [form | e2b | wachsen klein-oder-Versuch | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR]
+// Aufruf: llamapruefung ORDNER [form | e2b | wachsen klein-oder-Versuch | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR | mtp WAHL]
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
@@ -165,6 +165,91 @@ func laden(_ modell: Modell) async throws -> LlamaAntrieb {
   try await ki.laden(modell, ordner: ordner)
   sagen("geladen in \(Int(-beginn.timeIntervalSinceNow)) s")
   return ki
+}
+
+// MTP: dieselben Fragen mit und ohne Hilfsmodell. Ohne Zufall muss dasselbe herauskommen.
+if was == "mtp" {
+  var modell: Modell
+  switch CommandLine.arguments[3] {
+  case "mittel": modell = .mittelLlama
+  case "qat": modell = .kleinQAT
+  case "mittelqat": modell = Modell.versuche.first { $0.zweck == "e4bqat" }!
+  default: modell = .kleinLlama
+  }
+  let datei = ordner.appending(path: modell.hilfsmodell!.dateien[0].name)
+  let system = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
+  let rechner = Werkzeugliste.rechner
+  let erste = "Meine Katze heißt Minka, sie ist sieben Jahre alt und frisst am liebsten Thunfisch."
+  let verlauf = [
+    Nachricht(rolle: .ich, text: erste), Nachricht(rolle: .ki, text: "Das klingt nach einer feinen Katze."),
+  ]
+  let faelle: [(String, (Bool) -> Auftrag)] = [
+    ("Erklärung", { _ in auftrag("Erklär mir in ein paar Sätzen, warum der Himmel blau ist.", anweisung: system) }),
+    ("Liste", { _ in auftrag("Zähle die Zahlen von 1 bis 30 auf, durch Kommas getrennt.", anweisung: system) }),
+    ("Folgefrage", { _ in auftrag("Wie heißt meine Katze und wie alt ist sie?", verlauf: verlauf, anweisung: system) }),
+    ("Denken", { _ in
+      var a = auftrag("Ein Zug braucht für 270 km eineinhalb Stunden. Wie schnell ist er?", anweisung: system)
+      a.denken = true
+      return a
+    }),
+    ("Werkzeug", { _ in
+      var a = auftrag("Was ist 4738 mal 91?")
+      a.werkzeuge = [rechner]
+      return a
+    }),
+  ]
+  var ergebnisse: [[String]] = [[], []]
+  var summe = [(token: 0, dauer: 0.0), (token: 0, dauer: 0.0)]
+  for (stelle, mit) in [false, true].enumerated() {
+    var m = modell
+    m.temperatur = 0
+    m.hilfsdatei = mit ? datei : nil
+    sagen("\n== \(modell.name), \(mit ? "mit" : "ohne") MTP, ohne Zufall")
+    let ki = try await laden(m)
+    for (name, bauen) in faelle {
+      let (p, e) = try await fragen(ki, bauen(mit), werkzeugantwort: "431158")
+      ergebnisse[stelle].append(p.gedanken + "|" + p.text)
+      if let w = e.messung { summe[stelle] = (summe[stelle].token + w.token, summe[stelle].dauer + w.schreibdauer) }
+      if name == "Folgefrage" { pruefen(p.text.contains("Minka") && (p.text.contains("7") || p.text.contains("sieben")), "Folgefrage") }
+      if name == "Werkzeug" { pruefen(!p.aufrufe.isEmpty && p.text.filter(\.isNumber).contains("431158"), "Werkzeug benutzt") }
+      if mit, name == "Erklärung" { pruefen((e.messung?.mtpGetroffen ?? 0) > 0, "MTP hat richtig geraten") }
+    }
+    await ki.entladen()
+    await ki.verwerfen()
+  }
+  for (nummer, (name, _)) in faelle.enumerated() {
+    let gleich = ergebnisse[0][nummer] == ergebnisse[1][nummer]
+    sagen("\(name): \(gleich ? "gleich" : "VERSCHIEDEN")")
+    if !gleich { sagen("  ohne: \(ergebnisse[0][nummer].suffix(200))\n  mit:  \(ergebnisse[1][nummer].suffix(200))") }
+  }
+  // Zahlen vom Prozessor hier, auf dem iPhone rechnet die Grafikeinheit.
+  for (stelle, wort) in ["ohne", "mit"].enumerated() {
+    sagen("TEMPO \(wort) MTP: \(String(format: "%.1f", Double(summe[stelle].token) / max(summe[stelle].dauer, 0.001))) Token/s")
+  }
+  // Mit Zufall wie in der App, dazu verschieden weit raten, und ein voller Gesprächsspeicher.
+  for (hoechstens, grenze, kontext) in [(6, Float(0.3), 16_384), (3, 0.3, 16_384), (6, 0.6, 16_384), (6, 0.3, 1280)] {
+    Entwurf.hoechstens = hoechstens
+    Entwurf.grenze = grenze
+    var m = modell
+    (m.hilfsdatei, m.kontext) = (datei, kontext)
+    sagen("\n== Mit Zufall, höchstens \(hoechstens), Grenze \(grenze), Kontext \(kontext)")
+    let ki = try await laden(m)
+    if kontext < 2048 { await ki.ohneVorsorgeAntworten() }
+    let vorher = Protokoll.gemeinsam.gewachsen
+    let (p, e) = try await fragen(
+      ki, auftrag("Erzähl mir ausführlich, wie ein Tag auf einem Bauernhof abläuft.", anweisung: system), zeigen: false)
+    sagen(p.text.suffix(500).description)
+    sagen("  [\(e.ende)] \(e.messung?.zeile ?? "keine Messung")")
+    pruefen(e.ende == .fertig, "Antwort ist fertig geworden")
+    if kontext < 2048 { pruefen(Protokoll.gemeinsam.gewachsen > vorher, "mitten in der Antwort gewachsen") }
+    // Gleich noch eine Frage: Der Speicher muss nach dem Raten noch stimmen.
+    let gesagt = [Nachricht(rolle: .ich, text: "Erzähl mir ausführlich, wie ein Tag auf einem Bauernhof abläuft."), Nachricht(rolle: .ki, text: p.text)]
+    let (q, _) = try await fragen(ki, auftrag("Worum ging es gerade? Ein Satz.", verlauf: gesagt, anweisung: system))
+    pruefen(q.text.lowercased().contains("bauernhof"), "Folgefrage nach langer Antwort")
+    await ki.entladen()
+    await ki.verwerfen()
+  }
+  exit(fehler == 0 ? 0 : 1)
 }
 
 // Absturz auf Leons iPhone (27.12.2026, Build 67): Wurde der Gesprächsspeicher mitten in einer

@@ -31,6 +31,8 @@
     private var gemerkt: Gemerkt?
     /// Der Bildteil, nur während eine Antwort mit Bildern entsteht.
     private var sehen: OpaquePointer?
+    /// MTP, nur im Testchat: das Hilfsmodell, das mitrechnet.
+    private var entwurf: Entwurf?
 
     private struct Zwischenstand {
       let ids: [llama_token]
@@ -126,6 +128,13 @@
       Protokoll.gemeinsam.schreiben(
         "llama: \(platz) Token, Gesprächsspeicher \(modell.genauigkeit.name), "
           + "\(Speicherbericht.gemeinsam.bytes / 1_000_000) MB, Fenster \(llama_model_n_swa(daten))")
+      if let datei = modell.hilfsdatei {
+        var hilfe = llama_model_default_params()
+        hilfe.n_gpu_layers = angaben.n_gpu_layers
+        entwurf = Entwurf(pfad: datei.path, angaben: hilfe)
+        if entwurf == nil { Protokoll.gemeinsam.schreiben("llama: MTP-Hilfsmodell ließ sich nicht laden") }
+        entwurfAnbinden()
+      }
 
       if let gemerkt, gemerkt.kennung == modell.kennung, gemerkt.genauigkeit == modell.genauigkeit,
         gemerkt.ids.count < platz, zustandSetzen(gemerkt.daten, flags: 0)
@@ -137,7 +146,20 @@
       gemerkt = nil
     }
 
+    /// Nach jedem neuen Kontext: das Hilfsmodell wieder dazuhängen.
+    private func entwurfAnbinden() {
+      guard let entwurf, let lauf, let modell else { return }
+      if entwurf.anbinden(lauf, rahmen: Self.angaben(platz, modell)) {
+        Protokoll.gemeinsam.schreiben("llama: MTP an")
+      } else {
+        Protokoll.gemeinsam.schreiben("llama: MTP geht nicht, rechnet ohne")
+        self.entwurf = nil
+      }
+    }
+
     func entladen() async {
+      // Zuerst, sein Kontext hängt an unserem.
+      entwurf = nil
       if let lauf, let modell, imSpeicher.count >= 1000, let daten = zustand(flags: 0, hoechstens: 700_000_000) {
         gemerkt = Gemerkt(kennung: modell.kennung, genauigkeit: modell.genauigkeit, ids: imSpeicher, daten: daten)
         llama_free(lauf)
@@ -161,6 +183,12 @@
     private static func rahmen(
       _ daten: OpaquePointer, groesse: Int, modell: Modell
     ) -> OpaquePointer? {
+      let rahmen = angaben(groesse, modell)
+      Speicherbericht.gemeinsam.leeren()
+      return llama_init_from_model(daten, rahmen)
+    }
+
+    private static func angaben(_ groesse: Int, _ modell: Modell) -> llama_context_params {
       var rahmen = llama_context_default_params()
       rahmen.n_ctx = UInt32(groesse)
       rahmen.n_batch = 512
@@ -177,8 +205,7 @@
       case .fuenf: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q5_0, GGML_TYPE_Q5_0)
       case .vier: (rahmen.type_k, rahmen.type_v) = (GGML_TYPE_Q4_0, GGML_TYPE_Q4_0)
       }
-      Speicherbericht.gemeinsam.leeren()
-      return llama_init_from_model(daten, rahmen)
+      return rahmen
     }
 
     private var platz: Int { lauf.map { Int(llama_n_ctx($0)) } ?? 0 }
@@ -194,11 +221,13 @@
       let ids = imSpeicher
       let inhalt = ids.isEmpty ? nil : zustand(flags: 0, hoechstens: .max)
       let alt = platz
+      entwurf?.abhaengen()
       llama_free(lauf)
       lauf =
         Self.rahmen(daten, groesse: neu, modell: modell) ?? Self.rahmen(daten, groesse: alt, modell: modell)
       imSpeicher = []
       guard lauf != nil else { throw Llamafehler.rechnen }
+      entwurfAnbinden()
       if let inhalt, zustandSetzen(inhalt, flags: 0) {
         imSpeicher = ids
       } else if !ids.isEmpty {
@@ -475,6 +504,7 @@
         werte.waerme = waermeVorher == waermeJetzt ? waermeJetzt : "\(waermeVorher), danach \(waermeJetzt)"
         werte.kv = Speicherbericht.gemeinsam.bytes
         werte.zeiten = auftrag.messen ? gesamt.zeiten : nil
+        (werte.mtpGeraten, werte.mtpGetroffen) = (gesamt.geraten, gesamt.getroffen)
         werte.geraet = Speicherbericht.gemeinsam.grafikbericht
         messung = werte
       }
@@ -783,6 +813,7 @@
     private func neuAufbauen() throws {
       guard let daten, let modell else { throw Llamafehler.rechnen }
       let groesse = max(platz, 4096)
+      entwurf?.abhaengen()
       llama_free(lauf)
       lauf = nil
       imSpeicher = []
@@ -790,6 +821,7 @@
       Thread.sleep(forTimeInterval: 3)
       lauf = Self.rahmen(daten, groesse: groesse, modell: modell)
       guard lauf != nil else { throw Llamafehler.rechnen }
+      entwurfAnbinden()
       Protokoll.gemeinsam.schreiben("llama: nach dem Fehler neu aufgebaut, iPhone \(Geraet.waerme)")
     }
 
@@ -823,6 +855,9 @@
       var aufruf: String?
       var schrieb = false
       var zeiten = Antwortmessung.Tokenzeiten()
+      /// MTP: so viele Wörter geraten, so viele davon richtig.
+      var geraten = 0
+      var getroffen = 0
 
       mutating func dazu(_ runde: Ausbeute) {
         ende = runde.ende
@@ -834,6 +869,8 @@
         nachgeladen += runde.nachgeladen
         schrieb = schrieb || runde.schrieb
         zeiten.dazu(runde.zeiten)
+        geraten += runde.geraten
+        getroffen += runde.getroffen
       }
     }
 
@@ -869,7 +906,7 @@
       // eine zweite Kette: Sobald eine am Rechengang hängt, lässt llama.cpp auf dem Prozessor die
       // dort erledigten Schritte aus, und das erste Wort käme ohne Auswahl (Absturz).
       // Nach dem Vergrößern des Gesprächsspeichers wählt wieder der Prozessor.
-      var rechengang = wahlAufGrafik && temperatur > 0 && !waechter.anders ? try kette() : nil
+      var rechengang = wahlAufGrafik && temperatur > 0 && !waechter.anders && entwurf == nil ? try kette() : nil
       var angehaengt: OpaquePointer?
       var rechengangVorbei = false
       /// Der Speicher ist fast voll und ließ sich nicht vergrößern.
@@ -904,6 +941,12 @@
       /// Hält den Anfang der Antwort, solange er noch ein Werkzeugaufruf sein könnte.
       var sieb = Aufrufsieb(werkzeuge: werkzeuge)
       var anfang = ""
+      // MTP rät mehrere Wörter auf einmal. Nicht mit den Strafen nach einer Schleife, die hängen
+      // an jedem einzelnen Wort.
+      var mtp = !waechter.anders && entwurf?.beginnen(topK: modell.topK, topP: modell.topP, temperatur: temperatur) == true
+      /// Von MTP schon gewählt. Alle bis auf das letzte sind auch schon gerechnet.
+      var vorrat: [llama_token] = []
+      let (geratenVorher, getroffenVorher) = (entwurf?.geraten ?? 0, entwurf?.getroffen ?? 0)
 
       while true {
         if Task.isCancelled || halt.angehalten {
@@ -926,7 +969,9 @@
         }
         let vorWahl = ContinuousClock.now
         let vorab = angehaengt != nil && llama_get_sampled_token_ith(lauf, -1) >= 0
-        let naechstes = llama_sampler_sample(vorab ? rechengang : wahl, lauf, -1)
+        let ausVorrat = !vorrat.isEmpty
+        let naechstes = ausVorrat ? vorrat.removeFirst() : llama_sampler_sample(vorab ? rechengang : wahl, lauf, -1)
+        let gerechnet = ausVorrat && !vorrat.isEmpty
         // Nach dem ersten Wort: ab dem nächsten Rechengang wird dort gewählt.
         if angehaengt == nil, !rechengangVorbei, let kette = rechengang {
           if llama_set_sampler(lauf, 0, kette) {
@@ -1001,7 +1046,7 @@
         // Keine feste Grenze für die Länge. Schluss ist erst, wenn der Platz wirklich aus ist.
         // Vergrößert wird erst hier, nach der Wortauswahl: Ein neuer Speicher hat noch nichts
         // gerechnet, aus ihm ließe sich kein Wort wählen (Absturz). Das Rechnen gleich darunter füllt ihn.
-        if imSpeicher.count > platz - 768, !knapp {
+        if imSpeicher.count > platz - 768, !knapp, !gerechnet {
           // Vor dem Abbauen des alten Speichers abhängen.
           if angehaengt != nil { _ = llama_set_sampler(lauf, 0, nil) }
           (angehaengt, rechengangVorbei) = (nil, true)
@@ -1014,7 +1059,15 @@
         let vorRechnen = ContinuousClock.now
         if messen { ausbeute.zeiten.uebergabe += nachWahl.duration(to: vorRechnen) / .seconds(1) }
         do {
-          try rechnen([naechstes])
+          if gerechnet {
+            imSpeicher.append(naechstes)
+          } else if mtp, !fertig, let neu = entwurf?.runde(erstes: naechstes, stelle: imSpeicher.count) {
+            imSpeicher.append(naechstes)
+            vorrat = neu
+          } else {
+            mtp = false
+            try rechnen([naechstes])
+          }
           bisher.append(.token([naechstes]))
         } catch Llamafehler.rechnen where versuche < 2 {
           versuche += 1
@@ -1039,6 +1092,12 @@
           }
         }
       }
+      // Geraten, aber nicht mehr gebraucht: wieder aus dem Speicher.
+      if entwurf != nil, Int(llama_memory_seq_pos_max(llama_get_memory(lauf), 0)) >= imSpeicher.count {
+        _ = llama_memory_seq_rm(llama_get_memory(lauf), 0, llama_pos(imSpeicher.count), -1)
+      }
+      ausbeute.geraten = (entwurf?.geraten ?? 0) - geratenVorher
+      ausbeute.getroffen = (entwurf?.getroffen ?? 0) - getroffenVorher
       // Ohne Schlusszeichen: trotzdem als Aufruf nehmen. Sonst war es doch nur Text.
       if ausbeute.aufruf == nil, ausbeute.ende == .fertig, ausbeute.eingriff == nil, let roh {
         ausbeute.aufruf = String(decoding: roh, as: UTF8.self)

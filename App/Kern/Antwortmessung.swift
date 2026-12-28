@@ -48,6 +48,9 @@ struct Antwortmessung: Equatable, Sendable {
   var zeiten: Tokenzeiten?
   /// Beim Schreiben aus Dateien nachgeladene Bytes, nur llama.cpp.
   var nachgeladen: Int64 = 0
+  /// Nur mit MTP: so viele Wörter hat das Hilfsmodell geraten, so viele davon galten.
+  var mtpGeraten = 0
+  var mtpGetroffen = 0
   /// Wie warm das iPhone dabei war, leer wenn nicht gemessen.
   var waerme = ""
   /// Was llama.cpp beim Laden über die Grafikeinheit gemeldet hat.
@@ -68,6 +71,7 @@ struct Antwortmessung: Equatable, Sendable {
       tempo, bisErstesWort, token, gelesen, wiederverwendet, Int(ramSpitze / 1_000_000))
     let ende = denkende.map { ", Denken beendet: \($0.text)" } ?? ""
     let lage = waerme.isEmpty ? "" : ", \(nachgeladen / 1_000_000) MB nachgeladen, \(waerme)"
-    return (gedacht > 0 ? text + ", \(gedacht) Token gedacht" + ende : text) + lage
+    let mtp = mtpGeraten > 0 ? ", MTP \(mtpGetroffen) von \(mtpGeraten) richtig geraten" : ""
+    return (gedacht > 0 ? text + ", \(gedacht) Token gedacht" + ende : text) + lage + mtp
   }
 }
