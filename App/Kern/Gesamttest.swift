@@ -46,7 +46,8 @@ enum Gesamttest {
     var denken = true
     /// Jede Aufgabe mit und ohne MTP. Sonst nur ohne.
     var mtp = true
-    var alleStufen = false
+    /// Die angekreuzten Speicherstufen. `nil`: die, die gerade eingestellt ist.
+    var stufen: [Modell.Genauigkeit]? = nil
     var runden = 1
   }
 
@@ -75,7 +76,7 @@ enum Gesamttest {
   /// Die Modelle wechseln sich bei jeder Aufgabe ab, damit keines nur das kühle oder nur das heiße
   /// iPhone erwischt. Jede zweite Runde läuft rückwärts.
   static func plan(_ modelle: [Modellangabe], _ auswahl: Auswahl, genauigkeit: Modell.Genauigkeit) -> [Schritt] {
-    let stufen = auswahl.alleStufen ? Kerntest.stufen(alle: true) : [genauigkeit]
+    let stufen = auswahl.stufen.map { gewaehlt in Modell.Genauigkeit.allCases.filter(gewaehlt.contains) } ?? [genauigkeit]
     var runde: [Schritt] = []
     var paar = 0
     for aufgabe in aufgaben {
@@ -139,7 +140,7 @@ enum Gesamttest {
       return Gesamttest.richtig(schritt.aufgabe, antwort)
     }
 
-    var warGedrosselt: Bool { !waermeStart.isEmpty && waermeStart != "normal" }
+    var warWarm: Bool { !waermeStart.isEmpty && waermeStart != "normal" }
   }
 
   /// Der Stand eines Tests, damit er nach einer Unterbrechung weitergehen kann.
@@ -184,14 +185,25 @@ enum Gesamttest {
     let geprueft: Int
     let erstesWort: Double?
     let laeufe: Int
-    let gedrosselt: Int
+    let warm: Int
+    /// Die heißeste Stufe in den gewerteten Läufen: "kühl", "warm", "heiß", "zu heiß" oder "-".
+    let waerme: String
+    /// Hat iOS in einem davon gebremst?
+    let bremst: Bool
   }
 
   /// Gewertet wird das warme iPhone, so läuft es im Alltag.
   static func gewertet(_ laeufe: [Lauf]) -> [Lauf] {
     let gueltig = laeufe.filter { $0.fehler == nil && $0.tempo != nil }
-    let warm = gueltig.filter(\.warGedrosselt)
+    let warm = gueltig.filter(\.warWarm)
     return warm.isEmpty ? gueltig : warm
+  }
+
+  /// So meldet `Geraet.waerme` die Stufen von iOS, von kühl bis zu heiß. Ab der dritten bremst iOS.
+  private static let waermestufen = ["normal", "leicht warm", "heiß, iOS bremst", "zu heiß"]
+
+  private static func heisseste(_ laeufe: [Lauf]) -> Int? {
+    laeufe.flatMap { [$0.waermeStart, $0.waermeEnde] }.compactMap(waermestufen.firstIndex).max()
   }
 
   static func mittel(_ werte: [Double]) -> Double? {
@@ -224,10 +236,12 @@ enum Gesamttest {
       let alle = gruppen[name] ?? []
       let zaehlen = gewertet(alle)
       let urteile = alle.compactMap(\.richtig)
+      let stufe = heisseste(zaehlen)
       return Zeile(
         titel: name, tempo: mittel(zaehlen.compactMap(\.tempo)), richtig: urteile.filter { $0 }.count,
         geprueft: urteile.count, erstesWort: mittel(zaehlen.compactMap(\.erstesWort)), laeufe: alle.count,
-        gedrosselt: alle.filter(\.warGedrosselt).count)
+        warm: alle.filter(\.warWarm).count, waerme: stufe.map { ["kühl", "warm", "heiß", "zu heiß"][$0] } ?? "-",
+        bremst: (stufe ?? 0) >= 2)
     }
   }
 
@@ -255,10 +269,12 @@ enum Gesamttest {
   }
 
   static func bericht(_ laeufe: [Lauf]) -> String {
-    var bericht = ["Zusammenfassung (Token/s im Mittel, richtig, Sekunden bis zum ersten Wort, Läufe, davon warm):"]
+    var bericht = [
+      "Zusammenfassung (Token/s im Mittel, richtig, Sekunden bis zum ersten Wort, Läufe, davon warm, heißeste Stufe, hat iOS gebremst):"
+    ]
     bericht += zeilen(laeufe).map {
       "\($0.titel): \($0.tempo.map(zahl) ?? "-"), \($0.richtig) von \($0.geprueft), "
-        + "\($0.erstesWort.map(zahl) ?? "-"), \($0.laeufe), \($0.gedrosselt)"
+        + "\($0.erstesWort.map(zahl) ?? "-"), \($0.laeufe), \($0.warm), \($0.waerme), \($0.bremst ? "ja" : "nein")"
     }
     let vergleich = mtpVergleich(laeufe)
     if !vergleich.isEmpty { bericht += ["", "MTP je Aufgabe:"] + vergleich }

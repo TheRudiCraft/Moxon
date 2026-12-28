@@ -356,22 +356,52 @@ final class GesamttestTests: XCTestCase {
     XCTAssertEqual(plan.prefix(3).map(\.modell), ["a", "a", "b"])
     XCTAssertEqual(plan.filter { $0.modell == "a" }.prefix(4).map(\.mtp), [false, true, true, false])
     XCTAssertEqual(Set(plan.map(\.genauigkeit)), [.vier])
-    var auswahl = Gesamttest.Auswahl(denken: false, mtp: false, alleStufen: true, runden: 2)
+    var auswahl = Gesamttest.Auswahl(denken: false, mtp: false, stufen: Modell.Genauigkeit.allCases, runden: 2)
     let klein = Gesamttest.plan(zwei, auswahl, genauigkeit: .vier)
     XCTAssertEqual(klein.count, Gesamttest.aufgaben.count * 2 * 4 * 2)
     XCTAssertFalse(klein.contains { $0.denken || $0.mtp == true })
     XCTAssertEqual(klein.last?.modell, klein.first?.modell)
     XCTAssertEqual(klein.last?.runde, 2)
     // Ein Modell, das immer denkt, läuft auch ohne den Schalter.
-    auswahl.alleStufen = false
+    auswahl.stufen = nil
     let immer = Gesamttest.Modellangabe(kennung: "c", name: "C", denkweisen: [true], hatMTP: false)
     XCTAssertEqual(Gesamttest.plan([immer], auswahl, genauigkeit: .voll).count, Gesamttest.aufgaben.count * 2)
     // Ohne wählbare Speicherstufen läuft ein Modell auch mit dem Schalter nur einmal je Aufgabe.
     let fest = Gesamttest.Modellangabe(kennung: "t", name: "T", denkweisen: [false], hatMTP: false, hatStufen: false)
-    auswahl.alleStufen = true
+    auswahl.stufen = Modell.Genauigkeit.allCases
     XCTAssertEqual(Gesamttest.plan([fest], auswahl, genauigkeit: .vier).count, Gesamttest.aufgaben.count * 2)
     XCTAssertEqual(Gesamttest.kurzname("Gemma 4 E2B QAT"), "E2B QAT")
     XCTAssertEqual(Gesamttest.kurzname("Bienenelfe Mini 12B (MoE, 0,65B aktiv)"), "Bienenelfe Mini 12B")
+  }
+
+  func testSpeicherstufenEinzelnWaehlbar() {
+    var auswahl = Gesamttest.Auswahl(denken: false, mtp: false, stufen: [.vier, .voll])
+    let plan = Gesamttest.plan(zwei, auswahl, genauigkeit: .acht)
+    XCTAssertEqual(plan.count, Gesamttest.aufgaben.count * 2 * 2)
+    XCTAssertEqual(plan.prefix(4).map(\.genauigkeit), [.voll, .voll, .vier, .vier])
+    auswahl.stufen = []
+    XCTAssertTrue(Gesamttest.plan(zwei, auswahl, genauigkeit: .acht).isEmpty)
+  }
+
+  /// Ein Stand aus Build 106 kannte noch den Schalter für alle Stufen.
+  func testAelterStandBleibtLesbar() throws {
+    let alt = #"{"denken":true,"mtp":true,"alleStufen":false,"runden":2}"#
+    let auswahl = try JSONDecoder().decode(Gesamttest.Auswahl.self, from: Data(alt.utf8))
+    XCTAssertNil(auswahl.stufen)
+    XCTAssertEqual(auswahl.runden, 2)
+  }
+
+  func testWaermeInDerTabelle() {
+    let plan = Gesamttest.plan(zwei, .init(), genauigkeit: .vier)
+    func zeile(_ start: String, _ ende: String) -> Gesamttest.Zeile {
+      Gesamttest.zeilen([Gesamttest.Lauf(schritt: plan[0], tempo: 20, waermeStart: start, waermeEnde: ende)])[0]
+    }
+    XCTAssertEqual(zeile("normal", "normal").waerme, "kühl")
+    XCTAssertEqual(zeile("normal", "leicht warm").waerme, "warm")
+    XCTAssertFalse(zeile("normal", "leicht warm").bremst)
+    XCTAssertEqual(zeile("leicht warm", "heiß, iOS bremst").waerme, "heiß")
+    XCTAssertTrue(zeile("leicht warm", "heiß, iOS bremst").bremst)
+    XCTAssertEqual(zeile("", "").waerme, "-")
   }
 
   func testPruefbareAufgaben() {

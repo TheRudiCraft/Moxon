@@ -19,6 +19,9 @@ struct Gesamttestseite: View {
       modelle.filter { lager in zentrale.betrieb.mtpPaare.contains { $0.modell === lager } }.map(\.modell.kennung))
   }
 
+  /// Ohne eigene Wahl die eingestellte Speicherstufe.
+  private var stufen: [Modell.Genauigkeit] { auswahl.stufen ?? [zentrale.betrieb.genauigkeit] }
+
   private var gewaehlteModelle: [Modelllager] { modelle.filter { wahl.contains($0.modell.kennung) } }
 
   /// Sonst würde dem Test etwas fehlen, ohne dass man es merkt.
@@ -65,12 +68,26 @@ struct Gesamttestseite: View {
         Group {
           Toggle("Auch mit Denken", isOn: $auswahl.denken)
           Toggle("Mit und ohne MTP", isOn: $auswahl.mtp)
-          Toggle("Alle vier Speicherstufen: voll, 8, 5, 4 Bit", isOn: $auswahl.alleStufen)
+          Text("Speicherstufen, eine oder mehrere")
+          HStack(spacing: 8) {
+            ForEach(Modell.Genauigkeit.allCases) { stufe in
+              Toggle(stufe.name, isOn: Binding(
+                get: { stufen.contains(stufe) },
+                set: { an in
+                  auswahl.stufen = Modell.Genauigkeit.allCases.filter { $0 == stufe ? an : stufen.contains($0) }
+                }))
+            }
+          }
+          .toggleStyle(.button)
           Stepper("Runden: \(auswahl.runden)", value: $auswahl.runden, in: 1...3)
         }
         .padding(.vertical, 3)
         .disabled(laeuft)
-        Text("\(plan.count) Läufe, etwa \(Gesamttest.minuten(plan)) Minuten. Abbrechen und später weitermachen geht.")
+        Text(
+          stufen.isEmpty
+            ? "Wähle mindestens eine Speicherstufe."
+            : "\(plan.count) Läufe, etwa \(Gesamttest.minuten(plan)) Minuten. Abbrechen und später weitermachen geht."
+        )
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.vertical, 10)
         HStack(spacing: 14) {
@@ -95,7 +112,9 @@ struct Gesamttestseite: View {
       }
       if !stand.laeufe.isEmpty {
         Tabellenansicht(tabelle: Self.tabelle(Gesamttest.zeilen(stand.laeufe))).messeBreite().padding(.bottom, 12)
-        Text("Token je Sekunde auf dem warmen iPhone, höher ist schneller. Richtig: geprüfte Antworten. In der Datei steht MTP auch je Aufgabe.")
+        Text(
+          "Token je Sekunde auf dem warmen iPhone, höher ist schneller. Richtig: geprüfte Antworten. Wärme: die heißeste Stufe dabei. Bremst: Der Haken heißt, iOS hat mindestens einmal gebremst. Speicher: \(Set(stand.laeufe.map(\.schritt.genauigkeit)).map(\.name).sorted().joined(separator: ", ")). Alles je Lauf steht in der Datei."
+        )
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.bottom, 12)
         Button("Alles als Datei teilen") { teilen(stand) }
@@ -119,10 +138,14 @@ struct Gesamttestseite: View {
   private static func tabelle(_ zeilen: [Gesamttest.Zeile]) -> Textaufbau.Tabelle {
     func zelle(_ text: String) -> [Textaufbau.Lauf] { [Textaufbau.Lauf(text: text)] }
     return Textaufbau.Tabelle(
-      kopf: ["", "Token/s", "richtig"].map(zelle),
-      seiten: [.links, .rechts, .rechts],
+      kopf: ["", "Token/s", "richtig", "Wärme", "bremst"].map(zelle),
+      seiten: [.links, .rechts, .rechts, .links, .mitte],
       zeilen: zeilen.map {
-        [$0.titel, $0.tempo.map(Gesamttest.zahl) ?? "-", $0.geprueft > 0 ? "\($0.richtig)/\($0.geprueft)" : "-"].map(zelle)
+        [
+          // Untereinander, sonst passen die Spalten nicht auf das iPhone.
+          $0.titel.replacingOccurrences(of: ", ", with: "\n"), $0.tempo.map(Gesamttest.zahl) ?? "-",
+          $0.geprueft > 0 ? "\($0.richtig)/\($0.geprueft)" : "-", $0.waerme, $0.bremst ? "✓" : "-",
+        ].map(zelle)
       })
   }
 }
