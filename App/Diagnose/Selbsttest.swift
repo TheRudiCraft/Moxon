@@ -30,6 +30,8 @@
         // Für Bedienung/: Die KI ist da, und es gibt schon ein paar Chats.
         zentrale.betrieb.lager[.klein]?.vortaeuschen(.bereit)
         zentrale.betrieb.versuchslager.first?.vortaeuschen(.bereit)
+        // Ein MoE-Modell für den Kerne-Test.
+        zentrale.betrieb.versuchslager.first { $0.modell.expertenAufSpeicher }?.vortaeuschen(.bereit)
         zentrale.betrieb.mtpPaare.forEach { $0.hilfe.vortaeuschen(.bereit) }
         if zentrale.chats.isEmpty { beispiele(zentrale) }
       }

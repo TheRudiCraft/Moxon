@@ -19,8 +19,16 @@ enum Kerntest {
   /// So viele Token schreibt jeder Lauf, damit alle gleich viel zu tun haben.
   static let token = 200
 
-  static let einstellungen: [Einstellung] = [Modell.Genauigkeit.acht, .vier].flatMap { genauigkeit in
-    [2, 4, 6].map { Einstellung(kerne: $0, genauigkeit: genauigkeit) }
+  /// Der Gesprächsspeicher im normalen Test, und mit dem Schalter alle Stufen.
+  static func stufen(alle: Bool) -> [Modell.Genauigkeit] { alle ? [.voll, .acht, .fuenf, .vier] : [.acht, .vier] }
+
+  static func einstellungen(alle: Bool) -> [Einstellung] {
+    stufen(alle: alle).flatMap { genauigkeit in [2, 4, 6].map { Einstellung(kerne: $0, genauigkeit: genauigkeit) } }
+  }
+
+  /// Ob die Läufe aus dem großen Test stammen. Er beginnt mit voller Genauigkeit.
+  static func alleStufen(_ laeufe: [Lauf]) -> Bool {
+    laeufe.contains { !stufen(alle: false).contains($0.einstellung.genauigkeit) }
   }
 
   static let frage =
@@ -28,7 +36,8 @@ enum Kerntest {
 
   /// Jede Runde in anderer Folge: vorwärts, rückwärts und ab der Mitte. So läuft keine
   /// Einstellung immer auf dem kühlen oder immer auf dem warmen iPhone.
-  static func reihenfolge() -> [(einstellung: Einstellung, runde: Int)] {
+  static func reihenfolge(alle: Bool) -> [(einstellung: Einstellung, runde: Int)] {
+    let einstellungen = einstellungen(alle: alle)
     let halb = einstellungen.count / 2
     let folgen = [einstellungen, einstellungen.reversed(), Array(einstellungen[halb...] + einstellungen[..<halb])]
     return (0..<runden).flatMap { runde in folgen[runde % folgen.count].map { (einstellung: $0, runde: runde + 1) } }
@@ -44,7 +53,34 @@ enum Kerntest {
     var waermeStart = ""
     var waermeEnde = ""
     var fehler: String?
+    /// Was geschrieben wurde, abgeschnitten nach `token` Token.
+    var antwort: String?
+    /// Alle Messwerte in einer Zeile.
+    var messung: String?
   }
+
+  /// Eine Prüffrage je Stufe des Gesprächsspeichers, damit man die Qualität sieht.
+  struct Pruefung: Codable, Equatable, Sendable {
+    var genauigkeit: Modell.Genauigkeit
+    var name: String
+    var frage: String
+    var antwort = ""
+    var messung: String?
+    var fehler: String?
+  }
+
+  static let pruefToken = 700
+  static let prueffragen: [(name: String, frage: String)] = [
+    ("Rechnen", Tempotest.zugfrage),
+    (
+      "Zahlen merken",
+      "Merk dir: Am 14. März fuhr Anna um 16:45 Uhr mit dem Zug 4827 nach Freiburg. Sie saß in Wagen 7 auf Platz 61, das Ticket kostete 38,90 €. Ihr Bruder Tom kam erst um 19:12 Uhr mit dem Zug 4872 an und zahlte 42,10 €. Nenne mir Annas Zugnummer, Wagen und Platz, und rechne aus, was beide Tickets zusammen gekostet haben."
+    ),
+    (
+      "Deutsch",
+      "Schreib eine freundliche, aber bestimmte E-Mail an meinen Vermieter: Die Heizung ist seit drei Tagen ausgefallen, und ich möchte, dass bis Freitag jemand kommt."
+    ),
+  ]
 
   struct Zeile: Equatable {
     let einstellung: Einstellung
@@ -58,7 +94,7 @@ enum Kerntest {
 
   /// Je Einstellung eine Zeile, in fester Reihenfolge. Läufe ohne Messwert zählen nicht.
   static func zeilen(_ laeufe: [Lauf]) -> [Zeile] {
-    einstellungen.compactMap { einstellung in
+    einstellungen(alle: true).compactMap { einstellung in
       let eigene = laeufe.filter { $0.einstellung == einstellung && $0.fehler == nil }
       let werte = eigene.compactMap(\.schreiben)
       guard let mitte = Tempotest.mitte(werte), let unten = werte.min(), let oben = werte.max() else { return nil }
@@ -72,7 +108,7 @@ enum Kerntest {
   /// jeder anderen, ist es ein Sieg. Sonst liegt der Abstand in der Schwankung.
   static func fazit(_ laeufe: [Lauf]) -> String {
     let zeilen = zeilen(laeufe)
-    guard zeilen.count == einstellungen.count, zeilen.allSatisfy({ $0.laeufe >= runden }),
+    guard zeilen.count == einstellungen(alle: alleStufen(laeufe)).count, zeilen.allSatisfy({ $0.laeufe >= runden }),
       let beste = zeilen.max(by: { $0.schreiben < $1.schreiben })
     else { return "Noch nicht alle Läufe fertig." }
     let gleichauf = zeilen.filter { $0.einstellung != beste.einstellung && $0.hoechster >= beste.niedrigster }
@@ -99,5 +135,24 @@ enum Kerntest {
         + (lauf.fehler.map { ", FEHLER: \($0)" } ?? "")
     }
     return bericht.joined(separator: "\n")
+  }
+
+  /// Alles zum Weitergeben: die Messwerte, die Antworten auf die Prüffragen nebeneinander und jede
+  /// Antwort aus dem Tempotest.
+  static func datei(kopf: String, _ laeufe: [Lauf], _ pruefungen: [Pruefung]) -> String {
+    var teile = [kopf, bericht(laeufe), "", "===== Prüffragen ====="]
+    for frage in prueffragen {
+      teile += ["", "--- \(frage.name) ---", frage.frage]
+      for pruefung in pruefungen where pruefung.name == frage.name {
+        teile += ["", "[\(pruefung.genauigkeit.name)] \(pruefung.messung ?? "")"]
+        if let fehler = pruefung.fehler { teile.append("FEHLER: \(fehler)") }
+        teile.append(pruefung.antwort)
+      }
+    }
+    teile += ["", "===== Antworten aus dem Tempotest =====", "Frage: \(frage)"]
+    for lauf in laeufe {
+      teile += ["", "--- \(lauf.einstellung.name), Runde \(lauf.runde) ---", lauf.messung ?? "", lauf.antwort ?? ""]
+    }
+    return teile.joined(separator: "\n")
   }
 }

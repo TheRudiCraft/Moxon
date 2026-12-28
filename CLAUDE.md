@@ -69,7 +69,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 - `App/Lager`: Dateien der KI laden, prüfen, importieren, angehängte Dateien lesen.
 - `App/Diagnose`: Protokoll, Messwerte, Kontext-Test und 20 Fragen (`Pruefstand`), Selbsttest.
 - Kontext-Test und 20 Fragen sind nur vorübergehend (Leon, 25.12.2026) und kommen wieder raus, wenn Leon es sagt. Sie stehen in `Pruefstand`, `App/Kern/Testreihen.swift` und `Testseite.swift`, nichts anderes darauf aufbauen.
-- Kerne-Test für MoE-Modelle (Leon, 27.12.2026, vorübergehend wie die anderen Tests): `App/Kern/Kerntest.swift`, `App/Diagnose/Kernlauf.swift`, `App/Ansichten/Seiten/Kerntestseite.swift`. 2, 4, 6 Kerne mal 8 und 4 Bit, dreimal abwechselnd, je 200 Token. Von Hand gemessene Einzelläufe schwankten um mehrere Token/s, ein Sieger zählt nur ohne Überschneidung.
+- Kerne-Test für MoE-Modelle (Leon, 27.12.2026, vorübergehend wie die anderen Tests): `App/Kern/Kerntest.swift`, `App/Diagnose/Kernlauf.swift`, `App/Ansichten/Seiten/Kerntestseite.swift`. 2, 4, 6 Kerne mal 8 und 4 Bit, dreimal abwechselnd, je 200 Token. Schalter für alle Speicherstufen (auch voll und 5 Bit), danach je Stufe drei Prüffragen ohne Zufall, „Alles als Datei teilen“ gibt Messwerte und Antworten heraus (Leon, 28.12.2026). Von Hand gemessene Einzelläufe schwankten um mehrere Token/s, ein Sieger zählt nur ohne Überschneidung.
 - `App/Fremdes`: highlight.js und Readability als fertige Dateien.
 - `Pruefung/`: lässt den echten KI-Teil auf Linux mit dem echten Modell chatten. `Bedienung/`: tippt und wischt im Simulator.
 - `project.yml`: XcodeGen baut daraus das Xcode-Projekt, das nicht im Repo liegt. Paketfassungen dort, in `simulator.yml`, `Package.swift` und `Pruefung/Package.swift` gleich halten, danach `scripts/lizenzen.py` laufen lassen.

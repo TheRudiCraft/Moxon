@@ -219,6 +219,31 @@ final class Bedienung: XCTestCase {
     foto("mtptest-fertig")
   }
 
+  /// Der Kerne-Test läuft durch und gibt seine Datei zum Teilen heraus.
+  func testKerneTest() {
+    starten()
+    app.buttons["Menü"].tap()
+    app.buttons["Einstellungen"].tap()
+    XCTAssertTrue(app.buttons["Petrol"].waitForExistence(timeout: 5))
+    app.swipeUp()
+    app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Version'")).firstMatch.press(forDuration: 1.4)
+    XCTAssertTrue(app.navigationBars["Testseite"].waitForExistence(timeout: 3))
+    let weiter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kerne-Test'")).firstMatch
+    for _ in 0..<15 where !(weiter.exists && weiter.isHittable) { app.swipeUp() }
+    weiter.tap()
+    let start = app.buttons["Test starten"]
+    XCTAssertTrue(start.waitForExistence(timeout: 5))
+    start.tap()
+    XCTAssertTrue(app.buttons["Abbrechen"].waitForExistence(timeout: 5))
+    XCTAssertTrue(start.waitForExistence(timeout: 420), "Der Test wird fertig")
+    let teilen = app.buttons["Alles als Datei teilen"]
+    for _ in 0..<5 where !(teilen.exists && teilen.isHittable) { app.swipeUp() }
+    foto("kerntest-fertig")
+    teilen.tap()
+    XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10), "Das Teilen-Blatt geht auf")
+    foto("kerntest-teilen")
+  }
+
   /// Sehr große Schrift, wie sie Menschen mit schlechten Augen einstellen.
   func testGrosseSchrift() {
     starten(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])

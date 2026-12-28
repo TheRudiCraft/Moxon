@@ -296,18 +296,40 @@ final class DenkenTests: XCTestCase {
 
 final class KerntestTests: XCTestCase {
   func testJedeEinstellungGleichOftUndAbwechselnd() {
-    let folge = Kerntest.reihenfolge()
-    XCTAssertEqual(folge.count, Kerntest.einstellungen.count * Kerntest.runden)
-    for einstellung in Kerntest.einstellungen {
-      XCTAssertEqual(folge.filter { $0.einstellung == einstellung }.count, Kerntest.runden)
+    for alle in [false, true] {
+      let einstellungen = Kerntest.einstellungen(alle: alle)
+      XCTAssertEqual(einstellungen.count, alle ? 12 : 6)
+      let folge = Kerntest.reihenfolge(alle: alle)
+      XCTAssertEqual(folge.count, einstellungen.count * Kerntest.runden)
+      for einstellung in einstellungen {
+        XCTAssertEqual(folge.filter { $0.einstellung == einstellung }.count, Kerntest.runden)
+      }
+      let erste = (0..<Kerntest.runden).map { folge[$0 * einstellungen.count].einstellung }
+      XCTAssertEqual(Set(erste).count, Kerntest.runden)
     }
-    let erste = (0..<Kerntest.runden).map { folge[$0 * Kerntest.einstellungen.count].einstellung }
-    XCTAssertEqual(Set(erste).count, Kerntest.runden)
+  }
+
+  func testGrosserTestWirdErkanntUndDateiEnthaeltAlles() {
+    let folge = Kerntest.reihenfolge(alle: true)
+    var laeufe = folge.map {
+      Kerntest.Lauf(einstellung: $0.einstellung, runde: $0.runde, schreiben: 10, antwort: "Ein Motor", messung: "10 Token/s")
+    }
+    XCTAssertTrue(Kerntest.alleStufen(Array(laeufe.prefix(1))))
+    XCTAssertEqual(Kerntest.zeilen(laeufe).count, 12)
+    XCTAssertEqual(Kerntest.fazit(Array(laeufe.dropLast())), "Noch nicht alle Läufe fertig.")
+    XCTAssertTrue(Kerntest.fazit(laeufe).contains("Kein klarer Sieger"))
+    laeufe[0].antwort = "Erste Antwort"
+    let pruefung = Kerntest.Pruefung(
+      genauigkeit: .fuenf, name: "Rechnen", frage: Tempotest.zugfrage, antwort: "Um 10:17 Uhr")
+    let datei = Kerntest.datei(kopf: "Kopf", laeufe, [pruefung])
+    for stueck in ["Kopf", "[5 Bit]", "Um 10:17 Uhr", "Erste Antwort", "Zahlen merken", "2 Kerne, Voll, Runde 1"] {
+      XCTAssertTrue(datei.contains(stueck), stueck)
+    }
   }
 
   func testSiegerNurOhneUeberschneidung() {
     func laeufe(_ tempo: (Kerntest.Einstellung, Int) -> Double) -> [Kerntest.Lauf] {
-      Kerntest.reihenfolge().map {
+      Kerntest.reihenfolge(alle: false).map {
         Kerntest.Lauf(einstellung: $0.einstellung, runde: $0.runde, schreiben: tempo($0.einstellung, $0.runde), lesen: 50)
       }
     }
