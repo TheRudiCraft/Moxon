@@ -190,6 +190,11 @@ final class Bedienung: XCTestCase {
 
   func testTestchatMitVorauslesen() { testchat(["-experiment.vorauslesen", "YES"]) }
 
+  /// Das normale Modell lädt noch oder liest noch voraus: Der Testchat muss trotzdem aufgehen.
+  func testTestchatWaehrendDesLadens() { testchat(["-test.traege", "laden"]) }
+
+  func testTestchatWaehrendDesVorauslesens() { testchat(["-experiment.vorauslesen", "YES", "-test.traege", "lesen"]) }
+
   /// Sehr große Schrift, wie sie Menschen mit schlechten Augen einstellen.
   func testGrosseSchrift() {
     starten(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])

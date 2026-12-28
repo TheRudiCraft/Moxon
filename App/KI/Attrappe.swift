@@ -12,6 +12,16 @@
   actor Attrappe: Antrieb {
     nonisolated let rechnet = DispatchGroup()
     private var geladen = false
+    /// Für Bedienung/: "laden" oder "lesen", dann dauert das erste Mal davon ewig.
+    private var traege = UserDefaults.standard.string(forKey: "test.traege")
+
+    private func bremsen(_ wo: String) async throws {
+      guard traege == wo else { return }
+      traege = nil
+      try await Task.sleep(for: .seconds(600))
+    }
+
+    func vorauslesen(_ auftrag: Auftrag) async { try? await bremsen("lesen") }
     private var stopp = false
 
     /// Worauf die Attrappe reagiert. Das erste Stichwort, das in der Frage vorkommt, zählt.
@@ -84,6 +94,7 @@
     ]
 
     func laden(_ modell: Modell, ordner: URL) async throws {
+      try await bremsen("laden")
       try await Task.sleep(for: .seconds(0.6))
       geladen = true
     }
