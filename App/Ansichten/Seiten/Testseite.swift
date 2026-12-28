@@ -469,6 +469,7 @@ private struct Technikabschnitt: View {
     ) {
       Toggle("Mit Hilfsmodell (MTP)", isOn: Bindable(betrieb).mtp)
         .padding(.vertical, 6)
+      Weiter(titel: "MTP-Dauertest (auch heiß)") { MTPtestseite() }
       ForEach(betrieb.mtpPaare, id: \.hilfe.modell.kennung) { paar in
         Dateizeile(name: paar.modell.modell.name, lager: paar.modell)
         Dateizeile(name: paar.hilfe.modell.name, lager: paar.hilfe)

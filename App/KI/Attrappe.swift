@@ -12,6 +12,8 @@
   actor Attrappe: Antrieb {
     nonisolated let rechnet = DispatchGroup()
     private var geladen = false
+    /// Ob das Modell mit Hilfsmodell (MTP) geladen wurde.
+    private var mitHilfe = false
     /// Für Bedienung/: "laden" oder "lesen", dann dauert das erste Mal davon ewig.
     private var traege = UserDefaults.standard.string(forKey: "test.traege")
 
@@ -97,6 +99,7 @@
       try await bremsen("laden")
       try await Task.sleep(for: .seconds(0.6))
       geladen = true
+      mitHilfe = modell.hilfsdatei != nil
     }
 
     func entladen() async { geladen = false }
@@ -136,12 +139,12 @@
         try? await Task.sleep(for: .milliseconds(25))
       }
       if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
-      return Antwortergebnis(
-        ende: stopp ? .gestoppt : .fertig,
-        messung: Antwortmessung(
-          bisErstesWort: 0.1, schreibdauer: Double(geschrieben) * 0.025, token: geschrieben,
-          gelesen: auftrag.frage.text.count / 4, wiederverwendet: auftrag.verlauf.count * 10,
-          ramSpitze: Geraet.ram().jetzt))
+      var messung = Antwortmessung(
+        bisErstesWort: 0.1, schreibdauer: Double(geschrieben) * 0.025, token: geschrieben,
+        gelesen: auftrag.frage.text.count / 4, wiederverwendet: auftrag.verlauf.count * 10,
+        ramSpitze: Geraet.ram().jetzt)
+      if mitHilfe { (messung.mtpGeraten, messung.mtpGetroffen) = (10, 6) }
+      return Antwortergebnis(ende: stopp ? .gestoppt : .fertig, messung: messung)
     }
 
     func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String {

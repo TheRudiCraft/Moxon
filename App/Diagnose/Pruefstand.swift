@@ -19,6 +19,8 @@ final class Pruefstand {
   var tempolaeufe: [String: [Tempotest.Lauf]] = [:]
   /// Ergebnisse des Kerne-Tests je Modell, siehe Kernlauf.swift.
   var kernlaeufe: [String: [Kerntest.Lauf]] = [:]
+  /// Ergebnisse des MTP-Dauertests je Modell, siehe MTPlauf.swift.
+  var mtplaeufe: [String: [MTPtest.Lauf]] = [:]
   /// Ergebnisse je Stufe und Technik, damit MLX und llama.cpp nebeneinander stehen bleiben.
   private var kontexte: [String: [Kontexttest.Ergebnis]] = [:]
   private var antworten: [String: [Testfrage.Ergebnis]] = [:]

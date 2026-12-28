@@ -320,3 +320,46 @@ final class KerntestTests: XCTestCase {
     XCTAssertEqual(Kerntest.zeilen(klar).count, 6)
   }
 }
+
+final class MTPtestTests: XCTestCase {
+  private func laeufe(_ anzahl: Int, heissAb: Int, _ tempo: (Bool, Int) -> Double) -> [MTPtest.Lauf] {
+    (0..<anzahl).map { stelle in
+      let mit = MTPtest.mit(stelle)
+      return MTPtest.Lauf(
+        mit: mit, zustand: stelle >= heissAb ? .heiss : .kuehl, schreiben: tempo(mit, stelle), geraten: mit ? 100 : 0,
+        getroffen: mit ? 60 : 0)
+    }
+  }
+
+  func testMitUndOhneWechselnAb() {
+    XCTAssertEqual((0..<8).map(MTPtest.mit), [false, true, true, false, false, true, true, false])
+  }
+
+  func testLaeuftBisBeideOftGenugHeissWaren() {
+    var bisher: [MTPtest.Lauf] = []
+    while MTPtest.weiter(bisher) { bisher = laeufe(bisher.count + 1, heissAb: 4) { _, _ in 20 } }
+    XCTAssertEqual(bisher.count, 12)
+    let nieHeiss = laeufe(MTPtest.hoechstens - 1, heissAb: 99) { _, _ in 20 }
+    XCTAssertTrue(MTPtest.weiter(nieHeiss))
+    XCTAssertFalse(MTPtest.weiter(laeufe(MTPtest.hoechstens, heissAb: 99) { _, _ in 20 }))
+    var kaputt = laeufe(2, heissAb: 0) { _, _ in 20 }
+    kaputt[0].fehler = "nein"
+    XCTAssertTrue(MTPtest.weiter(kaputt))
+    kaputt[1].fehler = "nein"
+    XCTAssertFalse(MTPtest.weiter(kaputt))
+  }
+
+  func testFazitZaehltNurHeiss() {
+    // Kühl ist MTP hier langsamer, heiß schneller.
+    let klar = laeufe(12, heissAb: 4) { mit, stelle in (mit == (stelle >= 4) ? 25 : 18) + Double(stelle % 2) * 0.1 }
+    XCTAssertTrue(MTPtest.fazit(klar).contains("schneller"), MTPtest.fazit(klar))
+    XCTAssertTrue(MTPtest.fazit(klar).contains("Das ist sicher"))
+    let knapp = laeufe(12, heissAb: 4) { _, stelle in 20 + Double(stelle) }
+    XCTAssertTrue(MTPtest.fazit(knapp).contains("überschneiden sich."))
+    XCTAssertTrue(MTPtest.fazit(laeufe(8, heissAb: 4) { _, _ in 20 }).contains("zu wenige"))
+    XCTAssertTrue(MTPtest.fazit(laeufe(4, heissAb: 99) { _, _ in 20 }).contains("Noch keine"))
+    XCTAssertEqual(MTPtest.zeilen(klar).map(\.name), ["kühl, ohne", "kühl, mit", "heiß, ohne", "heiß, mit"])
+    XCTAssertEqual(MTPtest.zeilen(klar)[1].richtig, 0.6)
+    XCTAssertNil(MTPtest.zeilen(klar)[0].richtig)
+  }
+}

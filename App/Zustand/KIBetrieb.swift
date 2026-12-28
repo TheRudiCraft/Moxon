@@ -66,6 +66,8 @@ final class KIBetrieb {
   var mtp: Bool = UserDefaults.standard.object(forKey: "test.mtp") as? Bool ?? true {
     didSet { UserDefaults.standard.set(mtp, forKey: "test.mtp") }
   }
+  /// Nur der MTP-Dauertest legt für jeden Lauf fest, ob das Hilfsmodell mitrechnet.
+  @ObservationIgnored var mtpVorgabe: Bool?
   /// Was zuletzt verlangt wurde. Umschalten dauert, in der Zeit kann schon der nächste Wunsch kommen.
   @ObservationIgnored private var versuchVerlangt: Modelllager?
   // Von der Testseite. Gilt für alle Chats und bleibt auch nach einem Neustart.
@@ -114,7 +116,7 @@ final class KIBetrieb {
 
   /// Das Hilfsmodell, mit dem der Testchat gerade rechnen soll.
   private var hilfsdatei: URL? {
-    guard mtp, let versuch, let paar = mtpPaare.first(where: { $0.modell === versuch }), paar.hilfe.stand == .bereit
+    guard mtpVorgabe ?? mtp, let versuch, let paar = mtpPaare.first(where: { $0.modell === versuch }), paar.hilfe.stand == .bereit
     else { return nil }
     return paar.hilfe.ordner.appending(path: paar.hilfe.modell.dateien[0].name)
   }
