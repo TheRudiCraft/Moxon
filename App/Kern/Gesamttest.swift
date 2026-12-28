@@ -57,6 +57,8 @@ enum Gesamttest {
     /// Ohne Denken, mit Denken oder beides.
     let denkweisen: [Bool]
     let hatMTP: Bool
+    /// Lässt sich die Genauigkeit des Gesprächsspeichers wählen?
+    var hatStufen = true
   }
 
   struct Schritt: Codable, Equatable, Sendable {
@@ -79,7 +81,7 @@ enum Gesamttest {
     for aufgabe in aufgaben {
       for denken in [false, true] {
         for stufe in stufen {
-          for modell in modelle {
+          for modell in modelle where modell.hatStufen || stufe == stufen[0] {
             // Ohne den Schalter nur ohne Denken, außer das Modell kann gar nicht anders.
             let erlaubt = auswahl.denken || !modell.denkweisen.contains(false) ? modell.denkweisen : [false]
             guard erlaubt.contains(denken) else { continue }
@@ -92,7 +94,7 @@ enum Gesamttest {
             for mtp in fassungen {
               runde.append(Schritt(
                 modell: modell.kennung, name: modell.name, aufgabe: aufgabe.name, denken: denken, mtp: mtp,
-                genauigkeit: stufe, runde: 1))
+                genauigkeit: modell.hatStufen ? stufe : genauigkeit, runde: 1))
             }
           }
         }
@@ -196,7 +198,11 @@ enum Gesamttest {
     werte.isEmpty ? nil : werte.reduce(0, +) / Double(werte.count)
   }
 
-  static func kurzname(_ name: String) -> String { name.replacingOccurrences(of: "Gemma 4 ", with: "") }
+  /// Ohne "Gemma 4" und ohne die Klammer mit den Angaben zum Modell.
+  static func kurzname(_ name: String) -> String {
+    String(name.replacingOccurrences(of: "Gemma 4 ", with: "").prefix { $0 != "(" })
+      .trimmingCharacters(in: .whitespaces)
+  }
 
   /// Je Modell, Denken, MTP und Speicherstufe eine Zeile, in der Reihenfolge des ersten Auftretens.
   static func zeilen(_ laeufe: [Lauf]) -> [Zeile] {

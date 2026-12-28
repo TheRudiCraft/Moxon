@@ -366,6 +366,12 @@ final class GesamttestTests: XCTestCase {
     auswahl.alleStufen = false
     let immer = Gesamttest.Modellangabe(kennung: "c", name: "C", denkweisen: [true], hatMTP: false)
     XCTAssertEqual(Gesamttest.plan([immer], auswahl, genauigkeit: .voll).count, Gesamttest.aufgaben.count * 2)
+    // Ohne wählbare Speicherstufen läuft ein Modell auch mit dem Schalter nur einmal je Aufgabe.
+    let fest = Gesamttest.Modellangabe(kennung: "t", name: "T", denkweisen: [false], hatMTP: false, hatStufen: false)
+    auswahl.alleStufen = true
+    XCTAssertEqual(Gesamttest.plan([fest], auswahl, genauigkeit: .vier).count, Gesamttest.aufgaben.count * 2)
+    XCTAssertEqual(Gesamttest.kurzname("Gemma 4 E2B QAT"), "E2B QAT")
+    XCTAssertEqual(Gesamttest.kurzname("Bienenelfe Mini 12B (MoE, 0,65B aktiv)"), "Bienenelfe Mini 12B")
   }
 
   func testPruefbareAufgaben() {

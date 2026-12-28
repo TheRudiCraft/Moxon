@@ -24,8 +24,12 @@ extension Pruefstand {
     try? JSONEncoder().encode(stand).write(to: Self.gesamtdatei, options: .atomic)
   }
 
-  /// Die geladenen Gemma-Fassungen: E2B, E4B und beide QAT. Nur um die geht es in diesem Test.
-  var gesamtModelle: [Modelllager] { betrieb.mtpPaare.map(\.modell).filter { $0.stand == .bereit } }
+  /// Alle geladenen Modelle, die Gemma-Fassungen zuerst.
+  var gesamtModelle: [Modelllager] {
+    (betrieb.mtpPaare.map(\.modell) + betrieb.versuchslager.filter { lager in
+      !betrieb.mtpPaare.contains { $0.modell === lager }
+    }).filter { $0.stand == .bereit }
+  }
 
   func gesamtAngabe(_ lager: Modelllager) -> Gesamttest.Modellangabe {
     let chatml = lager.modell.chatml
@@ -34,7 +38,7 @@ extension Pruefstand {
     let paar = betrieb.mtpPaare.first { $0.modell === lager }
     return .init(
       kennung: lager.modell.kennung, name: lager.modell.name, denkweisen: denkweisen,
-      hatMTP: paar?.hilfe.stand == .bereit)
+      hatMTP: paar?.hilfe.stand == .bereit, hatStufen: lager.modell.tensorfold == nil)
   }
 
   /// Beginnt von vorn.
@@ -121,6 +125,10 @@ extension Pruefstand {
         case .gestoppt: "gestoppt"
         case .abgeschnitten: "abgeschnitten"
         }
+      // TensorFold meldet das Ende nicht selbst.
+      if lauf.ende == "fertig", antwort.messung.map({ $0.token >= fertig.hoechstens }) == true {
+        lauf.ende = "abgeschnitten"
+      }
       if let messung = antwort.messung {
         lauf.messung = messung.zeile
         lauf.tempo = messung.tokenProSekunde

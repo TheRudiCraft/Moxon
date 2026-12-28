@@ -7,14 +7,17 @@ import UIKit
 
 /// Ein Test für alles, siehe App/Kern/Gesamttest.swift.
 struct Gesamttestseite: View {
-  /// Ohne eigene Wahl alle geladenen.
+  /// Ohne eigene Wahl die Gemma-Fassungen.
   @State private var gewaehlt: Set<String>?
   @State private var auswahl = Gesamttest.Auswahl()
   @Environment(Zentrale.self) private var zentrale
 
   private var modelle: [Modelllager] { zentrale.pruefstand.gesamtModelle }
 
-  private var wahl: Set<String> { gewaehlt ?? Set(modelle.map(\.modell.kennung)) }
+  private var wahl: Set<String> {
+    gewaehlt ?? Set(
+      modelle.filter { lager in zentrale.betrieb.mtpPaare.contains { $0.modell === lager } }.map(\.modell.kennung))
+  }
 
   private var gewaehlteModelle: [Modelllager] { modelle.filter { wahl.contains($0.modell.kennung) } }
 
@@ -35,12 +38,12 @@ struct Gesamttestseite: View {
     let laeuft = pruefstand.laeuft != nil
     Abschnittsseite(titel: "Gesamttest") {
       Text(
-        "Nur für Gemma. Jede gewählte Fassung bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail. Der Test misst das Tempo, prüft die ersten drei selbst und hebt jede Antwort auf. Leg das iPhone hin und lass die App offen."
+        "Jedes eingeschaltete Modell bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail. Der Test misst das Tempo, prüft die ersten drei selbst und hebt jede Antwort auf. Leg das iPhone hin und lass die App offen."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
       if modelle.isEmpty {
-        Text("Lade zuerst auf der Testseite unter \"MTP-Test\" eine Gemma-Fassung.").foregroundStyle(Gestalt.Farbe.warnung)
+        Text("Lade zuerst auf der Testseite ein Modell.").foregroundStyle(Gestalt.Farbe.warnung)
       } else {
         ForEach(modelle, id: \.modell.kennung) { lager in
           Toggle(lager.modell.name, isOn: Binding(
@@ -54,7 +57,7 @@ struct Gesamttestseite: View {
         .padding(.vertical, 3)
         .disabled(laeuft)
         if !fehlt.isEmpty {
-          Text("Noch nicht geladen: \(fehlt.joined(separator: ", ")). Das geht auf der Testseite unter \"MTP-Test\".")
+          Text("Von Gemma noch nicht geladen: \(fehlt.joined(separator: ", ")). Das geht auf der Testseite unter \"MTP-Test\".")
             .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.warnung)
             .padding(.top, 6)
         }
