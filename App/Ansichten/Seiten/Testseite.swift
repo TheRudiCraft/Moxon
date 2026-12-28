@@ -35,6 +35,9 @@ struct Testseite: View {
             Wertzeile("Denken beendet", letzte.werte.denkende?.text ?? "ohne Denken")
             Wertzeile("Neu gelesen", "\(letzte.werte.gelesen) Token")
             Wertzeile("Aus dem Speicher", "\(letzte.werte.wiederverwendet) Token")
+            if letzte.werte.mtpGeraten > 0 {
+              Wertzeile("MTP richtig geraten", "\(letzte.werte.mtpGetroffen) von \(letzte.werte.mtpGeraten)")
+            }
             Wertzeile("Gespräch", "\(letzte.werte.gespraech) Token")
             if letzte.werte.kv > 0 { Wertzeile("Gesprächsspeicher", letzte.werte.kv.alsGroesse) }
             Wertzeile("RAM dabei", letzte.werte.ramSpitze.alsGroesse)
@@ -459,6 +462,25 @@ private struct Technikabschnitt: View {
       Dateizeile(name: "Schnell zum Vergleich (QAT)", lager: betrieb.vergleichslager)
     }
     Abschnitt(
+      titel: "MTP-Test",
+      fuss: "Googles kleines Hilfsmodell rät die nächsten Wörter, Gemma prüft sie auf einmal. Die Antworten "
+        + "sind so gut wie ohne, nur das Tempo ändert sich. Zum Vergleich denselben Testchat einmal mit und einmal "
+        + "ohne. Wie oft richtig geraten wurde, steht oben bei \"Letzte Antwort\"."
+    ) {
+      Toggle("Mit Hilfsmodell (MTP)", isOn: Bindable(betrieb).mtp)
+        .padding(.vertical, 6)
+      ForEach(betrieb.mtpPaare, id: \.hilfe.modell.kennung) { paar in
+        Dateizeile(name: paar.modell.modell.name, lager: paar.modell)
+        Dateizeile(name: paar.hilfe.modell.name, lager: paar.hilfe)
+        if paar.modell.stand == .bereit, !betrieb.mtp || paar.hilfe.stand == .bereit {
+          Button("Testchat \(betrieb.mtp ? "mit" : "ohne") MTP öffnen") { testlager = paar.modell }
+            .buttonStyle(Hauptknopf())
+            .disabled(zentrale.pruefstand.laeuft != nil || zentrale.gespraech.antwortet)
+            .padding(.bottom, 8)
+        }
+      }
+    }
+    Abschnitt(
       titel: "Versuchsmodelle",
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
         + "Bilder, nichts wird gespeichert. Deine normalen Chats bleiben, wie sie sind."
@@ -484,7 +506,7 @@ private struct Technikabschnitt: View {
       .font(Gestalt.Schrift.klein)
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 6)
-      ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
+      ForEach(betrieb.versuchslager.filter { l in !betrieb.mtpPaare.contains { $0.modell === l } }, id: \.modell.zweck) { lager in
         Dateizeile(name: lager.modell.name, lager: lager)
         if lager.stand == .bereit {
           Button("Testchat öffnen") { testlager = lager }
@@ -499,7 +521,8 @@ private struct Technikabschnitt: View {
     ) {
       if let testlager {
         // Unter dem Namen des Versuchsmodells antwortet nie ein anderes.
-        Blatt { Testchat(name: testlager.modell.name, gespraech: betrieb.versuch === testlager ? zentrale.testchat : nil) }
+        let mtp = betrieb.mtpPaare.contains { $0.modell === testlager } ? (betrieb.mtp ? ", MTP" : ", ohne MTP") : ""
+        Blatt { Testchat(name: testlager.modell.name + mtp, gespraech: betrieb.versuch === testlager ? zentrale.testchat : nil) }
       }
     }
     .onChange(of: testlager?.modell.kennung) { testchatUmschalten() }

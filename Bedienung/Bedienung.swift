@@ -160,7 +160,7 @@ final class Bedienung: XCTestCase {
     app.swipeUp()
     app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Version'")).firstMatch.press(forDuration: 1.4)
     XCTAssertTrue(app.navigationBars["Testseite"].waitForExistence(timeout: 3))
-    let oeffnen = app.buttons["Testchat öffnen"].firstMatch
+    let oeffnen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Testchat'")).firstMatch
     for _ in 0..<15 where !(oeffnen.exists && oeffnen.isHittable) { app.swipeUp() }
     let leer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Schreib etwas zum Testen'")).firstMatch
     for mal in 1...3 {

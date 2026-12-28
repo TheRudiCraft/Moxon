@@ -60,6 +60,12 @@ final class KIBetrieb {
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
+  /// MTP-Test: die vier Gemma-Dateien, je mit dem Lager für Googles Hilfsmodell.
+  let mtpPaare: [(modell: Modelllager, hilfe: Modelllager)]
+  /// Von der Testseite: Im Testchat dieser vier rechnet das Hilfsmodell mit.
+  var mtp: Bool = UserDefaults.standard.object(forKey: "test.mtp") as? Bool ?? true {
+    didSet { UserDefaults.standard.set(mtp, forKey: "test.mtp") }
+  }
   /// Was zuletzt verlangt wurde. Umschalten dauert, in der Zeit kann schon der nächste Wunsch kommen.
   @ObservationIgnored private var versuchVerlangt: Modelllager?
   // Von der Testseite. Gilt für alle Chats und bleibt auch nach einem Neustart.
@@ -102,13 +108,23 @@ final class KIBetrieb {
     didSet { UserDefaults.standard.set(versuchDenken, forKey: "test.denken") }
   }
 
-  private var rechenart: String { "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue) \(experten2Bit) \(minicpmCache)" }
+  private var rechenart: String {
+    "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue) \(experten2Bit) \(minicpmCache) \(hilfsdatei?.path ?? "")"
+  }
+
+  /// Das Hilfsmodell, mit dem der Testchat gerade rechnen soll.
+  private var hilfsdatei: URL? {
+    guard mtp, let versuch, let paar = mtpPaare.first(where: { $0.modell === versuch }), paar.hilfe.stand == .bereit
+    else { return nil }
+    return paar.hilfe.ordner.appending(path: paar.hilfe.modell.dateien[0].name)
+  }
 
   private func eingestellt(_ modell: Modell) -> Modell {
     var modell = modell
     (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (kerne == 0 ? nil : kerne, rechenwerk, genauigkeit)
     modell.experten2Bit = experten2Bit
     modell.expertenCacheMB = minicpmCache
+    if modell.kennung == versuch?.modell.kennung { modell.hilfsdatei = hilfsdatei }
     return modell
   }
 
@@ -123,7 +139,9 @@ final class KIBetrieb {
     let anzahl = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) ?? 4
     // Bei Auto steht dabei, was daraus wurde.
     let werk = rechenwerk == .auto && modell.rechnetAuf == .cpu ? "Auto (CPU)" : rechenwerk.name
+    let paar = stufe == .klein && mtpPaare.contains { $0.modell === versuch }
     return "\(name), \(anzahl) Kerne, \(werk), Speicher \(genauigkeit.name)"
+      + (paar ? (modell.hilfsdatei == nil ? ", ohne MTP" : ", mit MTP") : "")
   }
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""
@@ -139,7 +157,10 @@ final class KIBetrieb {
         ablagen[technik(stufe)]?[stufe].map { (stufe, $0) }
       })
   }
-  var alleLager: [Modelllager] { ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] + versuchslager.filter { $0 !== vergleichslager } }
+  var alleLager: [Modelllager] {
+    ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] + versuchslager.filter { $0 !== vergleichslager }
+      + mtpPaare.map(\.hilfe)
+  }
   /// Was für diese Stufe wirklich geladen wird.
   private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
     if vergleicht && stufe == .klein && technik(stufe) == .llama { return vergleichslager }
@@ -200,6 +221,12 @@ final class KIBetrieb {
       uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
         stufe.modell(.llama).bildteil.map { (stufe, Modelllager($0)) }
       })
+    var paare: [(modell: Modelllager, hilfe: Modelllager)] = []
+    let gemma = [ablagen[.llama]?[.klein], ablagen[.llama]?[.mittel], qat, versuchslager.first { $0.modell.zweck == "e4bqat" }]
+    for lager in gemma.compactMap({ $0 }) {
+      if let hilfe = lager.modell.hilfsmodell { paare.append((lager, Modelllager(hilfe))) }
+    }
+    mtpPaare = paare
     wahl = Dictionary(
       uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
         UserDefaults.standard.string(forKey: "technik2.\(stufe.rawValue)").flatMap(Modell.Technik.init)
