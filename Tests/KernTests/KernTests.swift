@@ -206,6 +206,16 @@ final class SonstigeTests: XCTestCase {
     XCTAssertEqual(gedanken, "kurz")
   }
 
+  /// Kommen die Gedanken Token für Token, darf kein einzelnes Leerzeichen verloren gehen.
+  func testGedankenBehaltenEinzelneLeerzeichen() {
+    var filter = Gedankenfilter()
+    var gedanken = ""
+    for stueck in ["<think>", "\n", "für", " ", "270", " ", "km", "</think>", "Gut."] {
+      for case .gedanke(let text) in filter.dazu(stueck) { gedanken += text }
+    }
+    XCTAssertEqual(gedanken, "für 270 km")
+  }
+
   func testTensorFoldModelleSindNichtZurWahlFuerDieStufen() {
     XCTAssertEqual(Modell.Technik.allCases, [.llama, .mlx])
     let neu = Modell.versuche.filter { $0.tensorfold != nil }

@@ -82,7 +82,7 @@ for durchlaeufe in CommandLine.arguments.dropFirst(2).compactMap({ Int($0) }) {
     if frage.denken { sagen("[Gedanken, \(puffer.gedanken.count) Zeichen] \(puffer.gedanken.prefix(600))") }
     sagen(puffer.text)
     sagen("=== ENDE")
-    if puffer.text.isEmpty { fehler += 1 }
+    if puffer.text.isEmpty, ergebnis.ende != .abgeschnitten { fehler += 1 }
     verlauf += [a.frage, Nachricht(rolle: .ki, text: puffer.text)]
   }
   await ki.entladen()

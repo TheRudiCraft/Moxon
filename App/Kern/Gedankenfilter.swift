@@ -13,6 +13,8 @@ struct Gedankenfilter {
   private var denkt = false
   /// Wurde schon Antworttext geschrieben? Davor fallen Leerzeilen weg.
   private var geschrieben = false
+  /// Wurde schon etwas gedacht? Davor fallen Leerzeilen weg, danach zählt jedes Leerzeichen.
+  private var gedacht = false
 
   /// Was von `stueck` jetzt schon sicher ist. Ein angefangenes Zeichen wie `<thi` bleibt liegen.
   mutating func dazu(_ stueck: String) -> [Ereignis] {
@@ -46,9 +48,9 @@ struct Gedankenfilter {
   private mutating func melden(_ text: String, _ fertig: inout [Ereignis]) {
     var text = text
     if !denkt, !geschrieben { text = String(text.drop { $0.isWhitespace }) }
-    if denkt, text.allSatisfy(\.isWhitespace) { return }
+    if denkt, !gedacht { text = String(text.drop { $0.isWhitespace }) }
     guard !text.isEmpty else { return }
-    if !denkt { geschrieben = true }
+    if denkt { gedacht = true } else { geschrieben = true }
     fertig.append(denkt ? .gedanke(text) : .text(text))
   }
 }
