@@ -168,7 +168,18 @@ final class Bedienung: XCTestCase {
       XCTAssertTrue(leer.waitForExistence(timeout: 15), "Testchat geht auf, Versuch \(mal)")
       foto("testchat-\(mal)")
       guard leer.exists else { return }
-      if mal == 2 { senden("Hallo") }
+      // Der Chat dahinter hat dieselben Knöpfe, deshalb nur die antippbaren.
+      if mal == 2 {
+        let felder = app.textViews.matching(identifier: "Nachricht").allElementsBoundByIndex
+          + app.textFields.matching(identifier: "Nachricht").allElementsBoundByIndex
+        guard let feld = felder.last(where: \.isHittable) else { return XCTFail("Kein Eingabefeld im Testchat") }
+        feld.tap()
+        feld.typeText("Hallo")
+        let knopf = app.buttons.matching(identifier: "Senden").allElementsBoundByIndex.last(where: \.isHittable)
+        knopf?.tap()
+        XCTAssertTrue(app.buttons["Neu antworten"].waitForExistence(timeout: 40), "Testchat antwortet")
+        foto("testchat-antwort")
+      }
       app.buttons["Schließen"].firstMatch.tap()
       XCTAssertTrue(oeffnen.waitForExistence(timeout: 5))
       Thread.sleep(forTimeInterval: 1)
