@@ -50,6 +50,7 @@ struct Kerntestseite: View {
         .padding(.bottom, 24)
         if !laeufe.isEmpty {
           Text(Kerntest.fazit(laeufe)).padding(.bottom, 12)
+          if let qualitaet = Kerntest.qualitaet(stand.pruefungen(lager)) { Text(qualitaet).padding(.bottom, 12) }
           Tabellenansicht(tabelle: Self.tabelle(Kerntest.zeilen(laeufe))).messeBreite().padding(.bottom, 12)
           Text("Schreiben und Lesen in Token je Sekunde, höher ist schneller.")
             .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
@@ -78,13 +79,7 @@ struct Kerntestseite: View {
   private func teilen(_ lager: Modelllager, _ laeufe: [Kerntest.Lauf], _ pruefungen: [Kerntest.Pruefung]) {
     let kopf = "\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), \(lager.modell.name), Rechnet auf \(zentrale.betrieb.rechenwerk.name), "
       + Date().formatted(date: .numeric, time: .shortened)
-    let ziel = FileManager.default.temporaryDirectory.appending(path: "Kerne-Test \(lager.modell.zweck).txt")
-    do {
-      try Kerntest.datei(kopf: kopf, laeufe, pruefungen).write(to: ziel, atomically: true, encoding: .utf8)
-      Teilblatt.zeigen([ziel])
-    } catch {
-      Protokoll.gemeinsam.schreiben("Kerne-Test: Datei nicht geschrieben: \(error)")
-    }
+    Teilblatt.datei("Kerne-Test \(lager.modell.zweck).txt", Kerntest.datei(kopf: kopf, laeufe, pruefungen))
   }
 
   private static func tabelle(_ zeilen: [Kerntest.Zeile]) -> Textaufbau.Tabelle {

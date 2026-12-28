@@ -66,8 +66,10 @@ final class KIBetrieb {
   var mtp: Bool = UserDefaults.standard.object(forKey: "test.mtp") as? Bool ?? true {
     didSet { UserDefaults.standard.set(mtp, forKey: "test.mtp") }
   }
-  /// Nur der MTP-Dauertest legt für jeden Lauf fest, ob das Hilfsmodell mitrechnet.
+  /// Nur der Gesamttest legt für jeden Lauf fest, ob das Hilfsmodell mitrechnet und wie genau der
+  /// Gesprächsspeicher ist.
   @ObservationIgnored var mtpVorgabe: Bool?
+  @ObservationIgnored var genauigkeitVorgabe: Modell.Genauigkeit?
   /// Was zuletzt verlangt wurde. Umschalten dauert, in der Zeit kann schon der nächste Wunsch kommen.
   @ObservationIgnored private var versuchVerlangt: Modelllager?
   // Von der Testseite. Gilt für alle Chats und bleibt auch nach einem Neustart.
@@ -111,7 +113,7 @@ final class KIBetrieb {
   }
 
   private var rechenart: String {
-    "\(kerne) \(rechenwerk.rawValue) \(genauigkeit.rawValue) \(experten2Bit) \(minicpmCache) \(hilfsdatei?.path ?? "")"
+    "\(kerne) \(rechenwerk.rawValue) \((genauigkeitVorgabe ?? genauigkeit).rawValue) \(experten2Bit) \(minicpmCache) \(hilfsdatei?.path ?? "")"
   }
 
   /// Das Hilfsmodell, mit dem der Testchat gerade rechnen soll.
@@ -123,7 +125,8 @@ final class KIBetrieb {
 
   private func eingestellt(_ modell: Modell) -> Modell {
     var modell = modell
-    (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (kerne == 0 ? nil : kerne, rechenwerk, genauigkeit)
+    (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (
+      kerne == 0 ? nil : kerne, rechenwerk, genauigkeitVorgabe ?? genauigkeit)
     modell.experten2Bit = experten2Bit
     modell.expertenCacheMB = minicpmCache
     if modell.kennung == versuch?.modell.kennung { modell.hilfsdatei = hilfsdatei }

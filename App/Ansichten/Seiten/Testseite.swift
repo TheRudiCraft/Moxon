@@ -18,6 +18,7 @@ struct Testseite: View {
       Abschnittsseite(titel: "Testseite") {
         Technikabschnitt()
         Abschnitt(titel: "Tests", fuss: "Stufe und Technik wählst du im jeweiligen Test.") {
+          Weiter(titel: "Gesamttest (alles auf einmal)") { Gesamttestseite() }
           Weiter(titel: "Kerne-Test (MoE)") { Kerntestseite() }
           Weiter(titel: "Tempo-Vergleich (QAT)") { Temposeite() }
           Weiter(titel: "Vergleichstest") { Vergleichsseite() }
@@ -469,7 +470,6 @@ private struct Technikabschnitt: View {
     ) {
       Toggle("Mit Hilfsmodell (MTP)", isOn: Bindable(betrieb).mtp)
         .padding(.vertical, 6)
-      Weiter(titel: "MTP-Dauertest (auch heiß)") { MTPtestseite() }
       ForEach(betrieb.mtpPaare, id: \.hilfe.modell.kennung) { paar in
         Dateizeile(name: paar.modell.modell.name, lager: paar.modell)
         Dateizeile(name: paar.hilfe.modell.name, lager: paar.hilfe)

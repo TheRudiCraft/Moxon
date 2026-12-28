@@ -318,6 +318,17 @@ enum Teilblatt {
     while let naechste = oben.presentedViewController { oben = naechste }
     oben.present(UIActivityViewController(activityItems: dinge, applicationActivities: nil), animated: true)
   }
+
+  /// Legt den Text als Datei ab und teilt sie.
+  static func datei(_ name: String, _ inhalt: String) {
+    let ziel = FileManager.default.temporaryDirectory.appending(path: name)
+    do {
+      try inhalt.write(to: ziel, atomically: true, encoding: .utf8)
+      zeigen([ziel])
+    } catch {
+      Protokoll.gemeinsam.schreiben("Datei nicht geschrieben: \(error)")
+    }
+  }
 }
 
 extension View {

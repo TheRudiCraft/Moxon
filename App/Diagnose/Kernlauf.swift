@@ -125,18 +125,21 @@ extension Pruefstand {
 }
 
 /// Fängt den Antworttext auf, der stückweise ankommt.
-private final class Textsammler: @unchecked Sendable {
+final class Textsammler: @unchecked Sendable {
   private let sperre = NSLock()
   private var inhalt = ""
+  private var denkinhalt = ""
 
   var text: String { sperre.withLock { inhalt } }
+  var gedanken: String { sperre.withLock { denkinhalt } }
 
   func nehmen(_ ereignis: Ereignis) {
     sperre.withLock {
       switch ereignis {
       case .text(let stueck): inhalt += stueck
-      case .vonVorn: inhalt = ""
-      case .gedanke, .gedankenNeu: break
+      case .vonVorn: (inhalt, denkinhalt) = ("", "")
+      case .gedanke(let stueck): denkinhalt += stueck
+      case .gedankenNeu(let alles): denkinhalt = alles
       }
     }
   }

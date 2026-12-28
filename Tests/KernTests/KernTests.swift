@@ -322,7 +322,7 @@ final class KerntestTests: XCTestCase {
     let pruefung = Kerntest.Pruefung(
       genauigkeit: .fuenf, name: "Rechnen", frage: Tempotest.zugfrage, antwort: "Um 10:17 Uhr")
     let datei = Kerntest.datei(kopf: "Kopf", laeufe, [pruefung])
-    for stueck in ["Kopf", "[5 Bit]", "Um 10:17 Uhr", "Erste Antwort", "Zahlen merken", "2 Kerne, Voll, Runde 1"] {
+    for stueck in ["Kopf", "[5 Bit, FALSCH]", "Um 10:17 Uhr", "Erste Antwort", "Zahlen merken", "2 Kerne, Voll, Runde 1"] {
       XCTAssertTrue(datei.contains(stueck), stueck)
     }
   }
@@ -343,49 +343,74 @@ final class KerntestTests: XCTestCase {
   }
 }
 
-final class MTPtestTests: XCTestCase {
-  private func laeufe(_ anzahl: Int, heissAb: Int, _ tempo: (Bool, Int) -> Double) -> [MTPtest.Lauf] {
-    (0..<anzahl).map { stelle in
-      let mit = MTPtest.mit(stelle)
-      return MTPtest.Lauf(
-        mit: mit, zustand: stelle >= heissAb ? .heiss : .kuehl, schreiben: tempo(mit, stelle), geraten: mit ? 100 : 0,
-        getroffen: mit ? 60 : 0)
+final class GesamttestTests: XCTestCase {
+  private let zwei = [
+    Gesamttest.Modellangabe(kennung: "a", name: "Gemma 4 E2B", denkweisen: [false, true], hatMTP: true),
+    Gesamttest.Modellangabe(kennung: "b", name: "Bienenelfe", denkweisen: [false, true], hatMTP: false),
+  ]
+
+  func testPlanDecktAllesAbUndWechseltDieModelleAb() {
+    let plan = Gesamttest.plan(zwei, .init(), genauigkeit: .vier)
+    // Je Aufgabe und Denken: das Modell mit MTP zweimal, das andere einmal.
+    XCTAssertEqual(plan.count, Gesamttest.aufgaben.count * 2 * 3)
+    XCTAssertEqual(plan.prefix(3).map(\.modell), ["a", "a", "b"])
+    XCTAssertEqual(plan.filter { $0.modell == "a" }.prefix(4).map(\.mtp), [false, true, true, false])
+    XCTAssertEqual(Set(plan.map(\.genauigkeit)), [.vier])
+    var auswahl = Gesamttest.Auswahl(denken: false, mtp: false, alleStufen: true, runden: 2)
+    let klein = Gesamttest.plan(zwei, auswahl, genauigkeit: .vier)
+    XCTAssertEqual(klein.count, Gesamttest.aufgaben.count * 2 * 4 * 2)
+    XCTAssertFalse(klein.contains { $0.denken || $0.mtp == true })
+    XCTAssertEqual(klein.last?.modell, klein.first?.modell)
+    XCTAssertEqual(klein.last?.runde, 2)
+    // Ein Modell, das immer denkt, läuft auch ohne den Schalter.
+    auswahl.alleStufen = false
+    let immer = Gesamttest.Modellangabe(kennung: "c", name: "C", denkweisen: [true], hatMTP: false)
+    XCTAssertEqual(Gesamttest.plan([immer], auswahl, genauigkeit: .voll).count, Gesamttest.aufgaben.count * 2)
+  }
+
+  func testPruefbareAufgaben() {
+    XCTAssertEqual(Gesamttest.richtig("Knobelei", "Der Ball kostet 0,05 €."), true)
+    XCTAssertEqual(Gesamttest.richtig("Knobelei", "Also 5 Cent."), true)
+    XCTAssertEqual(Gesamttest.richtig("Knobelei", "Der Ball kostet 10 Cent, der Schläger 1,05 € und 105 Cent."), false)
+    XCTAssertEqual(Gesamttest.richtig("Rechnen", "10:17 Uhr, $205{,}71$ km"), true)
+    XCTAssertNil(Gesamttest.richtig("Deutsch", "Sehr geehrte Damen und Herren"))
+  }
+
+  func testAuswertungUndDatei() {
+    var stand = Gesamttest.Stand()
+    stand.plan = Gesamttest.plan(zwei, .init(), genauigkeit: .vier)
+    while !stand.fertig {
+      stand.beginnen()
+      let schritt = stand.plan[stand.laeufe.count]
+      // Nur der erste Lauf ist kühl und viel schneller, er zählt nicht.
+      let kuehl = stand.laeufe.isEmpty
+      stand.eintragen(Gesamttest.Lauf(
+        schritt: schritt, tempo: kuehl ? 99 : schritt.mtp == true ? 24 : 20, waermeStart: kuehl ? "normal" : "leicht warm",
+        ende: "fertig", antwort: "Um 10:17 Uhr, 205,71 km", gedanken: "Ich überlege"))
+    }
+    let zeilen = Gesamttest.zeilen(stand.laeufe)
+    XCTAssertEqual(zeilen.map(\.titel).filter { $0.hasPrefix("E2B") }.count, 4)
+    let ohne = zeilen.first { $0.titel == "E2B, ohne Denken, ohne MTP" }
+    XCTAssertEqual(ohne?.tempo, 20)
+    XCTAssertEqual(ohne?.richtig, 1)
+    XCTAssertEqual(ohne?.geprueft, 3)
+    XCTAssertTrue(Gesamttest.mtpVergleich(stand.laeufe).contains("E2B, Rechnen, Denken: mit 24,0, ohne 20,0 Token/s (+20 %)"))
+    let datei = Gesamttest.datei(kopf: "Kopf", stand)
+    for stueck in ["Kopf", "MTP je Aufgabe", "Ich überlege", "205,71", "FALSCH", "selbst ansehen", "Bienenelfe"] {
+      XCTAssertTrue(datei.contains(stueck), stueck)
     }
   }
 
-  func testMitUndOhneWechselnAb() {
-    XCTAssertEqual((0..<8).map(MTPtest.mit), [false, true, true, false, false, true, true, false])
-  }
-
-  func testLaeuftBisBeideOftGenugHeissWaren() {
-    var bisher: [MTPtest.Lauf] = []
-    while MTPtest.weiter(bisher, .erklaeren) { bisher = laeufe(bisher.count + 1, heissAb: 4) { _, _ in 20 } }
-    XCTAssertEqual(bisher.count, 12)
-    for aufgabe in MTPtest.Aufgabe.allCases {
-      XCTAssertTrue(MTPtest.weiter(laeufe(aufgabe.hoechstens - 1, heissAb: 99) { _, _ in 20 }, aufgabe))
-      XCTAssertFalse(MTPtest.weiter(laeufe(aufgabe.hoechstens, heissAb: 99) { _, _ in 20 }, aufgabe))
-    }
-    var kaputt = laeufe(2, heissAb: 0) { _, _ in 20 }
-    kaputt[0].fehler = "nein"
-    XCTAssertTrue(MTPtest.weiter(kaputt, .rechnen))
-    kaputt[1].fehler = "nein"
-    XCTAssertFalse(MTPtest.weiter(kaputt, .rechnen))
-  }
-
-  func testFazitZaehltNurHeiss() {
-    // Kühl ist MTP hier langsamer, heiß schneller.
-    let klar = laeufe(12, heissAb: 4) { mit, stelle in (mit == (stelle >= 4) ? 25 : 18) + Double(stelle % 2) * 0.1 }
-    XCTAssertTrue(MTPtest.fazit(klar).contains("schneller"), MTPtest.fazit(klar))
-    XCTAssertTrue(MTPtest.fazit(klar).contains("Das ist sicher"))
-    let knapp = laeufe(12, heissAb: 4) { _, stelle in 20 + Double(stelle) }
-    XCTAssertTrue(MTPtest.fazit(knapp).contains("überschneiden sich."))
-    XCTAssertTrue(MTPtest.fazit(laeufe(8, heissAb: 4) { _, _ in 20 }).contains("zu wenige"))
-    XCTAssertTrue(MTPtest.fazit(laeufe(4, heissAb: 99) { _, _ in 20 }).contains("Noch keine"))
-    var warm = klar
-    for stelle in warm.indices where warm[stelle].zustand == .heiss { warm[stelle].zustand = .warm }
-    XCTAssertTrue(MTPtest.fazit(warm).hasPrefix("Leicht warm"), MTPtest.fazit(warm))
-    XCTAssertEqual(MTPtest.zeilen(klar).map(\.name), ["kühl, ohne", "kühl, mit", "heiß, ohne", "heiß, mit"])
-    XCTAssertEqual(MTPtest.zeilen(klar)[1].richtig, 0.6)
-    XCTAssertNil(MTPtest.zeilen(klar)[0].richtig)
+  func testEinAbsturzWirdNachDemZweitenMalUebersprungen() {
+    var stand = Gesamttest.Stand()
+    stand.plan = Gesamttest.plan(zwei, .init(), genauigkeit: .vier)
+    stand.beginnen()
+    stand.aufraeumen()
+    XCTAssertEqual(stand.laeufe.count, 0)
+    stand.beginnen()
+    stand.aufraeumen()
+    XCTAssertEqual(stand.laeufe.count, 1)
+    XCTAssertNotNil(stand.laeufe[0].fehler)
+    XCTAssertNil(stand.laeufe[0].richtig)
   }
 }

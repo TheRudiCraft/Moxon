@@ -67,6 +67,27 @@ enum Kerntest {
     var antwort = ""
     var messung: String?
     var fehler: String?
+
+    /// Ob die Antwort stimmt. `nil`, wenn man das nicht selbst prüfen kann.
+    var richtig: Bool? {
+      guard fehler == nil else { return nil }
+      switch name {
+      case "Rechnen": return Tempotest.zugRichtig(antwort)
+      // Zugnummer, Platz und die Summe der Tickets.
+      case "Zahlen merken": return ["4827", "61", "81"].allSatisfy { antwort.contains($0) }
+      default: return nil
+      }
+    }
+  }
+
+  /// Je Stufe des Gesprächsspeichers, wie viele prüfbare Fragen richtig waren.
+  static func qualitaet(_ pruefungen: [Pruefung]) -> String? {
+    let teile = stufen(alle: true).compactMap { genauigkeit -> String? in
+      let urteile = pruefungen.filter { $0.genauigkeit == genauigkeit }.compactMap(\.richtig)
+      guard !urteile.isEmpty else { return nil }
+      return "\(genauigkeit.name) \(urteile.filter { $0 }.count) von \(urteile.count)"
+    }
+    return teile.isEmpty ? nil : "Prüffragen richtig: " + teile.joined(separator: ", ") + "."
   }
 
   static let pruefToken = 700
@@ -140,11 +161,12 @@ enum Kerntest {
   /// Alles zum Weitergeben: die Messwerte, die Antworten auf die Prüffragen nebeneinander und jede
   /// Antwort aus dem Tempotest.
   static func datei(kopf: String, _ laeufe: [Lauf], _ pruefungen: [Pruefung]) -> String {
-    var teile = [kopf, bericht(laeufe), "", "===== Prüffragen ====="]
+    var teile = [kopf, bericht(laeufe)] + [qualitaet(pruefungen)].compactMap { $0 } + ["", "===== Prüffragen ====="]
     for frage in prueffragen {
       teile += ["", "--- \(frage.name) ---", frage.frage]
       for pruefung in pruefungen where pruefung.name == frage.name {
-        teile += ["", "[\(pruefung.genauigkeit.name)] \(pruefung.messung ?? "")"]
+        let urteil = pruefung.richtig.map { $0 ? "richtig" : "FALSCH" } ?? "selbst ansehen"
+        teile += ["", "[\(pruefung.genauigkeit.name), \(urteil)] \(pruefung.messung ?? "")"]
         if let fehler = pruefung.fehler { teile.append("FEHLER: \(fehler)") }
         teile.append(pruefung.antwort)
       }

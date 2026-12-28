@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
+import SwiftUI
+import UIKit
+
+/// Ein Test für alles, siehe App/Kern/Gesamttest.swift.
+struct Gesamttestseite: View {
+  /// Ohne eigene Wahl alle vier Gemma-Fassungen.
+  @State private var gewaehlt: Set<String>?
+  @State private var auswahl = Gesamttest.Auswahl()
+  @Environment(Zentrale.self) private var zentrale
+
+  private var modelle: [Modelllager] { zentrale.pruefstand.gesamtModelle }
+
+  private var wahl: Set<String> {
+    gewaehlt ?? Set(
+      modelle.filter { lager in zentrale.betrieb.mtpPaare.contains { $0.modell === lager } }.map(\.modell.kennung))
+  }
+
+  private var gewaehlteModelle: [Modelllager] { modelle.filter { wahl.contains($0.modell.kennung) } }
+
+  var body: some View {
+    let pruefstand = zentrale.pruefstand
+    let stand = pruefstand.gesamt
+    let plan = Gesamttest.plan(
+      gewaehlteModelle.map { pruefstand.gesamtAngabe($0) }, auswahl, genauigkeit: zentrale.betrieb.genauigkeit)
+    let laeuft = pruefstand.laeuft != nil
+    Abschnittsseite(titel: "Gesamttest") {
+      Text(
+        "Jedes gewählte Modell bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail. Der Test misst das Tempo, prüft die ersten drei selbst und hebt jede Antwort auf. Leg das iPhone hin und lass die App offen."
+      )
+      .foregroundStyle(Gestalt.Farbe.nebentext)
+      .padding(.bottom, 18)
+      if modelle.isEmpty {
+        Text("Lade zuerst auf der Testseite ein Modell für llama.cpp.").foregroundStyle(Gestalt.Farbe.warnung)
+      } else {
+        ForEach(modelle, id: \.modell.kennung) { lager in
+          Toggle(lager.modell.name, isOn: Binding(
+            get: { wahl.contains(lager.modell.kennung) },
+            set: { an in
+              var neu = wahl
+              if an { neu.insert(lager.modell.kennung) } else { neu.remove(lager.modell.kennung) }
+              gewaehlt = neu
+            }))
+        }
+        .disabled(laeuft)
+        Divider().padding(.vertical, 8)
+        Group {
+          Toggle("Auch mit Denken", isOn: $auswahl.denken)
+          Toggle("Mit und ohne MTP", isOn: $auswahl.mtp)
+          Toggle("Alle vier Speicherstufen: voll, 8, 5, 4 Bit", isOn: $auswahl.alleStufen)
+          Stepper("Runden: \(auswahl.runden)", value: $auswahl.runden, in: 1...3)
+        }
+        .disabled(laeuft)
+        Text("\(plan.count) Läufe, etwa \(Gesamttest.minuten(plan)) Minuten. Abbrechen und später weitermachen geht.")
+          .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
+          .padding(.vertical, 10)
+        HStack(spacing: 14) {
+          Button(laeuft ? "Abbrechen" : "Test starten") {
+            if laeuft { pruefstand.abbrechen() } else { pruefstand.gesamtTesten(gewaehlteModelle, auswahl) }
+          }
+          .buttonStyle(Hauptknopf())
+          .disabled(!laeuft && (plan.isEmpty || zentrale.gespraech.antwortet))
+          if laeuft { Moxonzeichen(regung: .denkt, groesse: 26) }
+        }
+        .padding(.bottom, 12)
+        if !laeuft, !stand.fertig, !stand.laeufe.isEmpty {
+          Button("Weitermachen (\(stand.laeufe.count) von \(stand.plan.count) fertig)") { pruefstand.gesamtWeiter() }
+            .buttonStyle(Hauptknopf())
+            .disabled(zentrale.gespraech.antwortet)
+            .padding(.bottom, 12)
+        }
+        if let was = pruefstand.laeuft {
+          Text(was).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
+            .padding(.bottom, 12)
+        }
+      }
+      if !stand.laeufe.isEmpty {
+        Tabellenansicht(tabelle: Self.tabelle(Gesamttest.zeilen(stand.laeufe))).messeBreite().padding(.bottom, 12)
+        Text("Token je Sekunde auf dem warmen iPhone, höher ist schneller. Richtig: geprüfte Antworten.")
+          .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
+          .padding(.bottom, 12)
+        ForEach(Gesamttest.mtpVergleich(stand.laeufe), id: \.self) {
+          Text($0).font(Gestalt.Schrift.klein).padding(.bottom, 4)
+        }
+        Button("Alles als Datei teilen") { teilen(stand) }
+          .buttonStyle(Hauptknopf())
+          .disabled(laeuft)
+          .padding(.top, 10)
+      }
+    }
+    .task { zentrale.pruefstand.gesamtLaden() }
+  }
+
+  private func teilen(_ stand: Gesamttest.Stand) {
+    let betrieb = zentrale.betrieb
+    let kopf = "\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), iOS \(UIDevice.current.systemVersion), "
+      + "Rechnet auf \(betrieb.rechenwerk.name), Kerne \(betrieb.kerne == 0 ? "Auto" : String(betrieb.kerne)), "
+      + "Stromsparmodus \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "an" : "aus"), "
+      + Date().formatted(date: .numeric, time: .shortened)
+    Teilblatt.datei("Gesamttest.txt", Gesamttest.datei(kopf: kopf, stand))
+  }
+
+  private static func tabelle(_ zeilen: [Gesamttest.Zeile]) -> Textaufbau.Tabelle {
+    func zelle(_ text: String) -> [Textaufbau.Lauf] { [Textaufbau.Lauf(text: text)] }
+    return Textaufbau.Tabelle(
+      kopf: ["", "Token/s", "richtig"].map(zelle),
+      seiten: [.links, .rechts, .rechts],
+      zeilen: zeilen.map {
+        [$0.titel, $0.tempo.map(Gesamttest.zahl) ?? "-", $0.geprueft > 0 ? "\($0.richtig)/\($0.geprueft)" : "-"].map(zelle)
+      })
+  }
+}

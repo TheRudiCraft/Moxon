@@ -195,9 +195,8 @@ final class Bedienung: XCTestCase {
 
   func testTestchatWaehrendDesVorauslesens() { testchat(["-experiment.vorauslesen", "YES", "-test.traege", "lesen"]) }
 
-  /// Der MTP-Dauertest läuft bis zum Ende durch. Im Simulator wird nichts heiß, deshalb erst
-  /// nach allen Läufen.
-  func testMTPDauertest() {
+  /// Der Gesamttest läuft durch und gibt seine Datei zum Teilen heraus.
+  func testGesamttest() {
     starten()
     app.buttons["Menü"].tap()
     app.buttons["Einstellungen"].tap()
@@ -205,18 +204,22 @@ final class Bedienung: XCTestCase {
     app.swipeUp()
     app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Version'")).firstMatch.press(forDuration: 1.4)
     XCTAssertTrue(app.navigationBars["Testseite"].waitForExistence(timeout: 3))
-    let weiter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'MTP-Dauertest'")).firstMatch
+    let weiter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Gesamttest'")).firstMatch
     for _ in 0..<15 where !(weiter.exists && weiter.isHittable) { app.swipeUp() }
     weiter.tap()
     let start = app.buttons["Test starten"]
     XCTAssertTrue(start.waitForExistence(timeout: 5))
+    foto("gesamttest-vorher")
+    for _ in 0..<5 where !start.isHittable { app.swipeUp() }
     start.tap()
     XCTAssertTrue(app.buttons["Abbrechen"].waitForExistence(timeout: 5))
-    foto("mtptest-laeuft")
-    XCTAssertTrue(start.waitForExistence(timeout: 180), "Der Test wird fertig")
-    XCTAssertTrue(
-      app.staticTexts["Noch keine heißen Läufe mit und ohne MTP."].exists, "Ergebnis steht da")
-    foto("mtptest-fertig")
+    foto("gesamttest-laeuft")
+    XCTAssertTrue(start.waitForExistence(timeout: 300), "Der Test wird fertig")
+    let teilen = app.buttons["Alles als Datei teilen"]
+    for _ in 0..<8 where !(teilen.exists && teilen.isHittable) { app.swipeUp() }
+    foto("gesamttest-fertig")
+    teilen.tap()
+    XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 10), "Das Teilen-Blatt geht auf")
   }
 
   /// Der Kerne-Test läuft durch und gibt seine Datei zum Teilen heraus.

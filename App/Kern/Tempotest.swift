@@ -73,7 +73,9 @@ enum Tempotest {
 
   /// Nur für die mitgelieferte Frage: gegen 10:17 Uhr, rund 206 km von A.
   static func zugRichtig(_ antwort: String) -> Bool {
-    antwort.contains("10:17") && ["205,7", "205.7", "206", "205,71"].contains { antwort.contains($0) }
+    // In Formeln steht das Komma oft als {,}.
+    let antwort = antwort.replacingOccurrences(of: "{,}", with: ",")
+    return antwort.contains("10:17") && ["205,7", "205.7", "206", "205,71"].contains { antwort.contains($0) }
   }
 
   /// Abwechselnd in beide Richtungen, damit keine Fassung immer auf dem wärmeren iPhone läuft.
