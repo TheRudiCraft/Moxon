@@ -753,7 +753,8 @@ if was == "entscheiden" {
 // beim Du. Mehrmals, weil eine einzelne Antwort bei Temperature 1.0 Zufall ist.
 if was == "anrede" {
   let runden = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1
-  var modell = Modell.kleinLlama
+  let mittel = CommandLine.arguments.count > 4 && CommandLine.arguments[4] == "mittel"
+  var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
   modell.kontext = 8192
   let ki = try await laden(modell)
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
