@@ -24,12 +24,8 @@ extension Pruefstand {
     try? JSONEncoder().encode(stand).write(to: Self.gesamtdatei, options: .atomic)
   }
 
-  /// Alle Modelle, die der Test nehmen kann: die für llama.cpp, die geladen sind.
-  var gesamtModelle: [Modelllager] {
-    (betrieb.mtpPaare.map(\.modell) + betrieb.versuchslager.filter { lager in
-      !betrieb.mtpPaare.contains { $0.modell === lager }
-    }).filter { $0.stand == .bereit && $0.modell.technik == .llama && $0.modell.tensorfold == nil }
-  }
+  /// Die geladenen Gemma-Fassungen: E2B, E4B und beide QAT. Nur um die geht es in diesem Test.
+  var gesamtModelle: [Modelllager] { betrieb.mtpPaare.map(\.modell).filter { $0.stand == .bereit } }
 
   func gesamtAngabe(_ lager: Modelllager) -> Gesamttest.Modellangabe {
     let chatml = lager.modell.chatml
