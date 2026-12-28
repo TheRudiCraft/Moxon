@@ -18,6 +18,15 @@ struct Gesamttestseite: View {
 
   private var gewaehlteModelle: [Modelllager] { modelle.filter { wahl.contains($0.modell.kennung) } }
 
+  /// Sonst würde dem Test etwas fehlen, ohne dass man es merkt.
+  private var fehlt: [String] {
+    zentrale.betrieb.mtpPaare.compactMap { paar in
+      if paar.modell.stand != .bereit { return paar.modell.modell.name }
+      if paar.hilfe.stand != .bereit { return "das Hilfsmodell für \(paar.modell.modell.name)" }
+      return nil
+    }
+  }
+
   var body: some View {
     let pruefstand = zentrale.pruefstand
     let stand = pruefstand.gesamt
@@ -42,7 +51,13 @@ struct Gesamttestseite: View {
               gewaehlt = neu
             }))
         }
+        .padding(.vertical, 3)
         .disabled(laeuft)
+        if !fehlt.isEmpty {
+          Text("Noch nicht geladen: \(fehlt.joined(separator: ", ")). Das geht auf der Testseite unter \"MTP-Test\".")
+            .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.warnung)
+            .padding(.top, 6)
+        }
         Divider().padding(.vertical, 8)
         Group {
           Toggle("Auch mit Denken", isOn: $auswahl.denken)
@@ -50,6 +65,7 @@ struct Gesamttestseite: View {
           Toggle("Alle vier Speicherstufen: voll, 8, 5, 4 Bit", isOn: $auswahl.alleStufen)
           Stepper("Runden: \(auswahl.runden)", value: $auswahl.runden, in: 1...3)
         }
+        .padding(.vertical, 3)
         .disabled(laeuft)
         Text("\(plan.count) Läufe, etwa \(Gesamttest.minuten(plan)) Minuten. Abbrechen und später weitermachen geht.")
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
@@ -76,12 +92,9 @@ struct Gesamttestseite: View {
       }
       if !stand.laeufe.isEmpty {
         Tabellenansicht(tabelle: Self.tabelle(Gesamttest.zeilen(stand.laeufe))).messeBreite().padding(.bottom, 12)
-        Text("Token je Sekunde auf dem warmen iPhone, höher ist schneller. Richtig: geprüfte Antworten.")
+        Text("Token je Sekunde auf dem warmen iPhone, höher ist schneller. Richtig: geprüfte Antworten. In der Datei steht MTP auch je Aufgabe.")
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.bottom, 12)
-        ForEach(Gesamttest.mtpVergleich(stand.laeufe), id: \.self) {
-          Text($0).font(Gestalt.Schrift.klein).padding(.bottom, 4)
-        }
         Button("Alles als Datei teilen") { teilen(stand) }
           .buttonStyle(Hauptknopf())
           .disabled(laeuft)
