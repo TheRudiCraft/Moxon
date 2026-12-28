@@ -49,7 +49,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 **Desktop-Version (nur eine Idee, Leon, 27.12.2026):** als Code-Modell vielleicht North Mini Code (Cohere, 30B, 3B aktiv, Apache 2.0), Laguna XS (Poolside, 33B, 3B aktiv) als Alternative. Kleinere Fassungen haben wir bei beiden nicht gefunden.
 
-**KI-Zentrale für zu Hause (Idee, Leon, 28.12.2026):** Mac rechnet, iPhone ist nur der Chat, Koppeln per QR-Code. Vorgaben und Einschätzung in `Vorgaben/Desktop.md`, noch nicht bauen.
+**KI-Zentrale für zu Hause (Idee, Leon, 28.12.2026):** Mac rechnet, iPhone ist nur der Chat, Koppeln per QR-Code. Dazu später „Moxon Code“. Leon hat einen Mac mini 2018 (Intel), bald ein MacBook Air M1. Vorgaben und Einschätzung in `Vorgaben/Desktop.md`, noch nicht bauen.
 
 **Andere Chats und Erinnerungen:** Plan in `Vorgaben/Erinnerungen-und-Chats.md`, noch nicht bauen.
 
