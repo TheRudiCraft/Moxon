@@ -65,7 +65,9 @@ final class Zentrale {
     let format = betrieb.versuch?.modell.chatml
     // Ohne eigenes Format ist es Gemma, das kann Denken auch.
     let denken = format?.kannDenken != false && (betrieb.versuchDenken ?? (format?.startStufe != nil))
-    return Gespraech(Unterhaltung(stufe: .klein, denken: denken, privat: true), zentrale: self)
+    let test = Gespraech(Unterhaltung(stufe: .klein, denken: denken, privat: true), zentrale: self)
+    test.istTest = true
+    return test
   }
 
   /// Vom Testchat bleibt nichts übrig.

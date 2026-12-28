@@ -237,6 +237,39 @@
     private var ohneVorsorge = false
     func ohneVorsorgeAntworten() { ohneVorsorge = true }
 
+    // MARK: Vorauslesen
+
+    func vorauslesen(_ auftrag: Auftrag) async {
+      rechnet.enter()
+      var chunks: [OpaquePointer] = []
+      defer {
+        for stueck in chunks { mtmd_input_chunks_free(stueck) }
+        rechnet.leave()
+      }
+      guard lauf != nil, !Task.isCancelled else { return }
+      // Zwei verschiedene Fragen: Was bei beiden gleich beginnt, steht schon vor dem Senden fest.
+      var proben: [[llama_token]] = []
+      for frage in ["A", "B"] {
+        var probe = auftrag
+        probe.frage = Nachricht(rolle: .ich, text: frage)
+        let gespraech = aufbauen(probe, verlauf: [], mitBildern: false)
+        guard let eingaben = try? umsetzen(gespraech, &chunks).0 else { return }
+        proben.append(eingaben.flatMap(\.ids))
+      }
+      let gemeinsam = zip(proben[0], proben[1]).prefix { $0 == $1 }.map(\.0)
+      guard gemeinsam.count > 1, gemeinsam.count < platz - 512 else { return }
+      let beginn = ContinuousClock.now
+      // In kleinen Stücken, damit die App beim Verlassen schnell anhalten kann.
+      guard let schon = try? einlesen([.token(gemeinsam)], marke: gemeinsam.count, stueck: 128) else { return }
+      llama_synchronize(lauf)
+      if !Task.isCancelled, gemeinsam.count - schon > 1 {
+        let dauer = beginn.duration(to: .now) / .seconds(1)
+        Protokoll.gemeinsam.schreiben(
+          "llama: \(gemeinsam.count - schon) Token vorausgelesen in "
+            + "\(dauer.formatted(.number.precision(.fractionLength(1)))) s")
+      }
+    }
+
     // MARK: Antworten
 
     func zaehlen(_ auftrag: Auftrag) async -> Int? {
@@ -682,7 +715,7 @@
 
     /// Liest, was noch nicht im Speicher steht. An der Stelle `marke` entsteht ein neuer
     /// Zwischenstand. Gibt zurück, wie viele Token schon da waren.
-    private func einlesen(_ eingaben: [Eingabe], marke: Int) throws -> Int {
+    private func einlesen(_ eingaben: [Eingabe], marke: Int, stueck hoechstens: Int = 512) throws -> Int {
       let ziel = eingaben.flatMap(\.ids)
       let gleich = zurueckspulen(auf: ziel)
       var anfang = 0
@@ -694,7 +727,7 @@
           let ende = anfang + token.count
           while stelle < ende {
             if Task.isCancelled { break }
-            var bis = min(stelle + 512, ende)
+            var bis = min(stelle + hoechstens, ende)
             if stelle < marke, marke < bis { bis = marke }
             try rechnen(Array(token[(stelle - anfang)..<(bis - anfang)]))
             stelle = bis

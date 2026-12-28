@@ -31,6 +31,10 @@ protocol Antrieb: Sendable {
     ereignis: @escaping @Sendable (Ereignis) -> Void
   ) async throws -> Antwortergebnis
 
+  /// Liest, was jede erste Frage gemeinsam hat (Anweisung und Werkzeuge), schon vor dem Senden.
+  /// `auftrag` ist der eines leeren Chats, seine Frage zählt nicht. Nur llama.cpp kann das.
+  func vorauslesen(_ auftrag: Auftrag) async
+
   /// Beantwortet eine kleine Frage neben dem Chat her, etwa für die Überschrift. Der Chat und
   /// sein berechneter Verlauf merken davon nichts.
   func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String
@@ -52,6 +56,7 @@ protocol Antrieb: Sendable {
 
 extension Antrieb {
   func verwerfen() async {}
+  func vorauslesen(_ auftrag: Auftrag) async {}
   func zaehlen(_ auftrag: Auftrag) async -> Int? { nil }
 }
 

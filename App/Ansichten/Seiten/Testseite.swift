@@ -438,6 +438,15 @@ private struct Technikabschnitt: View {
         .frame(maxWidth: 220)
       }
       .padding(.vertical, 6)
+      Toggle("Experimentell: Anweisung vorauslesen", isOn: Bindable(betrieb).vorauslesen)
+        .padding(.vertical, 6)
+      Text(
+        "In einem neuen Chat liest die KI unsere Anweisung schon nach dem Laden, nicht erst beim Senden. "
+          + "Nur mit llama.cpp."
+      )
+      .font(Gestalt.Schrift.klein)
+      .foregroundStyle(Gestalt.Farbe.nebentext)
+      .padding(.bottom, 6)
       Text("Dieses iPhone meldet \(ProcessInfo.processInfo.processorCount) Prozessorkerne.")
         .font(Gestalt.Schrift.klein)
         .foregroundStyle(Gestalt.Farbe.nebentext)

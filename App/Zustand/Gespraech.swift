@@ -26,6 +26,8 @@ final class Gespraech: Identifiable {
   var hinweis: String?
   /// Diese eigene Nachricht wird gerade bearbeitet.
   private(set) var bearbeitet: UUID?
+  /// Der Testchat gehört zum Versuchsmodell, alle anderen Chats zum normalen.
+  @ObservationIgnored var istTest = false
 
   @ObservationIgnored private unowned let zentrale: Zentrale
   @ObservationIgnored private var aufgabe: Task<Void, Never>?
@@ -57,6 +59,26 @@ final class Gespraech: Identifiable {
   private var kontext: Int {
     let modell = lager?.modell ?? chat.stufe.modell
     return modell.technik == .llama ? max(modell.kontext, 32_768) : modell.kontext
+  }
+
+  // MARK: Vorauslesen
+
+  /// Ändert sich, wenn es sich lohnt, (noch einmal) vorauszulesen.
+  var vorausAnlass: String {
+    let betrieb = zentrale.betrieb
+    return "\(betrieb.vorauslesen) \(betrieb.stand == .bereit) \(String(describing: betrieb.geladen)) "
+      + "\(chat.id) \(chat.stufe) \(chat.denken) \(denkstufe?.rawValue ?? "") \(chat.nachrichten.isEmpty)"
+  }
+
+  func vorauslesen() {
+    let betrieb = zentrale.betrieb
+    // Nur in einem leeren Chat, sonst ginge der berechnete Verlauf verloren.
+    guard betrieb.vorauslesen, chat.nachrichten.isEmpty, !antwortet, istTest == (betrieb.versuch != nil),
+      zentrale.pruefstand.laeuft == nil
+    else { return }
+    let leer = auftrag(Nachricht(rolle: .ich, text: ""), nach: [])
+    let stufe = chat.stufe
+    Task { await betrieb.imVoraus(leer, stufe) }
   }
 
   // MARK: Einstellungen des Chats

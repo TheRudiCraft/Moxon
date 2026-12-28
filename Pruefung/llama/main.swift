@@ -924,6 +924,14 @@ let (d2, m6) = try await fragen(ki, folge)
 if let m = m6.messung { pruefen(m.wiederverwendet > 0, "nach dem Denken nicht alles neu: \(m.gelesen) neu, \(m.wiederverwendet) behalten") }
 pruefen(d2.text.contains("12") || d2.text.contains("zwölf"), "Folgefrage richtig")
 
+sagen("\n== Vorauslesen")
+// Ein neuer Chat nach einem alten, wie in der App.
+let ersteFrage = auftrag("Wie heißt die Hauptstadt von Italien?")
+await ki.vorauslesen(ersteFrage)
+let (v1, vm) = try await fragen(ki, ersteFrage)
+if let m = vm.messung { pruefen(m.wiederverwendet > m.gelesen, "vorausgelesen: \(m.gelesen) neu, \(m.wiederverwendet) schon da") }
+pruefen(v1.text.contains("Rom"), "Antwort nach dem Vorauslesen stimmt")
+
 sagen("\n== Zahlen genau übernehmen")
 let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblich)
 pruefen(bitcoinergebnis(zeichen: 14_000).contains("46.123,45"), "der Kurs steht in dem, was die KI bekommt")

@@ -47,6 +47,7 @@ struct Eingabefeld: View {
       }
       feld
     }
+    .onChange(of: gespraech.vorausAnlass, initial: true) { gespraech.vorauslesen() }
     // Sonst quetscht iOS bei offener Tastatur den Text zusammen.
     .fixedSize(horizontal: false, vertical: true)
     .padding(.horizontal, 12)

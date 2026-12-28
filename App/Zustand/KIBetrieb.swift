@@ -86,6 +86,10 @@ final class KIBetrieb {
   var minicpmCache: Int = UserDefaults.standard.object(forKey: "rechnen.minicpmCache") as? Int ?? 2048 {
     didSet { UserDefaults.standard.set(minicpmCache, forKey: "rechnen.minicpmCache") }
   }
+  /// Versuch auf der Testseite: In einem leeren Chat liest die KI die Anweisung schon vor dem Senden.
+  var vorauslesen: Bool = UserDefaults.standard.bool(forKey: "experiment.vorauslesen") {
+    didSet { UserDefaults.standard.set(vorauslesen, forKey: "experiment.vorauslesen") }
+  }
   /// Von der Testseite: der freie RAM steht über dem Eingabefeld.
   var ramAnzeige: Bool = UserDefaults.standard.bool(forKey: "test.ramAnzeige") {
     didSet { UserDefaults.standard.set(ramAnzeige, forKey: "test.ramAnzeige") }
@@ -384,6 +388,14 @@ final class KIBetrieb {
     } onCancel: {
       lauf.cancel()
     }
+  }
+
+  /// Nur wenn die KI gerade frei und das passende Modell schon geladen ist. Dafür wird nichts
+  /// geladen und auf nichts gewartet.
+  func imVoraus(_ auftrag: Auftrag, _ stufe: Modell.Stufe) async {
+    guard vorauslesen, imVordergrund, !raeumtAuf, !belegt, stand == .bereit, geladen == stufe, passt(stufe)
+    else { return }
+    _ = try? await dran("Vorauslesen", stufe) { await $0.vorauslesen(auftrag) }
   }
 
   /// Hält eine Antwort am nächsten vollständigen Wort an. `false`, wenn noch kein Text da ist.
