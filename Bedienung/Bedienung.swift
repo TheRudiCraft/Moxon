@@ -151,6 +151,34 @@ final class Bedienung: XCTestCase {
     foto("formelliste-geblaettert")
   }
 
+  /// Der Testchat muss aufgehen, auch beim zweiten Mal. Er blieb auf dem iPhone beim Ladekreis hängen.
+  private func testchat(_ zusatz: [String] = []) {
+    starten(zusatz)
+    app.buttons["Menü"].tap()
+    app.buttons["Einstellungen"].tap()
+    XCTAssertTrue(app.buttons["Petrol"].waitForExistence(timeout: 5))
+    app.swipeUp()
+    app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Version'")).firstMatch.press(forDuration: 1.4)
+    XCTAssertTrue(app.navigationBars["Testseite"].waitForExistence(timeout: 3))
+    let oeffnen = app.buttons["Testchat öffnen"].firstMatch
+    for _ in 0..<15 where !(oeffnen.exists && oeffnen.isHittable) { app.swipeUp() }
+    let leer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Schreib etwas zum Testen'")).firstMatch
+    for mal in 1...3 {
+      oeffnen.tap()
+      XCTAssertTrue(leer.waitForExistence(timeout: 15), "Testchat geht auf, Versuch \(mal)")
+      foto("testchat-\(mal)")
+      guard leer.exists else { return }
+      if mal == 2 { senden("Hallo") }
+      app.buttons["Schließen"].firstMatch.tap()
+      XCTAssertTrue(oeffnen.waitForExistence(timeout: 5))
+      Thread.sleep(forTimeInterval: 1)
+    }
+  }
+
+  func testTestchat() { testchat() }
+
+  func testTestchatMitVorauslesen() { testchat(["-experiment.vorauslesen", "YES"]) }
+
   /// Sehr große Schrift, wie sie Menschen mit schlechten Augen einstellen.
   func testGrosseSchrift() {
     starten(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])

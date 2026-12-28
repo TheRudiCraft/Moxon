@@ -17,6 +17,9 @@ on:
       teile:
         description: Welche Teile
         default: bilder ruhe bedienung
+      nur:
+        description: Nur diese Bedienungs-Tests, z. B. Bedienung/Bedienung/testTestchat
+        default: ""
 
 permissions:
   contents: write
@@ -34,6 +37,7 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       TEILE: ${{ inputs.teile || 'bilder ruhe bedienung' }}
+      NUR: ${{ inputs.nur }}
     steps:
       - uses: actions/checkout@v4
 
@@ -100,6 +104,7 @@ jobs:
           mkdir -p bilder
           TEST_RUNNER_BILDER="$PWD/bilder" xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -destination "id=$SIM" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            $(for t in $NUR; do printf -- '-only-testing:%s ' "$t"; done) \
             test-without-building > bedienung.log 2>&1; ergebnis=$?
           grep -E "^AUDIT|error:|Test Case.*(passed|failed)|Executed" bedienung.log | head -150
           exit $ergebnis
