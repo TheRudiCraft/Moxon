@@ -52,7 +52,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   }
 
   /// Welche Modellfamilie TensorFold rechnet, danach richten sich seine Schalter.
-  enum TensorFold: Sendable { case qwen, minicpm }
+  enum TensorFold: Sendable { case qwen }
 
   /// Wie genau llama.cpp den berechneten Verlauf speichert. Weniger Bits brauchen weniger RAM.
   enum Genauigkeit: String, Sendable, Codable, CaseIterable, Identifiable {
@@ -122,8 +122,6 @@ struct Modell: Identifiable, Equatable, Sendable {
   var tensorfold: TensorFold? = nil
   /// Nur bei TensorFold mit Qwen, von der Testseite: die Experten beim Laden auf 2 Bit verkleinern.
   var experten2Bit = false
-  /// Nur bei TensorFold mit MiniCPM, von der Testseite: höchstens so viele MB für geladene Experten.
-  var expertenCacheMB = 2048
   /// So viel Speicherplatz legt die Engine beim ersten Laden zusätzlich an.
   var zusatzPlatz: Int64 { tensorfold == .qwen ? 2_500_000_000 : 0 }
   /// Worauf wirklich gerechnet wird. Auf Leons iPhone liefen die MoE-Modelle auf dem Prozessor mit
@@ -347,7 +345,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Frühere Versuche. Ihre geladenen Dateien räumt die App beim Start weg.
   static let entfernt = [
     "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
-    "ling3", "gptoss",
+    "ling3", "gptoss", "tfminicpm15",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
@@ -407,15 +405,21 @@ struct Modell: Identifiable, Equatable, Sendable {
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(
         kannDenken: true, denkenVorgeschrieben: true, vorFrueherer: "<think>\n\n</think>\n\n")),
+    // Von Leon gewünscht (28.12.2026): Qwen3.5-4B, von Krummholz nachtrainiert. Kein MoE, rechnet auf der
+    // Grafikeinheit. Auswahl wie von Qwen für Antworten ohne Denken empfohlen.
+    versuch(
+      "atlantic", "Atlantic Lite 4B (Qwen3.5)", "Krummholz AI", "Apache License 2.0",
+      "krummholz-ai/Atlantic-Lite-4B-1.0", "d40559f4fb93e3c3eb94a7b696b84535bc97d14f",
+      Datei(
+        name: "krummholz-atlantic-lite-4b-1.0-Q4_K_M.gguf", bytes: 2_741_241_664,
+        sha256: "532c329d6c9a350a9d67aa46069397276f2c609e3e676bd1d8ba4d519d7f9773"),
+      temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 3_000_000_000,
+      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
     // Mit der Engine TensorFold (Leon, 27.12.2026): die Experten bleiben in den Dateien.
     tensorfold(
       .qwen, "tfqwen35", "Qwen4 35B (TensorFold, 3B aktiv)", "Alibaba",
       "RadixArk/Qwen4-35B-A3B-NVFP4", "7d83fac3c8f038eebf69d6373e332853fb5001a7", qwenDateien,
       ram: 4_500_000_000),
-    tensorfold(
-      .minicpm, "tfminicpm15", "MiniCPM5 15B (TensorFold, 2,5B aktiv)", "OpenBMB",
-      "ThinkOff/MiniCPM5-15B-A2.5B-NVFP4-experts", "957bde59a6bcebacba1c597597d8c6dffd5dc9d1", minicpmDateien,
-      ram: 2_800_000_000),
   ]
 
   private static func tensorfold(
@@ -486,54 +490,6 @@ struct Modell: Identifiable, Equatable, Sendable {
       Datei(
         name: "model-00011-of-00011.safetensors", bytes: 1_620_050_576,
         sha256: "7b9c7021126ca84d276d0be9e93030d1b747985c794ed360cd7630d307172623"),
-  ]
-
-  private static let minicpmDateien: [Datei] = [
-      Datei(
-        name: "LICENSE", bytes: 11_358,
-        sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
-      Datei(
-        name: "config.json", bytes: 2_343,
-        sha256: "a11ab8f3606c77313c398705b8a09c2454a0c7bb73d2f5afcee790d9fc15d24f"),
-      Datei(
-        name: "generation_config.json", bytes: 213,
-        sha256: "9ac4f32e5f32358697a9f438a3ea89ef80e6ba786c72c49e932f9f21c122fdb1"),
-      Datei(
-        name: "hf_quant_config.json", bytes: 3_010,
-        sha256: "a6a94f52beaf57414ae429375d058bdb1de7b2db6a095bac65acd2ce7e991f58"),
-      Datei(
-        name: "tokenizer.json", bytes: 9_894_271,
-        sha256: "3e065a558a034185fe299917b398685c1facd0169a9eea1e629eb30c171fed81"),
-      Datei(
-        name: "tokenizer_config.json", bytes: 94_391,
-        sha256: "daab558a87488612988d1700dc29b9989cc05b061e67d580cebb48cd81839112"),
-      Datei(
-        name: "special_tokens_map.json", bytes: 551,
-        sha256: "82d96d7a9e6ced037f12394b7ea6a5b02e6ca87e0d11edaa8d60d9be857ce7db"),
-      Datei(
-        name: "chat_template.jinja", bytes: 5_862,
-        sha256: "f921403fdf57b3c8ee5bfef4c8ede0260a80c89e1e4f51b2bf13f5fbdf707a55"),
-      Datei(
-        name: "model.safetensors.index.json", bytes: 3_719_473,
-        sha256: "5a3123e84c474ba4f77c8a132a8b71149dfec81d78e8fa6e8c08b8c622377c2c"),
-      Datei(
-        name: "model-00000-of-00006.safetensors", bytes: 1_512_385_940,
-        sha256: "c9cfe7a6893991e3a6379d9150e256f71c1542dca303c7450826091f38f964cd"),
-      Datei(
-        name: "model-00001-of-00006.safetensors", bytes: 1_510_882_320,
-        sha256: "4f244a2a78019d96386d4eb3b3e4fce8cc40272276373a96c078107685089377"),
-      Datei(
-        name: "model-00002-of-00006.safetensors", bytes: 1_510_886_096,
-        sha256: "b1ecd505432c0e66ba466b9e33b1e5eab44143ba1644d16cbfaa7ef170ec0d27"),
-      Datei(
-        name: "model-00003-of-00006.safetensors", bytes: 1_510_886_368,
-        sha256: "67d22196f41b297e29c7abb0a051a633ec538f7e8b7fbf3b68ca558eed479800"),
-      Datei(
-        name: "model-00004-of-00006.safetensors", bytes: 1_591_192_992,
-        sha256: "2d05941cccd4fcf93ae7f5f487262aae0c0c43556f166da6e657e2fe228cd81c"),
-      Datei(
-        name: "model-00005-of-00006.safetensors", bytes: 2_838_691_860,
-        sha256: "52619a64d0baef61f286c89eaa6d8c27f94587528da93e9d72e9fa8e6eb4ac95"),
   ]
 
   /// Aus, niedrig, mittel und hoch, genau die Sätze aus der Vorlage des Modells. Niedrig ist der

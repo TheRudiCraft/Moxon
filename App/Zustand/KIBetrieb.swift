@@ -92,10 +92,6 @@ final class KIBetrieb {
   var experten2Bit: Bool = UserDefaults.standard.bool(forKey: "rechnen.2bit") {
     didSet { UserDefaults.standard.set(experten2Bit, forKey: "rechnen.2bit") }
   }
-  /// Nur TensorFold mit MiniCPM: Größe des Experten-Caches in MB. 2048 nimmt auch das Projekt.
-  var minicpmCache: Int = UserDefaults.standard.object(forKey: "rechnen.minicpmCache") as? Int ?? 2048 {
-    didSet { UserDefaults.standard.set(minicpmCache, forKey: "rechnen.minicpmCache") }
-  }
   /// Versuch auf der Testseite: In einem leeren Chat liest die KI die Anweisung schon vor dem Senden.
   var vorauslesen: Bool = UserDefaults.standard.bool(forKey: "experiment.vorauslesen") {
     didSet { UserDefaults.standard.set(vorauslesen, forKey: "experiment.vorauslesen") }
@@ -113,7 +109,7 @@ final class KIBetrieb {
   }
 
   private var rechenart: String {
-    "\(kerne) \(rechenwerk.rawValue) \((genauigkeitVorgabe ?? genauigkeit).rawValue) \(experten2Bit) \(minicpmCache) \(hilfsdatei?.path ?? "")"
+    "\(kerne) \(rechenwerk.rawValue) \((genauigkeitVorgabe ?? genauigkeit).rawValue) \(experten2Bit) \(hilfsdatei?.path ?? "")"
   }
 
   /// Das Hilfsmodell, mit dem der Testchat gerade rechnen soll.
@@ -128,7 +124,6 @@ final class KIBetrieb {
     (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (
       kerne == 0 ? nil : kerne, rechenwerk, genauigkeitVorgabe ?? genauigkeit)
     modell.experten2Bit = experten2Bit
-    modell.expertenCacheMB = minicpmCache
     if modell.kennung == versuch?.modell.kennung { modell.hilfsdatei = hilfsdatei }
     return modell
   }

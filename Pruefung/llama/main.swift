@@ -747,6 +747,45 @@ if was == "entscheiden" {
   exit(0)
 }
 
+// MARK: Anrede
+
+// Texte an andere (Vermieter, Chefin, Amt) gehören in die Sie-Form, mit der Person selbst bleibt es
+// beim Du. Mehrmals, weil eine einzelne Antwort bei Temperature 1.0 Zufall ist.
+if was == "anrede" {
+  let runden = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1
+  var modell = Modell.kleinLlama
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
+  let briefe = [
+    "Schreib eine freundliche, aber bestimmte E-Mail an meinen Vermieter: Die Heizung ist seit drei Tagen ausgefallen, und ich möchte, dass bis Freitag jemand kommt.",
+    "Schreib meiner Chefin, dass ich morgen eine Stunde später komme, weil ich zum Arzt muss.",
+    "Ich will mein Fitnessstudio kündigen. Schreib mir das.",
+  ]
+  let gespraeche = ["Mein Tag war echt mies.", "Wie fange ich am besten mit dem Joggen an?"]
+  func treffer(_ muster: String, _ text: String) -> Bool { text.range(of: muster, options: .regularExpression) != nil }
+  var (gesiezt, geduzt, personGesiezt) = (0, 0, 0)
+  for runde in 1...runden {
+    for (frage, brief) in briefe.map({ ($0, true) }) + gespraeche.map({ ($0, false) }) {
+      await ki.verwerfen()
+      var a = auftrag(frage, anweisung: mitAllem)
+      a.werkzeuge = ueblichMitPruefen
+      let (puffer, _) = try await fragen(ki, a, zeigen: false)
+      sagen("\n=== Runde \(runde): \(frage)\n\(puffer.text)")
+      let sie = treffer("Sehr geehrte|\\bIhnen\\b|\\b(möchte|bitte) ich Sie\\b|\\bSie (bitten|mir|uns)\\b", puffer.text)
+      let du = treffer("\\bich schreibe dir\\b|\\b(möchte|bitte) (ich )?dich\\b|\\bgib mir\\b|\\bdeine schnelle\\b", puffer.text)
+      if brief {
+        if sie && !du { gesiezt += 1 }
+        if du { geduzt += 1 }
+      } else if treffer("\\bIhnen\\b|\\b(Möchten|Haben|Können|Wollen) Sie\\b", puffer.text) {
+        personGesiezt += 1
+      }
+    }
+  }
+  sagen("ERGEBNIS Anrede: \(gesiezt) von \(runden * briefe.count) Briefen mit Sie, \(geduzt) mit du, die Person selbst \(personGesiezt) mal gesiezt")
+  exit(0)
+}
+
 // MARK: Deutsch
 
 /// Was die KI ohne Steuerzeichen geschrieben hat, um es mit dem Gezeigten zu vergleichen.

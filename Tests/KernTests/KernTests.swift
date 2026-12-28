@@ -209,7 +209,7 @@ final class SonstigeTests: XCTestCase {
   func testTensorFoldModelleSindNichtZurWahlFuerDieStufen() {
     XCTAssertEqual(Modell.Technik.allCases, [.llama, .mlx])
     let neu = Modell.versuche.filter { $0.tensorfold != nil }
-    XCTAssertEqual(neu.count, 2)
+    XCTAssertEqual(neu.count, 1)
     for modell in neu {
       // Gleiche Namen würden sich beim Laden überschreiben.
       XCTAssertEqual(Set(modell.dateien.map(\.name)).count, modell.dateien.count)

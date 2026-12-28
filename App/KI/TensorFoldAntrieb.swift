@@ -54,9 +54,9 @@
 
     private func oeffnen(_ modell: Modell, anweisung: String) throws -> OpaquePointer {
       zumachen()
-      guard let familie = modell.tensorfold else { throw Antriebsfehler.nichtGeladen }
+      guard modell.tensorfold != nil else { throw Antriebsfehler.nichtGeladen }
       let frei = Int(Geraet.ramFrei / 1_048_576)
-      let zweiBit = einstellen(familie, modell: modell, ordner: ordner, frei: frei)
+      let zweiBit = einstellen(modell, ordner: ordner, frei: frei)
       setenv("TF_QWEN4_SYSTEM", anweisung, 1)
       var werte = TFQwen4Stats()
       let beginn = ContinuousClock.now
@@ -65,7 +65,7 @@
       unsetenv("TF_QWEN4_EXPERT_Q2_WRITE")
       guard let neu else { throw Fehler(text: "TensorFold lädt nicht: \(Self.grund(werte))") }
       (sitzung, self.anweisung) = (neu, anweisung)
-      beschreibung += familie == .qwen ? (zweiBit ? ", Experten 2 Bit" : ", Experten 4 Bit") : ""
+      beschreibung += zweiBit ? ", Experten 2 Bit" : ", Experten 4 Bit"
       let dauer = Int(beginn.duration(to: .now) / .seconds(1))
       Protokoll.gemeinsam.schreiben("\(beschreibung), geöffnet in \(dauer) s, \(frei) MB waren frei")
       return neu
@@ -73,16 +73,9 @@
 
     /// Setzt die Schalter der Engine. Die Werte sind die, die das Projekt auf iPhones gemessen hat.
     /// Gibt zurück, ob die Experten in 2 Bit gerechnet werden.
-    private func einstellen(_ familie: Modell.TensorFold, modell: Modell, ordner: URL, frei: Int) -> Bool {
+    private func einstellen(_ modell: Modell, ordner: URL, frei: Int) -> Bool {
       func setzen(_ name: String, _ wert: String?) {
         if let wert { setenv(name, wert, 1) } else { unsetenv(name) }
-      }
-      if familie == .minicpm {
-        let cache = min(modell.expertenCacheMB, max(64, (frei - 2100) / 64 * 64))
-        setzen("TF_MINICPM5_DENSE_Q8", "1")
-        setzen("TF_MINICPM5_CACHE_MB", String(cache))
-        beschreibung = "TensorFold, Experten-Cache \(cache) MB"
-        return false
       }
       // Die 2-Bit-Datei (7,5 GB) schreibt die Engine beim ersten Laden selbst.
       let datei = ordner.appendingPathComponent("experts_q2").path

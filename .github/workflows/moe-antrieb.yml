@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [e4bqat]
-        genauigkeit: [acht]
+        modell: [atlantic]
+        genauigkeit: [voll]
     name: ${{ matrix.modell }} ${{ matrix.genauigkeit }}
     steps:
       - uses: actions/checkout@v4
@@ -43,12 +43,12 @@ jobs:
           printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
           kern=""
           for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
-            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb; do
+            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei; do
             kern="$kern App/Kern/$f.swift"
           done
           swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
             -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
-            $kern App/KI/LlamaAntrieb.swift Pruefung/llama/main.swift -o /tmp/pruefung
+            $kern App/KI/LlamaAntrieb.swift App/KI/LlamaEntwurf.swift Pruefung/llama/main.swift -o /tmp/pruefung
 
       - name: Modell laden
         shell: bash
