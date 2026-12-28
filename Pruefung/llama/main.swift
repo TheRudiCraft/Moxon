@@ -922,7 +922,7 @@ var folge = auftrag("Und Anna?", verlauf: [denken.frage, Nachricht(rolle: .ki, t
 folge.denken = true
 let (d2, m6) = try await fragen(ki, folge)
 if let m = m6.messung { pruefen(m.wiederverwendet > 0, "nach dem Denken nicht alles neu: \(m.gelesen) neu, \(m.wiederverwendet) behalten") }
-pruefen(d2.text.contains("12"), "Folgefrage richtig")
+pruefen(d2.text.contains("12") || d2.text.contains("zwölf"), "Folgefrage richtig")
 
 sagen("\n== Zahlen genau übernehmen")
 let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblich)
