@@ -490,7 +490,10 @@ private struct Technikabschnitt: View {
       isPresented: Binding(get: { testlager != nil }, set: { if !$0 { testlager = nil } }),
       onDismiss: testchatGeschlossen
     ) {
-      if let testlager { Blatt { Testchat(name: testlager.modell.name, gespraech: testgespraech) } }
+      if let testlager {
+        // Unter dem Namen des Versuchsmodells antwortet nie ein anderes.
+        Blatt { Testchat(name: testlager.modell.name, gespraech: betrieb.versuch === testlager ? testgespraech : nil) }
+      }
     }
   }
 
@@ -512,7 +515,7 @@ private struct Technikabschnitt: View {
     testgespraech = nil
     Task {
       await zentrale.betrieb.versuchen(nil)
-      zentrale.betrieb.vorladen(zentrale.gespraech.chat.stufe)
+      if zentrale.betrieb.versuch == nil { zentrale.betrieb.vorladen(zentrale.gespraech.chat.stufe) }
     }
   }
 }

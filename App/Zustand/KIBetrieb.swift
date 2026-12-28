@@ -60,6 +60,8 @@ final class KIBetrieb {
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
+  /// Was zuletzt verlangt wurde. Umschalten dauert, in der Zeit kann schon der nächste Wunsch kommen.
+  @ObservationIgnored private var versuchVerlangt: Modelllager?
   // Von der Testseite. Gilt für alle Chats und bleibt auch nach einem Neustart.
   /// Prozessorkerne, 0 heißt Auto: dann entscheidet das Modell.
   var kerne: Int = UserDefaults.standard.integer(forKey: "rechnen.kerne") {
@@ -245,11 +247,13 @@ final class KIBetrieb {
 
   /// Für den Testchat: Schnell rechnet mit einem Versuchsmodell, `nil` wieder mit dem normalen.
   func versuchen(_ neu: Modelllager?) async {
+    versuchVerlangt = neu
     guard neu !== versuch else { return }
     await entladen(alles: true)
-    versuch = neu
+    // Der letzte Wunsch gilt. Sonst schaltet ein spätes Schließen den schon neu geöffneten Testchat um.
+    versuch = versuchVerlangt
     stand = .aus
-    vorladen(neu == nil ? nil : .klein)
+    vorladen(versuch == nil ? nil : .klein)
   }
 
   /// Nach einem Fehler, auf Wunsch.
