@@ -374,6 +374,17 @@ final class GesamttestTests: XCTestCase {
     XCTAssertEqual(Gesamttest.kurzname("Bienenelfe Mini 12B (MoE, 0,65B aktiv)"), "Bienenelfe Mini 12B")
   }
 
+  func testNeuestesStehtOben() {
+    let plan = Gesamttest.plan(zwei, .init(), genauigkeit: .vier)
+    let laeufe = plan.prefix(3).map { Gesamttest.Lauf(schritt: $0, tempo: 20, ende: "fertig", antwort: "nichts") }
+    XCTAssertEqual(
+      Gesamttest.zeilen(laeufe, neuesteZuerst: true).map(\.titel),
+      ["Bienenelfe, ohne Denken", "E2B, ohne Denken, mit MTP", "E2B, ohne Denken, ohne MTP"])
+    XCTAssertEqual(Gesamttest.zeilen(laeufe).map(\.titel).first, "Bienenelfe, ohne Denken")
+    XCTAssertEqual(
+      Gesamttest.zuletzt(laeufe[1]), "Zuletzt: E2B, Rechnen, ohne Denken, mit MTP, 4 Bit: 20,0 Token/s, falsch")
+  }
+
   func testSpeicherstufenEinzelnWaehlbar() {
     var auswahl = Gesamttest.Auswahl(denken: false, mtp: false, stufen: [.vier, .voll])
     let plan = Gesamttest.plan(zwei, auswahl, genauigkeit: .acht)

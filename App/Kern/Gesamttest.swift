@@ -216,8 +216,20 @@ enum Gesamttest {
       .trimmingCharacters(in: .whitespaces)
   }
 
-  /// Je Modell, Denken, MTP und Speicherstufe eine Zeile, in der Reihenfolge des ersten Auftretens.
-  static func zeilen(_ laeufe: [Lauf]) -> [Zeile] {
+  /// Der jüngste Lauf in einem Satz, zum Mitverfolgen.
+  static func zuletzt(_ lauf: Lauf) -> String {
+    let schritt = lauf.schritt
+    var teile = [kurzname(schritt.name), schritt.aufgabe, schritt.denken ? "Denken" : "ohne Denken"]
+    if let mtp = schritt.mtp { teile.append(mtp ? "mit MTP" : "ohne MTP") }
+    teile.append(schritt.genauigkeit.name)
+    let wert = lauf.fehler ?? lauf.tempo.map { "\(zahl($0)) Token/s" } ?? "-"
+    let urteil = lauf.richtig.map { $0 ? ", richtig" : ", falsch" } ?? ""
+    return "Zuletzt: \(teile.joined(separator: ", ")): \(wert)\(urteil)"
+  }
+
+  /// Je Modell, Denken, MTP und Speicherstufe eine Zeile, nach dem Namen geordnet. Mit
+  /// `neuesteZuerst` steht oben, was zuletzt gemessen wurde.
+  static func zeilen(_ laeufe: [Lauf], neuesteZuerst: Bool = false) -> [Zeile] {
     let stufen = Set(laeufe.map(\.schritt.genauigkeit)).count > 1
     func titel(_ schritt: Schritt) -> String {
       var teile = [kurzname(schritt.name), schritt.denken ? "Denken" : "ohne Denken"]
@@ -225,14 +237,16 @@ enum Gesamttest {
       if stufen { teile.append(schritt.genauigkeit.name) }
       return teile.joined(separator: ", ")
     }
-    var reihenfolge: [String] = []
     var gruppen: [String: [Lauf]] = [:]
-    for lauf in laeufe {
+    var juengster: [String: Int] = [:]
+    for (stelle, lauf) in laeufe.enumerated() {
       let name = titel(lauf.schritt)
-      if gruppen[name] == nil { reihenfolge.append(name) }
       gruppen[name, default: []].append(lauf)
+      juengster[name] = stelle
     }
-    return reihenfolge.sorted().map { name in
+    let reihenfolge = neuesteZuerst
+      ? juengster.sorted { $0.value > $1.value }.map(\.key) : gruppen.keys.sorted()
+    return reihenfolge.map { name in
       let alle = gruppen[name] ?? []
       let zaehlen = gewertet(alle)
       let urteile = alle.compactMap(\.richtig)

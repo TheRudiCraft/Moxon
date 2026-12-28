@@ -40,80 +40,83 @@ struct Gesamttestseite: View {
       gewaehlteModelle.map { pruefstand.gesamtAngabe($0) }, auswahl, genauigkeit: zentrale.betrieb.genauigkeit)
     let laeuft = pruefstand.laeuft != nil
     Abschnittsseite(titel: "Gesamttest") {
-      Text(
-        "Jedes eingeschaltete Modell bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail. Der Test misst das Tempo, prüft die ersten drei selbst und hebt jede Antwort auf. Leg das iPhone hin und lass die App offen."
-      )
-      .foregroundStyle(Gestalt.Farbe.nebentext)
-      .padding(.bottom, 18)
-      if modelle.isEmpty {
-        Text("Lade zuerst auf der Testseite ein Modell.").foregroundStyle(Gestalt.Farbe.warnung)
-      } else {
-        ForEach(modelle, id: \.modell.kennung) { lager in
-          Toggle(lager.modell.name, isOn: Binding(
-            get: { wahl.contains(lager.modell.kennung) },
-            set: { an in
-              var neu = wahl
-              if an { neu.insert(lager.modell.kennung) } else { neu.remove(lager.modell.kennung) }
-              gewaehlt = neu
-            }))
-        }
-        .padding(.vertical, 3)
-        .disabled(laeuft)
-        if !fehlt.isEmpty {
-          Text("Von Gemma noch nicht geladen: \(fehlt.joined(separator: ", ")). Das geht auf der Testseite unter \"MTP-Test\".")
-            .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.warnung)
-            .padding(.top, 6)
-        }
-        Divider().padding(.vertical, 8)
-        Group {
-          Toggle("Auch mit Denken", isOn: $auswahl.denken)
-          Toggle("Mit und ohne MTP", isOn: $auswahl.mtp)
-          Text("Speicherstufen, eine oder mehrere")
-          HStack(spacing: 8) {
-            ForEach(Modell.Genauigkeit.allCases) { stufe in
-              Toggle(stufe.name, isOn: Binding(
-                get: { stufen.contains(stufe) },
-                set: { an in
-                  auswahl.stufen = Modell.Genauigkeit.allCases.filter { $0 == stufe ? an : stufen.contains($0) }
-                }))
-            }
-          }
-          .toggleStyle(.button)
-          Stepper("Runden: \(auswahl.runden)", value: $auswahl.runden, in: 1...3)
-        }
-        .padding(.vertical, 3)
-        .disabled(laeuft)
-        Text(
-          stufen.isEmpty
-            ? "Wähle mindestens eine Speicherstufe."
-            : "\(plan.count) Läufe, etwa \(Gesamttest.minuten(plan)) Minuten. Abbrechen und später weitermachen geht."
-        )
-          .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
-          .padding(.vertical, 10)
+      // Während der Test läuft, stehen die Ergebnisse ganz oben statt unter den Einstellungen.
+      if laeuft {
         HStack(spacing: 14) {
-          Button(laeuft ? "Abbrechen" : "Test starten") {
-            if laeuft { pruefstand.abbrechen() } else { pruefstand.gesamtTesten(gewaehlteModelle, auswahl) }
-          }
-          .buttonStyle(Hauptknopf())
-          .disabled(!laeuft && (plan.isEmpty || zentrale.gespraech.antwortet))
-          if laeuft { Moxonzeichen(regung: .denkt, groesse: 26) }
+          Button("Abbrechen") { pruefstand.abbrechen() }.buttonStyle(Hauptknopf())
+          Moxonzeichen(regung: .denkt, groesse: 26)
         }
         .padding(.bottom, 12)
-        if !laeuft, !stand.fertig, !stand.laeufe.isEmpty {
-          Button("Weitermachen (\(stand.laeufe.count) von \(stand.plan.count) fertig)") { pruefstand.gesamtWeiter() }
+        Text(pruefstand.laeuft ?? "")
+          .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
+          .padding(.bottom, 12)
+      } else {
+        Text(
+          "Jedes eingeschaltete Modell bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail. Der Test misst das Tempo, prüft die ersten drei selbst und hebt jede Antwort auf. Leg das iPhone hin und lass die App offen."
+        )
+        .foregroundStyle(Gestalt.Farbe.nebentext)
+        .padding(.bottom, 18)
+        if modelle.isEmpty {
+          Text("Lade zuerst auf der Testseite ein Modell.").foregroundStyle(Gestalt.Farbe.warnung)
+        } else {
+          ForEach(modelle, id: \.modell.kennung) { lager in
+            Toggle(lager.modell.name, isOn: Binding(
+              get: { wahl.contains(lager.modell.kennung) },
+              set: { an in
+                var neu = wahl
+                if an { neu.insert(lager.modell.kennung) } else { neu.remove(lager.modell.kennung) }
+                gewaehlt = neu
+              }))
+          }
+          .padding(.vertical, 3)
+          if !fehlt.isEmpty {
+            Text("Von Gemma noch nicht geladen: \(fehlt.joined(separator: ", ")). Das geht auf der Testseite unter \"MTP-Test\".")
+              .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.warnung)
+              .padding(.top, 6)
+          }
+          Divider().padding(.vertical, 8)
+          Group {
+            Toggle("Auch mit Denken", isOn: $auswahl.denken)
+            Toggle("Mit und ohne MTP", isOn: $auswahl.mtp)
+            Text("Speicherstufen, eine oder mehrere")
+            HStack(spacing: 8) {
+              ForEach(Modell.Genauigkeit.allCases) { stufe in
+                Toggle(stufe.name, isOn: Binding(
+                  get: { stufen.contains(stufe) },
+                  set: { an in
+                    auswahl.stufen = Modell.Genauigkeit.allCases.filter { $0 == stufe ? an : stufen.contains($0) }
+                  }))
+              }
+            }
+            .toggleStyle(.button)
+            Stepper("Runden: \(auswahl.runden)", value: $auswahl.runden, in: 1...3)
+          }
+          .padding(.vertical, 3)
+          Text(
+            stufen.isEmpty
+              ? "Wähle mindestens eine Speicherstufe."
+              : "\(plan.count) Läufe, etwa \(Gesamttest.minuten(plan)) Minuten. Abbrechen und später weitermachen geht."
+          )
+          .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
+          .padding(.vertical, 10)
+          Button("Test starten") { pruefstand.gesamtTesten(gewaehlteModelle, auswahl) }
             .buttonStyle(Hauptknopf())
-            .disabled(zentrale.gespraech.antwortet)
+            .disabled(plan.isEmpty || zentrale.gespraech.antwortet)
             .padding(.bottom, 12)
-        }
-        if let was = pruefstand.laeuft {
-          Text(was).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
-            .padding(.bottom, 12)
+          if !stand.fertig, !stand.laeufe.isEmpty {
+            Button("Weitermachen (\(stand.laeufe.count) von \(stand.plan.count) fertig)") { pruefstand.gesamtWeiter() }
+              .buttonStyle(Hauptknopf())
+              .disabled(zentrale.gespraech.antwortet)
+              .padding(.bottom, 12)
+          }
         }
       }
-      if !stand.laeufe.isEmpty {
-        Tabellenansicht(tabelle: Self.tabelle(Gesamttest.zeilen(stand.laeufe))).messeBreite().padding(.bottom, 12)
+      if let lauf = stand.laeufe.last {
+        Text(Gesamttest.zuletzt(lauf)).font(Gestalt.Schrift.klein).monospacedDigit().padding(.bottom, 12)
+        Tabellenansicht(tabelle: Self.tabelle(Gesamttest.zeilen(stand.laeufe, neuesteZuerst: true)))
+          .messeBreite().padding(.bottom, 12)
         Text(
-          "Token je Sekunde auf dem warmen iPhone, höher ist schneller. Richtig: geprüfte Antworten. Wärme: die heißeste Stufe dabei. Bremst: Der Haken heißt, iOS hat mindestens einmal gebremst. Speicher: \(Set(stand.laeufe.map(\.schritt.genauigkeit)).map(\.name).sorted().joined(separator: ", ")). Alles je Lauf steht in der Datei."
+          "Oben steht, was zuletzt gemessen wurde. Token je Sekunde auf dem warmen iPhone, höher ist schneller. Richtig: geprüfte Antworten. Wärme: die heißeste Stufe dabei. Bremst: Der Haken heißt, iOS hat mindestens einmal gebremst. Speicher: \(Set(stand.laeufe.map(\.schritt.genauigkeit)).map(\.name).sorted().joined(separator: ", ")). Alles je Lauf steht in der Datei."
         )
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.bottom, 12)

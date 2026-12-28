@@ -213,6 +213,9 @@ final class Bedienung: XCTestCase {
     for _ in 0..<5 where !start.isHittable { app.swipeUp() }
     start.tap()
     XCTAssertTrue(app.buttons["Abbrechen"].waitForExistence(timeout: 5))
+    let zuletzt = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Zuletzt'")).firstMatch
+    XCTAssertTrue(zuletzt.waitForExistence(timeout: 60), "Der jüngste Lauf steht da")
+    sleep(20)
     foto("gesamttest-laeuft")
     XCTAssertTrue(start.waitForExistence(timeout: 300), "Der Test wird fertig")
     let teilen = app.buttons["Alles als Datei teilen"]
