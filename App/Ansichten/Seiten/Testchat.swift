@@ -7,6 +7,7 @@ import SwiftUI
 /// Ein Chat wie der normale, nur zum Ausprobieren eines Versuchsmodells. Verlauf, Darstellung und
 /// Eingabefeld sind dieselben, gespeichert wird nichts, und die normalen Chats bleiben, wie sie sind.
 struct Testchat: View {
+  @Environment(Zentrale.self) private var zentrale
   let name: String
   /// Fehlt, solange noch auf das Versuchsmodell umgeschaltet wird.
   let gespraech: Gespraech?
@@ -16,7 +17,9 @@ struct Testchat: View {
       if let gespraech {
         Group {
           if gespraech.chat.nachrichten.isEmpty {
-            Text("Schreib etwas zum Testen. Nichts davon wird gespeichert, ohne Suche und Plugins.")
+            Text(
+              "Schreib etwas zum Testen. Nichts davon wird gespeichert, ohne Suche und Plugins."
+                + (zentrale.betrieb.stand == .laedt ? "\n\nDie KI lädt noch." : ""))
               .font(Gestalt.Schrift.text)
               .foregroundStyle(Gestalt.Farbe.nebentext)
               .multilineTextAlignment(.center)
@@ -30,7 +33,19 @@ struct Testchat: View {
         }
         .untereLeiste { Eingabefeld(gespraech: gespraech) }
       } else {
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Nie nur ein Ladekreis: Man soll sehen, worauf er wartet.
+        VStack(spacing: Gestalt.Mass.rand) {
+          ProgressView()
+          Text(
+            "Die KI ist noch beschäftigt: \(zentrale.betrieb.laeuft ?? "sie schaltet um"). "
+              + "Geht es nicht weiter, die App einmal ganz schließen und neu öffnen."
+          )
+          .font(Gestalt.Schrift.klein)
+          .foregroundStyle(Gestalt.Farbe.nebentext)
+          .multilineTextAlignment(.center)
+        }
+        .padding(Gestalt.Mass.rand)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
     .background(Gestalt.Farbe.hintergrund)

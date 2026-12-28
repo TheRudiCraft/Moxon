@@ -183,6 +183,10 @@ final class KIBetrieb {
   private(set) var geladen: Modell.Stufe?
   /// Rechnet gerade etwas?
   private(set) var belegt = false
+  /// Was gerade rechnet. `nil` auch dann, wenn nur geladen oder freigegeben wird.
+  private(set) var laeuft: String?
+  /// Solange auf ein anderes Modell umgeschaltet wird, lädt das alte nicht noch einmal.
+  @ObservationIgnored private var schaltetUm = 0
   private(set) var messungen: [Messung] = []
   private(set) var ladezeit: Double?
 
@@ -255,7 +259,7 @@ final class KIBetrieb {
   /// Lädt im Hintergrund, was der offene Chat gleich braucht.
   func vorladen(_ stufe: Modell.Stufe? = nil) {
     if let stufe { gewuenscht = stufe }
-    guard imVordergrund, !raeumtAuf, !belegt, ziel(gewuenscht)?.stand == .bereit else { return }
+    guard imVordergrund, !raeumtAuf, !belegt, schaltetUm == 0, ziel(gewuenscht)?.stand == .bereit else { return }
     if case .fehler = stand, geladen == nil || geladen == gewuenscht { return }
     guard stand != .laedt, stand != .bereit || !passt(gewuenscht) else { return }
     belegt = true
@@ -280,7 +284,18 @@ final class KIBetrieb {
   func versuchen(_ neu: Modelllager?) async {
     versuchVerlangt = neu
     guard neu !== versuch else { return }
+    // Was noch für das alte Modell lädt, vorausliest oder einen Titel sucht, braucht niemand mehr. Ohne Abbruch
+    // wartet das Umschalten darauf, auf dem Prozessor minutenlang. Eine Antwort läuft zu Ende.
+    schaltetUm += 1
+    if belegt { protokoll.schreiben("Umschalten, es läuft noch: \(laeuft ?? "Laden")") }
+    if laeuft == nil || laeuft == "Vorauslesen" || laeuft == "Titel finden" {
+      ladeaufgabe?.cancel()
+      abbrechen?()
+    }
+    let beginn = ContinuousClock.now
     await entladen(alles: true)
+    schaltetUm -= 1
+    protokoll.schreiben("Umgeschaltet nach \(Int(beginn.duration(to: .now) / .seconds(1))) s")
     // Der letzte Wunsch gilt. Sonst schaltet ein spätes Schließen den schon neu geöffneten Testchat um.
     versuch = versuchVerlangt
     stand = .aus
@@ -352,7 +367,7 @@ final class KIBetrieb {
       ladezeit = dauer
       stand = .bereit
     } catch where Task.isCancelled {
-      protokoll.schreiben("Laden der KI abgebrochen, App im Hintergrund")
+      protokoll.schreiben("Laden der KI abgebrochen")
       stand = .aus
     } catch {
       protokoll.schreiben("Fehler beim Laden der KI: \(error)")
@@ -386,7 +401,9 @@ final class KIBetrieb {
     while belegt { try await Task.sleep(for: .milliseconds(40)) }
     try Task.checkCancellation()
     belegt = true
+    laeuft = was
     defer {
+      laeuft = nil
       belegt = false
       vorladen()
     }
@@ -420,7 +437,7 @@ final class KIBetrieb {
   /// Nur wenn die KI gerade frei und das passende Modell schon geladen ist. Dafür wird nichts
   /// geladen und auf nichts gewartet.
   func imVoraus(_ auftrag: Auftrag, _ stufe: Modell.Stufe) async {
-    guard vorauslesen, imVordergrund, !raeumtAuf, !belegt, stand == .bereit, geladen == stufe, passt(stufe)
+    guard vorauslesen, imVordergrund, !raeumtAuf, !belegt, schaltetUm == 0, stand == .bereit, geladen == stufe, passt(stufe)
     else { return }
     _ = try? await dran("Vorauslesen", stufe) { await $0.vorauslesen(auftrag) }
   }
