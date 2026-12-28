@@ -25,6 +25,8 @@ Der Mac rechnet, das iPhone ist nur der Chat. Gedacht für Leute mit wenig Speic
 - Unterwegs später vielleicht über iCloud, sonst über Tailscale (im Gespräch als "TSG" verstanden).
 - Leons Geräte: Mac mini 2018 (Intel), MacBook Pro 2014 (Intel), bald MacBook Air M1.
 
+Auch ältere iPhones sollen sich mit dem Mac verbinden können, dann rechnet nur der Mac. Später ist festzulegen, welche Modelle man auf so einem iPhone noch laden darf, oder ob gar keins.
+
 Das ist alles eine Grundidee, noch nichts davon ist geplant.
 
 ## Erste Einschätzung (Stand 28.12.2026, am Code nachgesehen, nichts ausprobiert)

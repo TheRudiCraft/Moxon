@@ -37,6 +37,8 @@ Ein Schritt beginnt erst, wenn der davor auf Leons iPhone läuft.
 
 Danach (Reihenfolge mit Leon abstimmen):
 
+**iPhones mit 6 GB RAM (Leon, 28.12.2026):** Schwerpunkt bleibt 8 GB. 6 GB nur experimentell und erst nach Tests (Schnell, vielleicht auch Flaggschiff, langsamer). Läuft Schnell dort solide, kann man es freischalten.
+
 **Chat**
 - Wird der Chat zu lang, ältere Nachrichten im Hintergrund zusammenfassen.
 - Antworten dürfen nie mitten im Satz abbrechen, die App macht dann selbst weiter.
