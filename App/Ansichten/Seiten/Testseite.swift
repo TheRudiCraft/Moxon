@@ -488,7 +488,7 @@ private struct Technikabschnitt: View {
       ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
         Dateizeile(name: lager.modell.name, lager: lager)
         if lager.stand == .bereit {
-          Button("Testchat öffnen") { testchatOeffnen(lager) }
+          Button("Testchat öffnen") { testlager = lager }
             .buttonStyle(Hauptknopf())
             .disabled(zentrale.pruefstand.laeuft != nil || zentrale.gespraech.antwortet)
             .padding(.bottom, 8)
@@ -496,35 +496,31 @@ private struct Technikabschnitt: View {
       }
     }
     .fullScreenCover(
-      isPresented: Binding(get: { testlager != nil }, set: { if !$0 { testlager = nil } }),
-      onDismiss: testchatGeschlossen
+      isPresented: Binding(get: { testlager != nil }, set: { if !$0 { testlager = nil } })
     ) {
       if let testlager {
         // Unter dem Namen des Versuchsmodells antwortet nie ein anderes.
         Blatt { Testchat(name: testlager.modell.name, gespraech: betrieb.versuch === testlager ? testgespraech : nil) }
       }
     }
+    .onChange(of: testlager?.modell.kennung) { testchatUmschalten() }
   }
 
-  private func testchatOeffnen(_ lager: Modelllager) {
-    testlager = lager
-    Task {
-      await zentrale.betrieb.versuchen(lager)
-      // Vielleicht ist der Testchat schon wieder zu, während noch umgeschaltet wurde.
-      if testlager === lager {
-        testgespraech = zentrale.testgespraech()
-      } else {
-        await zentrale.betrieb.versuchen(nil)
-      }
-    }
-  }
-
-  private func testchatGeschlossen() {
+  /// Macht die KI passend zu dem, was gerade offen ist. Hängt nur an `testlager`: Das Schließen
+  /// meldet iOS erst nach der Bewegung, da kann der Testchat schon wieder offen sein.
+  private func testchatUmschalten() {
     if let testgespraech { zentrale.testgespraechWegwerfen(testgespraech) }
     testgespraech = nil
+    let lager = testlager
     Task {
-      await zentrale.betrieb.versuchen(nil)
-      if zentrale.betrieb.versuch == nil { zentrale.betrieb.vorladen(zentrale.gespraech.chat.stufe) }
+      await zentrale.betrieb.versuchen(lager)
+      // Inzwischen etwas anderes offen? Dann kümmert sich das nächste Umschalten.
+      guard testlager === lager else { return }
+      if lager == nil {
+        zentrale.betrieb.vorladen(zentrale.gespraech.chat.stufe)
+      } else if testgespraech == nil {
+        testgespraech = zentrale.testgespraech()
+      }
     }
   }
 }
