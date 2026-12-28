@@ -337,16 +337,17 @@ final class MTPtestTests: XCTestCase {
 
   func testLaeuftBisBeideOftGenugHeissWaren() {
     var bisher: [MTPtest.Lauf] = []
-    while MTPtest.weiter(bisher) { bisher = laeufe(bisher.count + 1, heissAb: 4) { _, _ in 20 } }
+    while MTPtest.weiter(bisher, .erklaeren) { bisher = laeufe(bisher.count + 1, heissAb: 4) { _, _ in 20 } }
     XCTAssertEqual(bisher.count, 12)
-    let nieHeiss = laeufe(MTPtest.hoechstens - 1, heissAb: 99) { _, _ in 20 }
-    XCTAssertTrue(MTPtest.weiter(nieHeiss))
-    XCTAssertFalse(MTPtest.weiter(laeufe(MTPtest.hoechstens, heissAb: 99) { _, _ in 20 }))
+    for aufgabe in MTPtest.Aufgabe.allCases {
+      XCTAssertTrue(MTPtest.weiter(laeufe(aufgabe.hoechstens - 1, heissAb: 99) { _, _ in 20 }, aufgabe))
+      XCTAssertFalse(MTPtest.weiter(laeufe(aufgabe.hoechstens, heissAb: 99) { _, _ in 20 }, aufgabe))
+    }
     var kaputt = laeufe(2, heissAb: 0) { _, _ in 20 }
     kaputt[0].fehler = "nein"
-    XCTAssertTrue(MTPtest.weiter(kaputt))
+    XCTAssertTrue(MTPtest.weiter(kaputt, .rechnen))
     kaputt[1].fehler = "nein"
-    XCTAssertFalse(MTPtest.weiter(kaputt))
+    XCTAssertFalse(MTPtest.weiter(kaputt, .rechnen))
   }
 
   func testFazitZaehltNurHeiss() {
@@ -358,6 +359,9 @@ final class MTPtestTests: XCTestCase {
     XCTAssertTrue(MTPtest.fazit(knapp).contains("überschneiden sich."))
     XCTAssertTrue(MTPtest.fazit(laeufe(8, heissAb: 4) { _, _ in 20 }).contains("zu wenige"))
     XCTAssertTrue(MTPtest.fazit(laeufe(4, heissAb: 99) { _, _ in 20 }).contains("Noch keine"))
+    var warm = klar
+    for stelle in warm.indices where warm[stelle].zustand == .heiss { warm[stelle].zustand = .warm }
+    XCTAssertTrue(MTPtest.fazit(warm).hasPrefix("Leicht warm"), MTPtest.fazit(warm))
     XCTAssertEqual(MTPtest.zeilen(klar).map(\.name), ["kühl, ohne", "kühl, mit", "heiß, ohne", "heiß, mit"])
     XCTAssertEqual(MTPtest.zeilen(klar)[1].richtig, 0.6)
     XCTAssertNil(MTPtest.zeilen(klar)[0].richtig)

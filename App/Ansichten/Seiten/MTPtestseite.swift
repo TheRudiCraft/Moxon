@@ -7,6 +7,7 @@ import SwiftUI
 /// Misst auf Knopfdruck, ob MTP auch auf dem heißen iPhone schneller ist.
 struct MTPtestseite: View {
   @State private var zweck = ""
+  @State private var art = MTPtest.Aufgabe.rechnen
   @Environment(Zentrale.self) private var zentrale
 
   private var paare: [Pruefstand.MTPpaar] {
@@ -17,10 +18,10 @@ struct MTPtestseite: View {
 
   var body: some View {
     let stand = zentrale.pruefstand
-    let laeufe = paar.map { stand.mtpLaeufe($0.modell) } ?? []
+    let laeufe = paar.map { stand.mtpLaeufe($0.modell, art) } ?? []
     Abschnittsseite(titel: "MTP-Dauertest") {
       Text(
-        "Lässt abwechselnd mit und ohne MTP schreiben, ohne Pause zum Abkühlen, bis beide viermal auf dem heißen iPhone gelaufen sind. Dauert etwa 5 bis 20 Minuten. Leg das iPhone hin, nicht ans Ladegerät, und lass die App offen."
+        "Lässt abwechselnd mit und ohne MTP schreiben, ohne Pause zum Abkühlen, bis beide viermal auf dem heißen iPhone gelaufen sind. Dauert etwa \(art.dauer), Abbrechen geht jederzeit. Leg das iPhone hin, nicht ans Ladegerät, und lass die App offen."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
@@ -30,9 +31,15 @@ struct MTPtestseite: View {
         }
         .disabled(stand.laeuft != nil)
         .padding(.bottom, 12)
+        Picker("Aufgabe", selection: $art) {
+          ForEach(MTPtest.Aufgabe.allCases, id: \.self) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .disabled(stand.laeuft != nil)
+        .padding(.bottom, 12)
         HStack(spacing: 14) {
           Button(stand.laeuft == nil ? "Test starten" : "Abbrechen") {
-            if stand.laeuft == nil { stand.mtpTesten(paar) } else { stand.abbrechen() }
+            if stand.laeuft == nil { stand.mtpTesten(paar, art) } else { stand.abbrechen() }
           }
           .buttonStyle(Hauptknopf())
           .disabled(stand.laeuft == nil && zentrale.gespraech.antwortet)
@@ -58,7 +65,7 @@ struct MTPtestseite: View {
       if let paar, !laeufe.isEmpty {
         ToolbarItem(placement: .topBarTrailing) {
           Kopierknopf(name: "Ergebnis kopieren") {
-            "\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), \(paar.modell.modell.name)\n" + MTPtest.bericht(laeufe)
+            "\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), \(paar.modell.modell.name), \(art.name)\n" + MTPtest.bericht(laeufe)
           }
         }
       }

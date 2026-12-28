@@ -9,17 +9,22 @@ import UIKit
 extension Pruefstand {
   typealias MTPpaar = (modell: Modelllager, hilfe: Modelllager)
 
-  func mtpLaeufe(_ lager: Modelllager) -> [MTPtest.Lauf] {
-    let zweck = lager.modell.zweck
-    return mtplaeufe[zweck] ?? lesen("mtptest." + zweck) ?? []
+  /// Je Modell und Aufgabe eigene Ergebnisse.
+  private func mtpName(_ lager: Modelllager, _ aufgabe: MTPtest.Aufgabe) -> String {
+    lager.modell.zweck + "." + aufgabe.rawValue
   }
 
-  func mtpTesten(_ paar: MTPpaar) {
+  func mtpLaeufe(_ lager: Modelllager, _ aufgabe: MTPtest.Aufgabe) -> [MTPtest.Lauf] {
+    let name = mtpName(lager, aufgabe)
+    return mtplaeufe[name] ?? lesen("mtptest." + name) ?? []
+  }
+
+  func mtpTesten(_ paar: MTPpaar, _ art: MTPtest.Aufgabe) {
     guard laeuft == nil else { return }
     laeuft = "Bereitet vor"
-    let zweck = paar.modell.modell.zweck
-    mtplaeufe[zweck] = []
-    sichern([MTPtest.Lauf](), "mtptest." + zweck)
+    let name = mtpName(paar.modell, art)
+    mtplaeufe[name] = []
+    sichern([MTPtest.Lauf](), "mtptest." + name)
     aufgabe = Task {
       UIApplication.shared.isIdleTimerDisabled = true
       await betrieb.versuchen(paar.modell)
@@ -27,21 +32,21 @@ extension Pruefstand {
         // Beide Fassungen einmal ungemessen: Beim ersten Mal baut die Grafikeinheit noch ihre
         // Programme. Danach abkühlen, damit der Test bei beiden gleich beginnt.
         for mit in [false, true] {
-          _ = try await mtpLauf(paar, mit: mit, was: "Läuft sich warm", token: 16)
+          _ = try await mtpLauf(paar, art, mit: mit, was: "Läuft sich warm", token: 16)
         }
         betrieb.mtpVorgabe = nil
         try await kaltWerden()
         var laeufe: [MTPtest.Lauf] = []
-        while MTPtest.weiter(laeufe) {
+        while MTPtest.weiter(laeufe, art) {
           let mit = MTPtest.mit(laeufe.count)
           let heiss = laeufe.filter { $0.gilt && $0.zustand == .heiss }
           let was = "Lauf \(laeufe.count + 1), \(mit ? "mit" : "ohne") MTP. Heiß gemessen: "
             + "\(heiss.filter { !$0.mit }.count) ohne, \(heiss.filter(\.mit).count) mit, nötig je \(MTPtest.heisseLaeufe)"
-          let lauf = try await mtpLauf(paar, mit: mit, was: was, token: MTPtest.token)
+          let lauf = try await mtpLauf(paar, art, mit: mit, was: was, token: art.token)
           try Task.checkCancellation()
           laeufe.append(lauf)
-          mtplaeufe[zweck] = laeufe
-          sichern(laeufe, "mtptest." + zweck)
+          mtplaeufe[name] = laeufe
+          sichern(laeufe, "mtptest." + name)
           CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
           Protokoll.gemeinsam.schreiben(
             "MTP-Test Lauf \(laeufe.count), \(mit ? "mit" : "ohne"), \(lauf.zustand.name): "
@@ -61,13 +66,15 @@ extension Pruefstand {
 
   /// Ein Lauf: das Modell mit oder ohne Hilfsmodell frisch laden und die Frage beantworten. Der
   /// Schalter auf der Testseite bleibt dabei, wie er ist.
-  private func mtpLauf(_ paar: MTPpaar, mit: Bool, was: String, token: Int) async throws -> MTPtest.Lauf {
+  private func mtpLauf(
+    _ paar: MTPpaar, _ art: MTPtest.Aufgabe, mit: Bool, was: String, token: Int
+  ) async throws -> MTPtest.Lauf {
     betrieb.mtpVorgabe = mit
     await betrieb.entladen(alles: true)
     var auftrag = Auftrag(
-      chat: UUID(), frage: Nachricht(rolle: .ich, text: Kerntest.frage),
+      chat: UUID(), frage: Nachricht(rolle: .ich, text: art.frage),
       anweisung: Anweisungstext.fertig([], eigene: ""))
-    auftrag.hoechstens = token
+    (auftrag.denken, auftrag.hoechstens) = (art.denken, token)
     let zustand: MTPtest.Zustand =
       switch ProcessInfo.processInfo.thermalState {
       case .nominal: .kuehl

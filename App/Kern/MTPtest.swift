@@ -9,10 +9,35 @@ import Foundation
 enum MTPtest {
   /// So viele Läufe je Fassung müssen heiß begonnen haben, dann ist genug gemessen.
   static let heisseLaeufe = 4
-  /// Wird das iPhone nicht heiß, ist nach so vielen Läufen Schluss.
-  static let hoechstens = 32
-  /// So viele Token schreibt jeder Lauf.
-  static let token = 400
+  /// Womit gemessen wird. Wie oft MTP richtig rät, hängt stark davon ab.
+  enum Aufgabe: String, CaseIterable, Sendable {
+    case rechnen, erklaeren
+
+    var name: String {
+      switch self {
+      case .rechnen: "Rechnen mit Denken"
+      case .erklaeren: "Erklären ohne Denken"
+      }
+    }
+
+    var frage: String {
+      switch self {
+      case .rechnen: Tempotest.zugfrage
+      case .erklaeren: Kerntest.frage
+      }
+    }
+
+    var denken: Bool { self == .rechnen }
+
+    /// Höchstens so viele Token schreibt ein Lauf. Beim Rechnen so viele wie eine echte Antwort mit
+    /// Denken, damit das iPhone so warm wird wie im Alltag.
+    var token: Int { self == .rechnen ? 2000 : 400 }
+
+    /// Wird das iPhone nicht heiß, ist nach so vielen Läufen Schluss.
+    var hoechstens: Int { self == .rechnen ? 20 : 32 }
+
+    var dauer: String { self == .rechnen ? "20 bis 45 Minuten" : "5 bis 15 Minuten" }
+  }
 
   /// Wie warm das iPhone beim Start eines Laufs war.
   enum Zustand: String, Codable, CaseIterable, Sendable {
@@ -58,8 +83,8 @@ enum MTPtest {
   static func mit(_ stelle: Int) -> Bool { stelle % 4 == 1 || stelle % 4 == 2 }
 
   /// Ob nach diesen Läufen noch einer kommt.
-  static func weiter(_ laeufe: [Lauf]) -> Bool {
-    if laeufe.count >= hoechstens { return false }
+  static func weiter(_ laeufe: [Lauf], _ aufgabe: Aufgabe) -> Bool {
+    if laeufe.count >= aufgabe.hoechstens { return false }
     // Zweimal hintereinander gescheitert: Dann klappt es auch beim dritten Mal nicht.
     if laeufe.count >= 2, laeufe.suffix(2).allSatisfy({ !$0.gilt }) { return false }
     return [false, true].contains { fassung in
@@ -82,23 +107,26 @@ enum MTPtest {
     }
   }
 
-  /// Gewertet wird das heiße iPhone, so läuft es im Alltag.
+  /// Gewertet wird das heiße iPhone, so läuft es im Alltag. Wurde es nicht heiß, zählt leicht warm.
   static func fazit(_ laeufe: [Lauf]) -> String {
-    let heiss = zeilen(laeufe).filter { $0.zustand == .heiss }
-    guard let ohne = heiss.first(where: { !$0.mit }), let mit = heiss.first(where: \.mit) else {
-      return "Noch keine heißen Läufe mit und ohne MTP."
+    let alle = zeilen(laeufe)
+    for zustand in [Zustand.heiss, .warm] {
+      let zeilen = alle.filter { $0.zustand == zustand }
+      guard let ohne = zeilen.first(where: { !$0.mit }), let mit = zeilen.first(where: \.mit) else { continue }
+      let unterschied = Int(((mit.schreiben / ohne.schreiben - 1) * 100).rounded())
+      var text = "\(zustand == .heiss ? "Heiß" : "Leicht warm") schreibt es mit MTP \(zahl(mit.schreiben)) Token/s, "
+        + "ohne \(zahl(ohne.schreiben)). "
+      text += unterschied == 0 ? "Das ist gleich schnell." : "Mit MTP also \(abs(unterschied)) % \(unterschied > 0 ? "schneller" : "langsamer")."
+      if min(ohne.laeufe, mit.laeufe) < heisseLaeufe {
+        text += " Es sind noch zu wenige Läufe für ein sicheres Urteil."
+      } else if mit.niedrigster > ohne.hoechster || ohne.niedrigster > mit.hoechster {
+        text += " Das ist sicher, die Läufe überschneiden sich nicht."
+      } else {
+        text += " Sicher ist das nicht, die Läufe überschneiden sich."
+      }
+      return text
     }
-    let unterschied = Int(((mit.schreiben / ohne.schreiben - 1) * 100).rounded())
-    var text = "Heiß schreibt es mit MTP \(zahl(mit.schreiben)) Token/s, ohne \(zahl(ohne.schreiben)). "
-    text += unterschied == 0 ? "Das ist gleich schnell." : "Mit MTP also \(abs(unterschied)) % \(unterschied > 0 ? "schneller" : "langsamer")."
-    if min(ohne.laeufe, mit.laeufe) < heisseLaeufe {
-      text += " Es sind noch zu wenige heiße Läufe für ein sicheres Urteil."
-    } else if mit.niedrigster > ohne.hoechster || ohne.niedrigster > mit.hoechster {
-      text += " Das ist sicher, die Läufe überschneiden sich nicht."
-    } else {
-      text += " Sicher ist das nicht, die Läufe überschneiden sich."
-    }
-    return text
+    return "Noch keine heißen Läufe mit und ohne MTP."
   }
 
   static func zahl(_ wert: Double) -> String {
