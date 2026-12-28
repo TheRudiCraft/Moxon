@@ -17,13 +17,14 @@ git init -q "$tmp/llama"
 git -C "$tmp/llama" fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$FASSUNG"
 git -C "$tmp/llama" checkout -q FETCH_HEAD
 
-# Die eine Objective-C-Klasse bekommt einen eigenen Namen, die Laufzeit kennt Klassen nur so.
-klasse=-DGGMLMetalClass=DoryMetalClass
+# Die eine Objective-C-Klasse bekommt einen eigenen Namen, die Laufzeit kennt Klassen nur so. Ohne
+# -fno-common bleiben Felder ohne Anfangswert nach außen sichtbar, ld kann sie dann nicht verstecken.
+schalter="-DGGMLMetalClass=DoryMetalClass -fno-common"
 cmake -S "$tmp/llama" -B "$tmp/bau" -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=$IOS -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=OFF -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_BLAS=OFF \
   -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CCACHE=OFF \
-  -DCMAKE_C_FLAGS=$klasse -DCMAKE_OBJC_FLAGS=$klasse \
+  -DCMAKE_C_FLAGS="$schalter" -DCMAKE_CXX_FLAGS=-fno-common -DCMAKE_OBJC_FLAGS="$schalter" \
   -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
   -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF >/dev/null
 cmake --build "$tmp/bau" --config Release -j "$(sysctl -n hw.ncpu)" >"$tmp/bau.log" 2>&1 \
@@ -39,9 +40,6 @@ for a in $(find "$tmp/bau" -name '*.a'); do laden="$laden -force_load $a"; done
 printf '_dory_*\n' > "$tmp/sichtbar.txt"
 xcrun --sdk iphoneos ld -r -arch arm64 -platform_version ios $IOS $IOS -exported_symbols_list "$tmp/sichtbar.txt" \
   -o "$tmp/dory_alles.o" "$tmp/dory.o" $laden
-# Ein Feld ohne Anfangswert lässt ld stehen, nmedit versteckt auch das.
-xcrun --sdk iphoneos nm -gU "$tmp/dory_alles.o" | awk 'NF == 3 && $3 ~ /^_dory_/ { print $3 }' >"$tmp/behalten.txt"
-xcrun --sdk iphoneos nmedit -s "$tmp/behalten.txt" "$tmp/dory_alles.o"
 
 mkdir -p "$ziel"
 xcrun --sdk iphoneos libtool -static -o "$ziel/libdory.a" "$tmp/dory_alles.o"
