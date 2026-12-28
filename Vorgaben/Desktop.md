@@ -69,7 +69,8 @@ Das ist alles eine Grundidee, noch nichts davon ist geplant.
 
 ### Unterwegs
 
-- Leon (28.12.2026): für unterwegs können wir Tailscale nehmen.
+- Leon (28.12.2026): unterwegs auf dem Mac die Apple-Technik (iCloud), wenn das geht, unter Windows Tailscale. Das Entwickler-Konto holt Leon erst, wenn mindestens ein weiterer Tester feststeht.
+- iCloud ist keine direkte Leitung. Ob Antworten darüber flüssig genug ankommen, muss man ausprobieren.
 - iCloud (CloudKit) braucht nur beim Entwickler das bezahlte Konto, Nutzer nur ihre normale Apple-ID. Das gilt aber nur für App Store, TestFlight oder eine beglaubigte Mac-App. Über SideStore wird die App mit der kostenlosen Apple-ID des Nutzers neu unterschrieben, damit geht iCloud nicht.
 - Tailscale ist für Privatleute kostenlos und braucht keinen eigenen Server. Dafür braucht man dort ein Konto, und das iPhone kann nur ein VPN gleichzeitig. Bonjour geht darüber nicht, der QR-Code sollte deshalb auch die Adresse des Macs enthalten.
 
