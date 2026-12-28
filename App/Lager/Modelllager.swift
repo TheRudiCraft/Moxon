@@ -37,22 +37,14 @@ final class Modelllager {
   /// Merkt sich über Neustarts hinweg, dass ein Download laufen soll. Der Wert sagt, womit.
   @ObservationIgnored private let merkerDownload: String
 
-  /// Klein hieß schon in der ersten Fassung der App so. Bliebe der Name nicht gleich, würde ein
-  /// Download, der gerade läuft, beim Update vergessen.
-  private static func zusatz(_ modell: Modell) -> String {
-    (modell.technik == .mlx ? "" : "." + modell.technik.rawValue)
-      + (modell.stufe == .klein ? "" : "." + modell.stufe.rawValue)
-      + (modell.zweck.isEmpty ? "" : "." + modell.zweck)
-  }
-
   /// Unter diesem Namen meldet iOS der App, dass ein Download fertig ist.
   static func sitzungsname(_ modell: Modell) -> String {
-    (Bundle.main.bundleIdentifier ?? "app") + ".download" + zusatz(modell)
+    (Bundle.main.bundleIdentifier ?? "app") + ".download" + modell.lagerzusatz
   }
 
   init(_ modell: Modell) {
     self.modell = modell
-    merkerDownload = "download" + Self.zusatz(modell)
+    merkerDownload = "download" + modell.lagerzusatz
     teilordner = Teilordner(
       ordner: Ordner.modelle.appending(path: modell.kennung + ".teil"), dateien: modell.dateien)
     let einstellungen = URLSessionConfiguration.background(withIdentifier: Self.sitzungsname(modell))

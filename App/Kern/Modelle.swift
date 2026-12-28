@@ -149,6 +149,15 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Ordnername auf dem iPhone. Hängt an der Fassung, damit sich zwei Fassungen nie mischen.
   var kennung: String { "\(stufe.rawValue)-\(zweck.isEmpty ? "" : zweck + "-")\(fassung.prefix(12))" }
 
+  /// Unter diesem Zusatz laufen Download und Merker. Zwei Dateien mit demselben Zusatz kämen sich
+  /// bei iOS in die Quere, nur eine von ihnen würde laden.
+  var lagerzusatz: String {
+    (technik == .mlx ? "" : "." + technik.rawValue) + (stufe == .klein ? "" : "." + stufe.rawValue)
+      + (zweck.isEmpty ? "" : "." + zweck)
+      // Drei Hilfsmodelle haben dieselbe Stufe und denselben Zweck.
+      + (zweck == "mtp" ? "." + fassung.prefix(12) : "")
+  }
+
   /// Der Bildteil für llama.cpp, eine eigene Datei mit eigenem Download. `nil` bei MLX, da steckt
   /// er im Modell.
   var bildteil: Modell? {

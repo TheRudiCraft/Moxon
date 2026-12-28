@@ -225,6 +225,19 @@ final class SonstigeTests: XCTestCase {
     XCTAssertEqual(Set(zwecke).intersection(Modell.entfernt), [])
   }
 
+  /// Jede Datei braucht ihren eigenen Ordner und ihren eigenen Download-Namen.
+  func testKeineZweiDownloadsUnterEinemNamen() {
+    let stufen = Modell.Stufe.allCases.flatMap { stufe in Modell.Technik.allCases.map { stufe.modell($0) } }
+    let alle = stufen + stufen.compactMap(\.bildteil) + [Modell.kleinQAT] + Modell.versuche
+    // Die QAT-Fassung steht zweimal in der Liste, die App hat für sie nur ein Lager.
+    let einmal = Dictionary((alle + alle.compactMap(\.hilfsmodell)).map { ($0.kennung, $0) }) { a, _ in a }.values
+    XCTAssertEqual(einmal.filter { $0.zweck == "mtp" }.count, 4)
+    let namen = Dictionary(grouping: einmal, by: \.lagerzusatz)
+    XCTAssertEqual(namen.filter { $0.value.count > 1 }.mapValues { $0.map(\.name).sorted() }, [:])
+    // So heißt der erste Download seit der ersten Fassung der App, ein laufender ginge sonst verloren.
+    XCTAssertEqual(Modell.klein.lagerzusatz, "")
+  }
+
   func testAngabenZumModell() {
     let alle = Modell.Stufe.allCases.flatMap { stufe in Modell.Technik.allCases.map { stufe.modell($0) } }
     for modell in alle + alle.compactMap(\.bildteil) {
