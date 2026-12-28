@@ -21,10 +21,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           python3 scripts/modellinfo.py \
-            mlx-community/gemma-4-e2b-it-4bit \
-            google/gemma-4-E2B-it-assistant \
-            mlx-community/gemma-4-E2B-it-assistant-bf16 \
-            mlx-community/gemma-4-e4b-it-4bit \
             unsloth/gemma-4-E2B-it-GGUF \
             unsloth/gemma-4-E4B-it-GGUF \
-            unsloth/gemma-4-E2B-it-qat-GGUF
+            unsloth/gemma-4-E2B-it-qat-GGUF \
+            unsloth/gemma-4-E4B-it-qat-GGUF \
+            google/gemma-4-E2B-it-assistant \
+            google/gemma-4-E4B-it-assistant \
+            unsloth/gemma-4-E2B-it-assistant-GGUF \
+            unsloth/gemma-4-E4B-it-assistant-GGUF \
+            google/gemma-4-E2B-it-qat-q4_0-unquantized-assistant \
+            google/gemma-4-E4B-it-qat-q4_0-unquantized-assistant
