@@ -36,6 +36,10 @@ final class Einstellungen {
   var haptik: Bool { didSet { ablage.set(haptik, forKey: "haptik") } }
   /// Nur am Mac: bei kleinem oder geschlossenem Fenster warten statt fertig schreiben.
   var pausiert: Bool { didSet { ablage.set(pausiert, forKey: Mac.pausieren) } }
+  /// Nur am Mac: auch warten, wenn bloß eine andere App vorne ist.
+  var pausiertHinten: Bool { didSet { ablage.set(pausiertHinten, forKey: Mac.pausierenHinten) } }
+  /// Nur am Mac: nach jeder Antwort das Modell aus dem RAM nehmen.
+  var sparsam: Bool { didSet { ablage.set(sparsam, forKey: Mac.sparsam) } }
   /// Eigene Anweisungen an die KI. Standardmäßig leer.
   var anweisungen: String { didSet { ablage.set(anweisungen, forKey: "anweisungen") } }
   /// Damit beginnt ein neuer Chat.
@@ -49,6 +53,8 @@ final class Einstellungen {
     aussehen = ablage.string(forKey: "aussehen").flatMap(Aussehen.init) ?? .system
     haptik = ablage.object(forKey: "haptik") as? Bool ?? true
     pausiert = ablage.bool(forKey: Mac.pausieren)
+    pausiertHinten = ablage.bool(forKey: Mac.pausierenHinten)
+    sparsam = ablage.bool(forKey: Mac.sparsam)
     anweisungen = ablage.string(forKey: "anweisungen") ?? ""
     stufe = ablage.string(forKey: "stufe").flatMap(Modell.Stufe.init) ?? .klein
     denken = ablage.bool(forKey: "denken")

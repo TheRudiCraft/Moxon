@@ -355,6 +355,24 @@ if was == "start" {
   let (zurueck, z) = try await fragen(ki, imChat(nachfrage, bisher))
   pruefen((z.messung?.wiederverwendet ?? 0) > (z.messung?.gelesen ?? 0), "zurück im Chat: nicht alles neu gelesen")
   pruefen(zurueck.text.lowercased().contains("bauernhof"), "zurück im Chat: weiß, worum es ging")
+  sagen("\n== RAM nach der Antwort freigeben, dann weiterreden")
+  await ki.sparen()
+  try await ki.laden(modell, ordner: ordner)
+  let (gespart, s) = try await fragen(ki, imChat(nachfrage, bisher))
+  pruefen(
+    (s.messung?.wiederverwendet ?? 0) > (s.messung?.gelesen ?? 0),
+    "gespeicherter Chat: nicht alles neu gelesen, \(s.messung?.wiederverwendet ?? -1) aus dem Speicher")
+  pruefen(gespart.text.lowercased().contains("bauernhof"), "gespeicherter Chat: weiß, worum es ging")
+  // Ein privater Chat hat keine Datei, er muss die Pause im RAM überstehen.
+  var privat = frage(nachfrage, verlauf: bisher)
+  (privat.chat, privat.standMerken) = (UUID(), false)
+  _ = try await fragen(ki, privat)
+  await ki.sparen()
+  try await ki.laden(modell, ordner: ordner)
+  let (_, p) = try await fragen(ki, privat)
+  pruefen(
+    (p.messung?.wiederverwendet ?? 0) > (p.messung?.gelesen ?? 0),
+    "privater Chat: nicht alles neu gelesen, \(p.messung?.wiederverwendet ?? -1) aus dem Speicher")
   Chatstand.loeschen(chat: chat, in: chats)
   Chatstand.warten()
   pruefen((try? FileManager.default.contentsOfDirectory(atPath: chats.path))?.isEmpty == true, "Chat gelöscht, Datei weg")

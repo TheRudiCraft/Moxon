@@ -220,6 +220,10 @@ final class KIBetrieb {
   @ObservationIgnored private var raeumtAuf = false
   /// Nur am Mac: Das Fenster ist klein gemacht oder ausgeblendet.
   @ObservationIgnored private var fensterWeg = false
+  /// Nur am Mac: Eine andere App ist vorne.
+  @ObservationIgnored private var hinten = false
+  /// Nur am Mac, auf Wunsch: Nach jeder Antwort verlässt das Modell den RAM.
+  private var sparsam: Bool { UserDefaults.standard.bool(forKey: Mac.sparsam) }
   /// Die Stufe des offenen Chats, wird im Voraus geladen.
   @ObservationIgnored private var gewuenscht = Modell.Stufe.klein
 
@@ -281,17 +285,36 @@ final class KIBetrieb {
     }
     Mac.vorDemSchlafen { [weak self] in
       // Wer das Pausieren eingestellt hat, will auch nach dem Zuklappen weitermachen.
-      guard let self, belegt, !UserDefaults.standard.bool(forKey: Mac.pausieren) else { return }
+      let ablage = UserDefaults.standard
+      guard let self, belegt, !ablage.bool(forKey: Mac.pausieren), !ablage.bool(forKey: Mac.pausierenHinten) else { return }
       anhalten()
     }
+    Mac.beimWechseln { [weak self] hinten in
+      guard let self else { return }
+      self.hinten = hinten
+      pauseSetzen()
+      if UserDefaults.standard.bool(forKey: Mac.pausierenHinten) {
+        protokoll.schreiben(hinten ? "Andere App vorne, die KI wartet" : "Wieder vorne")
+      }
+    }
+  }
+
+  /// Ob die KI gerade warten soll. Am iPhone nie, dort gibt es die Schalter nicht.
+  private func pauseSetzen() {
+    let ablage = UserDefaults.standard
+    Pause.gemeinsam.setzen(
+      fensterWeg && ablage.bool(forKey: Mac.pausieren)
+        || (fensterWeg || hinten) && ablage.bool(forKey: Mac.pausierenHinten))
   }
 
   // MARK: Laden
 
-  /// Lädt im Hintergrund, was der offene Chat gleich braucht.
-  func vorladen(_ stufe: Modell.Stufe? = nil) {
+  /// Lädt im Hintergrund, was der offene Chat gleich braucht. Wer RAM sparen will, lädt erst, wenn
+  /// wirklich eine Frage kommt: beim Tippen (`ausdruecklich`) oder Senden.
+  func vorladen(_ stufe: Modell.Stufe? = nil, ausdruecklich: Bool = false) {
     if let stufe { gewuenscht = stufe }
-    guard imVordergrund, !raeumtAuf, !belegt, schaltetUm == 0, ziel(gewuenscht)?.stand == .bereit else { return }
+    guard ausdruecklich || !sparsam, imVordergrund, !raeumtAuf, !belegt, schaltetUm == 0 else { return }
+    guard ziel(gewuenscht)?.stand == .bereit else { return }
     if case .fehler = stand, geladen == nil || geladen == gewuenscht { return }
     guard stand != .laedt, stand != .bereit || !passt(gewuenscht) else { return }
     belegt = true
@@ -412,6 +435,34 @@ final class KIBetrieb {
     geladen = nil
   }
 
+  /// Die nächste Frage wird geschrieben. Wer RAM spart, hat gerade kein Modell geladen.
+  func tippt(_ stufe: Modell.Stufe) {
+    if sparsam { vorladen(stufe, ausdruecklich: true) }
+  }
+
+  /// Nach einer Antwort im Chat: wartet, bis auch der Titel da ist, und gibt dann den RAM frei.
+  /// Wer schon an der nächsten Frage schreibt, behält das Modell.
+  func sparenNachAntwort(_ schreibtSchon: @escaping @MainActor () -> Bool) {
+    guard sparsam else { return }
+    Task {
+      var ruhig = 0
+      while ruhig < 3 {
+        try? await Task.sleep(for: .milliseconds(500))
+        ruhig = belegt ? 0 : ruhig + 1
+      }
+      guard sparsam, !raeumtAuf, schaltetUm == 0, versuch == nil, stand == .bereit, !belegt, !schreibtSchon()
+      else { return }
+      belegt = true
+      stand = .aus
+      geladen = nil
+      await ki.sparen()
+      belegt = false
+      protokoll.schreiben("Antwort fertig, RAM freigegeben, noch \(Geraet.ram().jetzt.alsGroesse) belegt")
+      // Wurde währenddessen losgetippt, gleich wieder laden.
+      if schreibtSchon() { vorladen(ausdruecklich: true) }
+    }
+  }
+
   // MARK: Rechnen
 
   /// Wartet, bis die KI frei und geladen ist, und lässt dann `arbeit` rechnen.
@@ -492,7 +543,7 @@ final class KIBetrieb {
   func appIstDa() {
     imVordergrund = true
     fensterWeg = false
-    Pause.gemeinsam.setzen(false)
+    pauseSetzen()
     alleLager.forEach { $0.appIstZurueck() }
     vorladen()
   }
@@ -505,8 +556,8 @@ final class KIBetrieb {
     #if targetEnvironment(macCatalyst)
       // Am Mac darf im Hintergrund gerechnet werden. Was läuft, wird fertig, erst dann geht der RAM frei.
       // Auf Wunsch wartet die KI stattdessen, bis das Fenster wieder da ist.
-      Pause.gemeinsam.setzen(UserDefaults.standard.bool(forKey: Mac.pausieren))
       fensterWeg = true
+      pauseSetzen()
       freigebenWennFertig()
       return
     #else
@@ -567,7 +618,7 @@ final class KIBetrieb {
         guard fensterWeg, !raeumtAuf, stand == .bereit else { return }
         raeumtAuf = true
         stand = .aus
-        await ki.entladen()
+        if sparsam { await ki.sparen() } else { await ki.entladen() }
         protokoll.schreiben("Fenster weg, RAM freigegeben, noch \(Geraet.ram().jetzt.alsGroesse) belegt")
         raeumtAuf = false
         if !fensterWeg { vorladen() }

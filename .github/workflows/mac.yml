@@ -99,7 +99,8 @@ jobs:
       - name: Starten und ansehen
         run: |
           APP="build/Build/Products/Release-maccatalyst/$APP_NAME.app"
-          open -n "$APP"
+          # Mit den beiden Schaltern zum Ausprobieren an, als Startwert, nicht gespeichert.
+          open -n "$APP" --args -pausiertOhneFokus YES -ramNachAntwortFreigeben YES
           sleep 30
           mkdir -p bilder
           screencapture -x bilder/start.png || true
@@ -132,6 +133,12 @@ jobs:
           screencapture -x bilder/einstellungen.png || true
           pruefe "mit den Einstellungen"
           taste 'key code 53'
+          # Merkt die App, wenn eine andere vorne ist?
+          open -a Finder; sleep 3
+          open -a "$PWD/$APP"; sleep 3
+          grep -rhE "Andere App vorne|Wieder vorne" "$protokoll" | tail -4
+          if grep -rq "Andere App vorne" "$protokoll"; then echo "::notice::Die App merkt, wenn eine andere vorne ist"
+          else echo "::warning::Die App hat den Wechsel nicht gemerkt"; fi
           # Was passiert beim Schließen des Fensters?
           sleep 2
           taste 'keystroke "w" using command down'

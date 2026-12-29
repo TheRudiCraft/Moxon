@@ -52,10 +52,14 @@ protocol Antrieb: Sendable {
 
   /// Vergisst alles, was vom Chat noch berechnet im RAM liegt, damit ein Test frisch beginnt.
   func verwerfen() async
+
+  /// Wie `entladen`, behält aber nichts im RAM, was schon als Datei gespeichert ist.
+  func sparen() async
 }
 
 extension Antrieb {
   func verwerfen() async {}
+  func sparen() async { await entladen() }
   func vorauslesen(_ auftrag: Auftrag) async {}
   func zaehlen(_ auftrag: Auftrag) async -> Int? { nil }
 }

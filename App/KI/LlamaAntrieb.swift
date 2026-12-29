@@ -35,6 +35,8 @@
     private var chatOrdner = Chatstand.ablage
     /// Der ganze Gesprächsspeicher, solange das Modell nicht im RAM ist.
     private var gemerkt: Gemerkt?
+    /// Ob der berechnete Stand der letzten Antwort als Datei liegt.
+    private var gesichert = false
     /// Der Bildteil, nur während eine Antwort mit Bildern entsteht.
     private var sehen: OpaquePointer?
     /// MTP: das Hilfsmodell, das mitrechnet.
@@ -179,6 +181,12 @@
       daten = nil
       woerter = nil
       imSpeicher = []
+    }
+
+    /// Ein privater Chat hat keine Datei, sein Stand bleibt deshalb wie beim Entladen im RAM.
+    func sparen() async {
+      await entladen()
+      if gesichert { gemerkt = nil }
     }
 
     func verwerfen() async {
@@ -436,13 +444,14 @@
       Protokoll.gemeinsam.schreiben("llama: gespeicherter Chat geladen, \(imSpeicher.count) Token")
     }
 
-    private func chatSichern(_ chat: UUID) {
-      guard !imSpeicher.isEmpty, let daten = zustand(flags: 0, hoechstens: 400_000_000) else { return }
+    private func chatSichern(_ chat: UUID) -> Bool {
+      guard !imSpeicher.isEmpty, let daten = zustand(flags: 0, hoechstens: 400_000_000) else { return false }
       // Der Ring gilt nur, wenn er zum Anfang dessen gehört, was jetzt im Speicher steht.
       let ring = zwischenstand.flatMap { imSpeicher.starts(with: $0.ids) ? $0 : nil }
       Chatstand.schreiben(
         Chatstand.datei(chat: chat, modell: modell?.kennung ?? "", in: chatOrdner), kennung: standKennung,
         ids: imSpeicher, daten: daten, ringStelle: ring?.ids.count, ring: ring?.daten ?? [])
+      return true
     }
 
     // MARK: Antworten
@@ -470,7 +479,7 @@
         for stueck in chunks { mtmd_input_chunks_free(stueck) }
         bildteilFreigeben()
         // Nach jeder Antwort, damit die Datei zum Chat passt. Nicht, wenn er gerade gelöscht wird.
-        if auftrag.standMerken, !auftrag.messen, !Task.isCancelled { chatSichern(auftrag.chat) }
+        gesichert = auftrag.standMerken && !auftrag.messen && !Task.isCancelled && chatSichern(auftrag.chat)
         if drin { rechnet.leave() }
       }
       halt.beginnen()

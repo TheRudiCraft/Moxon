@@ -10,6 +10,13 @@ struct Einstellungsseite: View {
   @State private var loeschtKI: Modell.Stufe?
   @State private var testseite = false
 
+  #if targetEnvironment(macCatalyst)
+    private static let hinweisAntworten: String? =
+      "RAM freigeben: Andere Apps haben mehr Platz. Die nächste Antwort braucht vorher ein paar Sekunden zum Laden, das beginnt schon beim Tippen."
+  #else
+    private static let hinweisAntworten: String? = nil
+  #endif
+
   var body: some View {
     @Bindable var einstellungen = zentrale.einstellungen
     Abschnittsseite(titel: "Einstellungen") {
@@ -25,13 +32,19 @@ struct Einstellungsseite: View {
           Schalterzeile(titel: "Haptisches Feedback", an: $einstellungen.haptik)
         #endif
       }
-      Abschnitt(titel: "Antworten") {
+      Abschnitt(titel: "Antworten", fuss: Self.hinweisAntworten) {
         Weiter(
           titel: "Eigene Anweisungen",
           wert: einstellungen.anweisungen.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Keine" : "An"
         ) { Anweisungsseite() }
         #if targetEnvironment(macCatalyst)
           Schalterzeile(titel: "Im Hintergrund pausieren", an: $einstellungen.pausiert)
+          Schalterzeile(titel: "Pausieren, wenn eine andere App vorne ist", an: $einstellungen.pausiertHinten)
+          Schalterzeile(titel: "RAM nach jeder Antwort freigeben", an: $einstellungen.sparsam)
+            // Wirkt gleich, nicht erst nach der nächsten Antwort.
+            .onChange(of: einstellungen.sparsam) { _, an in
+              if an { zentrale.betrieb.sparenNachAntwort { false } } else { zentrale.betrieb.vorladen() }
+            }
         #endif
       }
       Abschnitt(titel: "Auf diesem \(Geraetename.name)") {

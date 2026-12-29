@@ -85,6 +85,9 @@ struct Eingabefeld: View {
         .ignoresSafeArea()
     }
     .onChange(of: gespraech.bearbeitet) { _, neu in if neu != nil { tippt = true } }
+    .onChange(of: gespraech.eingabe.isEmpty && gespraech.anhaenge.isEmpty) { _, leer in
+      if !leer { zentrale.betrieb.tippt(gespraech.chat.stufe) }
+    }
     .onDisappear { diktat.stoppen() }
   }
 

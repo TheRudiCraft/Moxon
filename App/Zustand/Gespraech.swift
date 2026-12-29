@@ -335,6 +335,14 @@ final class Gespraech: Identifiable {
     if antwort.stand == .fertig, !chat.titelVonHand, !chat.privat, chat.nachrichten.count == 2 {
       benennen(frage: frage.text, antwort: antwort.text)
     }
+    if !istTest {
+      let zentrale = zentrale
+      // Zählt, was im gerade offenen Chat steht, auch wenn man inzwischen gewechselt hat.
+      zentrale.betrieb.sparenNachAntwort {
+        let offen = zentrale.gespraech
+        return offen.antwortet || !offen.eingabe.isEmpty || !offen.anhaenge.isEmpty || offen.laedtAnhang > 0
+      }
+    }
   }
 
   private func schreiben(_ frage: Nachricht, nach verlauf: [Nachricht], _ laufend: Laufend) async throws {

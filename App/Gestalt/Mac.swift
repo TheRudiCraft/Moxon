@@ -12,6 +12,8 @@ enum Mac {
   static let leiste = "leisteSichtbar"
   /// Ob die KI wartet, solange das Fenster klein gemacht oder geschlossen ist.
   static let pausieren = "pausiertImHintergrund"
+  static let pausierenHinten = "pausiertOhneFokus"
+  static let sparsam = "ramNachAntwortFreigeben"
 
   @MainActor static func fensterEinrichten() {
     #if targetEnvironment(macCatalyst)
@@ -48,6 +50,18 @@ enum Mac {
 
   /// Ruft `tun` auf, kurz bevor der Mac schläft, etwa beim Zuklappen. Die Meldung gibt es nur bei
   /// AppKit, das eine Catalyst-App nicht direkt ansprechen darf, deshalb der Umweg über die Namen.
+  /// Ruft `tun(true)`, wenn eine andere App nach vorne kommt, und `tun(false)`, wenn diese wieder vorne ist.
+  @MainActor static func beimWechseln(_ tun: @escaping @MainActor (Bool) -> Void) {
+    #if targetEnvironment(macCatalyst)
+      // Das Fenster bleibt dabei sichtbar, davon erfährt UIKit nichts, nur AppKit.
+      for (name, hinten) in [("NSApplicationDidResignActiveNotification", true), ("NSApplicationDidBecomeActiveNotification", false)] {
+        NotificationCenter.default.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { _ in
+          MainActor.assumeIsolated { tun(hinten) }
+        }
+      }
+    #endif
+  }
+
   @MainActor static func vorDemSchlafen(_ tun: @escaping @MainActor () -> Void) {
     #if targetEnvironment(macCatalyst)
       let arbeitsplatz = NSClassFromString("NSWorkspace").flatMap {
