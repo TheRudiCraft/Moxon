@@ -38,6 +38,21 @@ Gemessen auf dem MacBook Air M1: Flaggschiff etwa 4,7 bis 5 GB reserviert (ohne 
 | 13 | Antwort gleich nach dem Schreiben nachlesen | etwa 6 s je Folgefrage | Build (auch iPhone) |
 | 14 | MTP-Hilfsmodell fürs Flaggschiff laden | schnelleres Denken, braucht etwas mehr RAM | sofort |
 
+## Zweite Runde: das Haken im Alltag abfangen
+
+Beim RAM selbst kam nichts Neues dazu.
+
+| Nr. | Idee | Bringt | Haken |
+|---|---|---|---|
+| 16 | Rücksicht: sanft rechnen (11) nur, solange man in einem anderen Programm ist, sonst volles Tempo | gegen Haken | dann langsamer |
+| 17 | Pause-Knopf: Antwort anhalten und später genau dort weiter | Grafikeinheit sofort frei | RAM bleibt zunächst belegt |
+| 18 | Auf die Speicherwarnung von macOS reagieren statt sie nur zu notieren: sanft rechnen, nach der Antwort entladen | gegen Haken | neu laden |
+| 19 | Den berechneten Start (Anweisung und Werkzeuge, mit Tagesdatum) speichern, statt ihn neu zu rechnen | beim Flaggschiff etwa 7 s Rechnen weniger (gemessen: 1808 Token in 7,4 s) | etwas Plattenplatz |
+| 20 | Den berechneten Stand je Chat speichern, alte Chats sind sofort bereit | kürzere Wartezeit | mehr Plattenplatz |
+| 21 | Mitteilung „Antwort fertig“, wenn man woanders ist | angenehmer warten | braucht Erlaubnis, am Mac ungetestet |
+
+Der Bildteil wird nach jeder Antwort schon freigegeben, dort ist nichts zu holen.
+
 ## Für später (Moxon Code)
 
 15. MoE-Modelle, deren Experten in der Datei bleiben (wie Bienenelfe).
