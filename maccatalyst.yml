@@ -1,0 +1,12 @@
+# Die App als Mac-App (Mac Catalyst): xcodegen generate --spec maccatalyst.yml
+# Nur für den Mac-Build, der iPhone-Build bleibt wie in project.yml.
+include:
+  - project.yml
+targets:
+  App:
+    settings:
+      base:
+        SUPPORTS_MACCATALYST: YES
+        # Mac Catalyst braucht die iPad-Familie.
+        TARGETED_DEVICE_FAMILY: "1,2"
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO

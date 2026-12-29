@@ -9,6 +9,7 @@ on:
     paths:
       - ".github/workflows/mac.yml"
       - "scripts/mac*"
+      - "maccatalyst.yml"
   workflow_dispatch:
 
 permissions:
@@ -51,7 +52,7 @@ jobs:
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           sed -n 's/^\(APP_[A-Z_]*\) = /\1=/p' Config/App.xcconfig >> "$GITHUB_ENV"
           brew install --quiet xcodegen
-          xcodegen generate
+          xcodegen generate --spec maccatalyst.yml
 
       - name: App bauen
         run: |
@@ -59,8 +60,7 @@ jobs:
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath build \
             -skipMacroValidation -skipPackagePluginValidation \
-            SUPPORTS_MACCATALYST=YES TARGETED_DEVICE_FAMILY=1,2 ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
-            DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER=NO \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60 | sed 's/^/::error::/'; exit 1; }
