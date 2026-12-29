@@ -46,9 +46,6 @@ final class KIBetrieb {
     let zeit = Date()
     let art: String
     let werte: Antwortmessung
-    /// Ladestand direkt nach der Antwort in Prozent.
-    var akku: Int?
-    var laedt = false
   }
 
   private let ablagen: [Modell.Technik: [Modell.Stufe: Modelllager]]
@@ -220,6 +217,11 @@ final class KIBetrieb {
   @ObservationIgnored private var schaltetUm = 0
   private(set) var messungen: [Messung] = []
   private(set) var ladezeit: Double?
+  /// Ladestand und Zeit beim Start der App, für den Verbrauch auf der Testseite.
+  @ObservationIgnored private var akkuBeimStart: Int?
+  @ObservationIgnored private let gestartet = Date()
+  /// Hing das iPhone seitdem am Ladegerät, sagt der Ladestand nichts über den Verbrauch.
+  @ObservationIgnored private var seitStartGeladen = false
 
   @ObservationIgnored private var ki: any Antrieb
   @ObservationIgnored private var antriebTechnik = Modell.Technik.llama
@@ -277,6 +279,15 @@ final class KIBetrieb {
     NotificationCenter.default.addObserver(
       forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil
     ) { _ in Protokoll.gemeinsam.schreiben("Temperatur: \(Geraet.waerme)") }
+    akkuBeimStart = Geraet.akku
+    seitStartGeladen = Geraet.laedt
+    NotificationCenter.default.addObserver(
+      forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        if Geraet.laedt { self?.seitStartGeladen = true }
+      }
+    }
     // Ohne Warteschlange, damit es noch vor dem Einfrieren der App auf dem Hauptfaden läuft.
     NotificationCenter.default.addObserver(
       forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
@@ -479,10 +490,16 @@ final class KIBetrieb {
   /// Nur das Nachdenken beenden, die Antwort kommt danach.
   func jetztAntworten() { ki.jetztAntworten() }
 
+  /// Wie viel Akku seit dem Start der App weg ist, auch die Zeit in anderen Apps.
+  var akkuVerbrauch: String? {
+    guard let von = akkuBeimStart, let bis = Geraet.akku else { return nil }
+    if seitStartGeladen || Geraet.laedt || bis > von { return "unbekannt, wurde geladen" }
+    return "\(von - bis) % in \(max(1, Int(Date().timeIntervalSince(gestartet) / 60))) min"
+  }
+
   func merken(_ messung: Antwortmessung, art: String, ende: Antwortende) {
-    let akku = Geraet.akku
-    messungen.append(Messung(art: art, werte: messung, akku: akku, laedt: Geraet.laedt))
-    protokoll.schreiben("\(art): \(messung.zeile)\(akku.map { ", Akku \($0) %" } ?? ""), \(ende)")
+    messungen.append(Messung(art: art, werte: messung))
+    protokoll.schreiben("\(art): \(messung.zeile), \(ende)")
   }
 
   // MARK: Vordergrund und Hintergrund
