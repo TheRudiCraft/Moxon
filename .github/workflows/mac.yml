@@ -78,8 +78,12 @@ jobs:
           codesign -d --entitlements - --xml "$APP" | grep -q app-sandbox
           plutil -p "$APP/Contents/Info.plist" | grep -E "CFBundle(DisplayName|Identifier|ShortVersion|Version)|LSMinimum"
           du -sh "$APP"
-          ditto -c -k --keepParent "$APP" "$APP_NAME-Mac.zip"
-          ls -lh "$APP_NAME-Mac.zip"
+          # Als Abbild zum Öffnen, mit dem Programme-Ordner zum Hineinziehen.
+          mkdir abbild
+          ditto "$APP" "abbild/$APP_NAME.app"
+          ln -s /Applications abbild/Applications
+          hdiutil create -volname "$APP_NAME" -srcfolder abbild -ov -format UDZO "$APP_NAME-Mac.dmg"
+          ls -lh "$APP_NAME-Mac.dmg"
 
       - name: Starten und ansehen
         run: |
@@ -88,17 +92,42 @@ jobs:
           sleep 30
           mkdir -p bilder
           screencapture -x bilder/start.png || true
-          if pgrep -x "$APP_NAME" >/dev/null; then echo "läuft nach 30 s noch"; else
-            echo "::error::Die App läuft nicht mehr"
-            for bericht in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do head -c 6000 "$bericht"; done
-            exit 1
-          fi
+          pruefe() {
+            if pgrep -x "$APP_NAME" >/dev/null; then echo "läuft $1 noch"; else
+              echo "::error::Die App läuft $1 nicht mehr"
+              for bericht in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do head -c 6000 "$bericht"; done
+              exit 1
+            fi
+          }
+          pruefe "nach 30 s"
+          # Tastatur ausprobieren: Umschalt+Enter gibt eine zweite Zeile, ⌘, öffnet die Einstellungen.
+          # Klappt das Tippen auf dem Rechner nicht, bleibt es beim ersten Bild.
+          taste() { osascript -e "tell application \"System Events\" to $1" || echo "::warning::Tippen ging nicht"; sleep 1; }
+          osascript -e "tell application \"$APP_NAME\" to activate" || true
+          sleep 2
+          taste 'keystroke "erste Zeile"'
+          taste 'key code 36 using shift down'
+          taste 'keystroke "zweite Zeile"'
+          taste 'key code 36'
+          screencapture -x bilder/tippen.png || true
+          pruefe "nach dem Tippen"
+          taste 'keystroke "," using command down'
+          sleep 3
+          screencapture -x bilder/einstellungen.png || true
+          pruefe "mit den Einstellungen"
+          taste 'key code 53'
+          # Was passiert beim Schließen des Fensters?
+          sleep 2
+          taste 'keystroke "w" using command down'
+          sleep 8
+          if pgrep -x "$APP_NAME" >/dev/null; then echo "::notice::Nach dem Schließen des Fensters läuft die App weiter"
+          else echo "::notice::Schließen des Fensters beendet die App"; fi
 
       - name: Als Release ablegen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "mac-$GITHUB_RUN_NUMBER" "$APP_NAME-Mac.zip" --target "$GITHUB_SHA" \
+          gh release create "mac-$GITHUB_RUN_NUMBER" "$APP_NAME-Mac.dmg" --target "$GITHUB_SHA" \
             --title "Mac $GITHUB_RUN_NUMBER" --latest=false --notes "$(git log -1 --format=%s)"
 
       - name: Bild ablegen
@@ -107,6 +136,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [ -f bilder/start.png ] || exit 0
-          sips -s format jpeg -s formatOptions 80 bilder/start.png --out bilder/start.jpg >/dev/null
-          gh release create "bilder-mac-$GITHUB_RUN_NUMBER" bilder/start.jpg --draft --title "Bilder Mac $GITHUB_RUN_NUMBER" \
+          for bild in bilder/*.png; do sips -s format jpeg -s formatOptions 80 "$bild" --out "${bild%.png}.jpg" >/dev/null; done
+          gh release create "bilder-mac-$GITHUB_RUN_NUMBER" bilder/*.jpg --draft --title "Bilder Mac $GITHUB_RUN_NUMBER" \
             --notes "Nur zum Ansehen, danach löschen."

@@ -59,8 +59,11 @@ struct Testseite: View {
           let ram = Geraet.ram()
           Wertzeile("Jetzt", ram.jetzt.alsGroesse)
           Wertzeile("Höchstwert seit Start", ram.spitze.alsGroesse)
-          Wertzeile("Noch frei", Geraet.ramFrei.alsGroesse)
-          Wertzeile("Grenze von iOS", (ram.jetzt + Geraet.ramFrei).alsGroesse)
+          // Am Mac gibt es keine Grenze für die App, iOS meldet dort 0.
+          if Geraet.ramFrei > 0 {
+            Wertzeile("Noch frei", Geraet.ramFrei.alsGroesse)
+            Wertzeile("Grenze von iOS", (ram.jetzt + Geraet.ramFrei).alsGroesse)
+          }
           Wertzeile("Mehr RAM im Profil", Geraet.mehrRamImProfil ? "ja" : "nein")
         }
         Abschnitt(titel: "Zustand") {
@@ -106,8 +109,11 @@ struct Testseite: View {
         + (Geraet.akku.map { ", Akku \($0) %" } ?? "")
         + (betrieb.akkuVerbrauch.map { ", seit App-Start \($0)" } ?? ""),
       "KI: \(Self.kiStand(betrieb)), Ladezeit \(betrieb.ladezeit.map(sekunden) ?? "keine")",
-      "RAM jetzt \(ram.jetzt.alsGroesse), Höchstwert \(ram.spitze.alsGroesse), noch frei \(Geraet.ramFrei.alsGroesse)",
-      "Grenze von iOS \((ram.jetzt + Geraet.ramFrei).alsGroesse), mehr RAM im Profil: \(Geraet.mehrRamImProfil ? "ja" : "nein")",
+      "RAM jetzt \(ram.jetzt.alsGroesse), Höchstwert \(ram.spitze.alsGroesse)"
+        + (Geraet.ramFrei > 0 ? ", noch frei \(Geraet.ramFrei.alsGroesse)" : ""),
+      Geraet.ramFrei > 0
+        ? "Grenze von iOS \((ram.jetzt + Geraet.ramFrei).alsGroesse), mehr RAM im Profil: \(Geraet.mehrRamImProfil ? "ja" : "nein")"
+        : "Keine RAM-Grenze für die App, eingebaut \(Geraet.ramGesamt.alsGroesse)",
       "Freier Speicher \(Geraet.speicherFrei.alsGroesse), Apples Modell: \(Bildbeschreiber.zustand)",
       "", "Messungen:",
     ]

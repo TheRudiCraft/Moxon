@@ -36,7 +36,7 @@ struct Pluginseite: View {
             .font(Gestalt.Schrift.klein)
             .foregroundStyle(Gestalt.Farbe.nebentext)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Welche Daten das iPhone verlassen: \(plugin.daten)")
+            .accessibilityLabel("Welche Daten \(Geraetename.den) verlassen: \(plugin.daten)")
             if let grund = verwaltung.hinweise[plugin.kennung] {
               Text(grund).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.warnung)
             }

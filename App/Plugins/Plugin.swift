@@ -183,7 +183,7 @@ enum Abruf {
     Protokoll.gemeinsam.schreiben("\(dienst): \(fehler)")
     if fehler as? Abruf.Fehler == .offline || (fehler as? URLError)?.code == .notConnectedToInternet {
       return .fehler(
-        "Das iPhone hat gerade kein Internet. Sag das ehrlich dazu und antworte aus deinem Wissen, falls das geht.")
+        "\(Geraetename.derAmSatzanfang) hat gerade kein Internet. Sag das ehrlich dazu und antworte aus deinem Wissen, falls das geht.")
     }
     return .fehler("\(dienst) antwortet gerade nicht. Sag das ehrlich und antworte aus deinem Wissen, falls das geht.")
   }

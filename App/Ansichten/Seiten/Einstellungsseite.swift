@@ -28,7 +28,7 @@ struct Einstellungsseite: View {
           wert: einstellungen.anweisungen.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Keine" : "An"
         ) { Anweisungsseite() }
       }
-      Abschnitt(titel: "Auf diesem iPhone") {
+      Abschnitt(titel: "Auf diesem \(Geraetename.name)") {
         ForEach(Modell.Stufe.allCases) { stufe in
           if let lager = zentrale.betrieb.lager[stufe] {
             HStack {
@@ -48,7 +48,7 @@ struct Einstellungsseite: View {
       }
       Abschnitt(titel: "Über \(AppInfo.name)") {
         Text(
-          "Deine Chats bleiben auf dem iPhone, es gibt keinen Server und kein Tracking. Ins Internet gehen nur Plugins, die du eingeschaltet hast. Die KI kann sich irren, prüf Wichtiges lieber nach."
+          "Deine Chats bleiben auf dem \(Geraetename.name), es gibt keinen Server und kein Tracking. Ins Internet gehen nur Plugins, die du eingeschaltet hast. Die KI kann sich irren, prüf Wichtiges lieber nach."
         )
         .foregroundStyle(Gestalt.Farbe.nebentext)
         .padding(.vertical, 12)

@@ -53,11 +53,20 @@ enum Geraet {
   static var ramGesamt: Int64 { Int64(ProcessInfo.processInfo.physicalMemory) }
 
   static var typ: String {
+    #if targetEnvironment(macCatalyst)
+      // `uname` sagt am Mac nur „arm64“.
+      var laenge = 0
+      sysctlbyname("hw.model", nil, &laenge, nil, 0)
+      var modell = [UInt8](repeating: 0, count: max(laenge, 1))
+      sysctlbyname("hw.model", &modell, &laenge, nil, 0)
+      return String(decoding: modell.prefix { $0 != 0 }, as: UTF8.self)
+    #else
     var info = utsname()
     uname(&info)
     return withUnsafeBytes(of: &info.machine) { puffer in
       String(decoding: puffer.prefix { $0 != 0 }, as: UTF8.self)
     }
+    #endif
   }
 
   static var waerme: String {

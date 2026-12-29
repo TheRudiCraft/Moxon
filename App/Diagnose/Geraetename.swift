@@ -8,6 +8,9 @@ enum Geraetename {
     static let name = "Mac"
     static let der = "der Mac"
     static let den = "den Mac"
+    static let derAmSatzanfang = "Der Mac"
+    static let einstellungen = "Systemeinstellungen"
+    static let diktieren = "in den Systemeinstellungen unter Tastatur das Diktat ein"
 
     static func erlauben(_ was: String) -> String {
       "in den Systemeinstellungen unter Datenschutz & Sicherheit, \(was)"
@@ -16,6 +19,9 @@ enum Geraetename {
     static let name = "iPhone"
     static let der = "das iPhone"
     static let den = "das iPhone"
+    static let derAmSatzanfang = "Das iPhone"
+    static let einstellungen = "iOS-Einstellungen"
+    static let diktieren = "in den iOS-Einstellungen unter Allgemein, Tastatur die Diktierfunktion ein"
 
     static func erlauben(_ was: String) -> String {
       "in den iOS-Einstellungen unter Apps, \(AppInfo.name), \(was)"

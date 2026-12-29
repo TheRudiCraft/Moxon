@@ -10,3 +10,5 @@ targets:
         # Mac Catalyst braucht die iPad-Familie.
         TARGETED_DEVICE_FAMILY: "1,2"
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Damit du sprechen kannst, statt zu tippen. Der Ton bleibt auf dem Mac.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Damit aus deiner Sprache Text wird. Das passiert nur auf dem Mac.

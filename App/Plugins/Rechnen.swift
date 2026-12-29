@@ -12,7 +12,7 @@ final class Rechnen: Plugin {
   let name = "Rechner"
   let symbol = "plus.forwardslash.minus"
   let zweck = "Rechnet genau, auch mit Prozent und Klammern."
-  let daten = "Nichts verlässt das iPhone."
+  let daten = "Nichts verlässt \(Geraetename.den)."
   let vonAnfangAn = true
   let werkzeuge = [Werkzeugliste.rechner]
 

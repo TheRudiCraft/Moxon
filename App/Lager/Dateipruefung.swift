@@ -16,7 +16,7 @@ enum Dateipruefung {
       switch self {
       case .falscheDatei: "Da war keine passende KI-Datei dabei."
       case .beschaedigt: "Die Datei ist beschädigt. Bitte noch einmal laden."
-      case .keinPlatz: "Auf dem iPhone ist zu wenig Speicher frei."
+      case .keinPlatz: "Auf dem \(Geraetename.name) ist zu wenig Speicher frei."
       }
     }
   }

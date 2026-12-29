@@ -109,6 +109,10 @@ enum Gestalt {
     /// Schnitt an den Ecken.
     static let schnitt: CGFloat = 12
     static let seitenleiste: CGFloat = 320
+    /// Nur am Mac: die feste Seitenleiste, die breiteste Textspalte und das kleinste Fenster.
+    static let seitenleisteMac: CGFloat = 270
+    static let lesebreite: CGFloat = 760
+    static let fensterMindestens = CGSize(width: 760, height: 560)
   }
 
   // MARK: Bewegung

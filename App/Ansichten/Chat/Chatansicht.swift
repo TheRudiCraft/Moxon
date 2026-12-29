@@ -31,7 +31,16 @@ struct Chatansicht: View {
       .animation(Gestalt.Bewegung.ruhig, value: gespraech.id)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(Gestalt.Farbe.hintergrund)
-      .untereLeiste { Eingabefeld(gespraech: gespraech).id(gespraech.id) }
+      .untereLeiste { Eingabefeld(gespraech: gespraech).id(gespraech.id).lesebreite() }
+      #if targetEnvironment(macCatalyst)
+        // Dateien und Bilder aus dem Finder einfach ins Fenster ziehen.
+        .dropDestination(for: URL.self) { dateien, _ in
+          for datei in dateien where datei.isFileURL {
+            gespraech.anhaengen { try await Dateileser.anhang(aus: datei, archiv: $0) }
+          }
+          return true
+        }
+      #endif
       .navigationBarTitleDisplayMode(.inline)
       // Hinter dem Chatnamen darf beim Scrollen kein Text durchscheinen.
       .toolbarBackground(Gestalt.Farbe.hintergrund, for: .navigationBar)
@@ -163,6 +172,7 @@ private struct Leerchat: View {
     }
     .padding(.horizontal, Gestalt.Mass.rand + 4)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    .lesebreite()
     .contentShape(.rect)
     .onTapGesture(perform: tastaturWeg)
   }

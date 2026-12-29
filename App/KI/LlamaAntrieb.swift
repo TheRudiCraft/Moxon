@@ -1328,7 +1328,7 @@
     var errorDescription: String? {
       switch self {
       case .laden: "Die KI konnte nicht starten."
-      case .rechnen: "Beim Rechnen ist etwas schiefgegangen, vielleicht war das iPhone zu heiß."
+      case .rechnen: "Beim Rechnen ist etwas schiefgegangen, vielleicht war das Gerät zu heiß."
       case .zuLang: "Das ist zu lang für einmal."
       }
     }

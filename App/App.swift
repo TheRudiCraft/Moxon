@@ -25,6 +25,7 @@ struct ChatApp: App {
           if neu == .bereit { delegat.zentrale.betrieb.vorladen() }
         }
     }
+    .commands { Befehle(zentrale: delegat.zentrale) }
   }
 }
 

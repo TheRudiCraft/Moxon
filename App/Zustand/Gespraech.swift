@@ -452,7 +452,8 @@ enum Anweisungstext {
 
   static func fertig(_ werkzeuge: [Werkzeug], eigene: String, fuer modell: Modell, heute: Date = Date()) -> String {
     Anweisung.ausfuellen(
-      vorlage, appName: AppInfo.name, heute: heute, werkzeuge: werkzeuge, eigene: eigene,
+      vorlage.replacingOccurrences(of: "direkt auf dem iPhone", with: "direkt auf dem \(Geraetename.name)"),
+      appName: AppInfo.name, heute: heute, werkzeuge: werkzeuge, eigene: eigene,
       notrufWoertlich: modell.notrufWoertlich)
   }
 }

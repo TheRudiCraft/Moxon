@@ -15,10 +15,10 @@ final class Diktat {
 
     var errorDescription: String? {
       switch self {
-      case .mikrofon: "Erlaube das Mikrofon in den iOS-Einstellungen unter Apps, \(AppInfo.name)."
-      case .erkennung: "Erlaube die Spracherkennung in den iOS-Einstellungen unter Apps, \(AppInfo.name)."
+      case .mikrofon: "Erlaube das Mikrofon \(Geraetename.erlauben("Mikrofon"))."
+      case .erkennung: "Erlaube die Spracherkennung \(Geraetename.erlauben("Spracherkennung"))."
       case .nurOnline:
-        "Dein iPhone kann Deutsch noch nicht ohne Internet verstehen. Schalte in den iOS-Einstellungen unter Allgemein, Tastatur die Diktierfunktion ein und warte kurz."
+        "Dein \(Geraetename.name) kann Deutsch noch nicht ohne Internet verstehen. Schalte \(Geraetename.diktieren) und warte kurz."
       case .kaputt: "Das Mikrofon lässt sich gerade nicht benutzen."
       }
     }

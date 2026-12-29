@@ -12,7 +12,7 @@ final class Kalender: Plugin {
   let name = "Kalender"
   let symbol = "calendar"
   let zweck = "Liest deine Termine und trägt neue ein, wenn du sie bestätigst."
-  let daten = "Alles bleibt auf dem iPhone."
+  let daten = "Alles bleibt auf dem \(Geraetename.name)."
   let vonAnfangAn = false
   let werkzeuge = [Werkzeugliste.termine, Werkzeugliste.terminAnlegen]
 
@@ -20,12 +20,12 @@ final class Kalender: Plugin {
 
   func einschalten() async -> String? {
     let erlaubt = (try? await ablage.requestFullAccessToEvents()) ?? false
-    return erlaubt ? nil : "Erlaube den Zugriff in den iOS-Einstellungen unter Apps, \(AppInfo.name), Kalender."
+    return erlaubt ? nil : "Erlaube den Zugriff \(Geraetename.erlauben("Kalender"))."
   }
 
   func ausfuehren(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
     guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
-      return .fehler("Der Zugriff auf den Kalender ist nicht erlaubt. Sag das und verweise auf die iOS-Einstellungen.")
+      return .fehler("Der Zugriff auf den Kalender ist nicht erlaubt. Sag das und verweise auf die \(Geraetename.einstellungen).")
     }
     return aufruf.werkzeug == Werkzeugliste.termine.name ? lesen(aufruf, lage) : await anlegen(aufruf, lage)
   }
@@ -66,7 +66,7 @@ final class Kalender: Plugin {
     termin.endDate = max(ende, beginn.zeit)
     termin.location = aufruf.text("ort")
     termin.calendar = ablage.defaultCalendarForNewEvents
-    guard termin.calendar != nil else { return .fehler("Auf dem iPhone ist kein Kalender eingerichtet.") }
+    guard termin.calendar != nil else { return .fehler("Auf dem \(Geraetename.name) ist kein Kalender eingerichtet.") }
 
     lage.melden("Wartet auf dein Ja")
     let zeit =
@@ -99,7 +99,7 @@ final class Erinnerungen: Plugin {
   let name = "Erinnerungen"
   let symbol = "checklist"
   let zweck = "Liest deine offenen Erinnerungen und legt neue an, wenn du sie bestätigst."
-  let daten = "Alles bleibt auf dem iPhone."
+  let daten = "Alles bleibt auf dem \(Geraetename.name)."
   let vonAnfangAn = false
   let werkzeuge = [Werkzeugliste.erinnerungen, Werkzeugliste.erinnerungAnlegen]
 
@@ -107,12 +107,12 @@ final class Erinnerungen: Plugin {
 
   func einschalten() async -> String? {
     let erlaubt = (try? await ablage.requestFullAccessToReminders()) ?? false
-    return erlaubt ? nil : "Erlaube den Zugriff in den iOS-Einstellungen unter Apps, \(AppInfo.name), Erinnerungen."
+    return erlaubt ? nil : "Erlaube den Zugriff \(Geraetename.erlauben("Erinnerungen"))."
   }
 
   func ausfuehren(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
     guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else {
-      return .fehler("Der Zugriff auf Erinnerungen ist nicht erlaubt. Sag das und verweise auf die iOS-Einstellungen.")
+      return .fehler("Der Zugriff auf Erinnerungen ist nicht erlaubt. Sag das und verweise auf die \(Geraetename.einstellungen).")
     }
     return aufruf.werkzeug == Werkzeugliste.erinnerungen.name ? await lesen(lage) : await anlegen(aufruf, lage)
   }
@@ -143,7 +143,7 @@ final class Erinnerungen: Plugin {
     let erinnerung = EKReminder(eventStore: ablage)
     erinnerung.title = titel
     erinnerung.calendar = ablage.defaultCalendarForNewReminders()
-    guard erinnerung.calendar != nil else { return .fehler("Auf dem iPhone ist keine Liste für Erinnerungen eingerichtet.") }
+    guard erinnerung.calendar != nil else { return .fehler("Auf dem \(Geraetename.name) ist keine Liste für Erinnerungen eingerichtet.") }
     var zeilen: [String] = []
     if let wann = aufruf.zeitpunkt("zeit") {
       zeilen = [Zeittext.tag(wann.zeit)]

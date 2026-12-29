@@ -207,6 +207,8 @@ struct Blatt<Inhalt: View>: View {
           Button("Schließen", systemImage: "xmark") { schliessen() }
             .labelStyle(.iconOnly)
             .tint(Gestalt.Farbe.text)
+            // Schließt auch mit der Esc-Taste.
+            .keyboardShortcut(.cancelAction)
         }
       }
     }

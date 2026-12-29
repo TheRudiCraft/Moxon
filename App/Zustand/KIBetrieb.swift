@@ -234,6 +234,8 @@ final class KIBetrieb {
   @ObservationIgnored private(set) var imVordergrund = false
   /// Nach dem Verlassen der App wird gerade der RAM freigegeben.
   @ObservationIgnored private var raeumtAuf = false
+  /// Nur am Mac: Das Fenster ist klein gemacht oder ausgeblendet.
+  @ObservationIgnored private var fensterWeg = false
   /// Die Stufe des offenen Chats, wird im Voraus geladen.
   @ObservationIgnored private var gewuenscht = Modell.Stufe.klein
 
@@ -301,6 +303,10 @@ final class KIBetrieb {
       forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.wirdVerlassen() }
+    }
+    Mac.vorDemSchlafen { [weak self] in
+      guard let self, belegt else { return }
+      anhalten()
     }
   }
 
@@ -470,6 +476,11 @@ final class KIBetrieb {
     UIApplication.shared.isIdleTimerDisabled = true
     protokoll.beginnt(was)
     let ki = ki
+    #if targetEnvironment(macCatalyst)
+      // Sonst bremst macOS die App, sobald ihr Fenster nicht zu sehen ist.
+      let wach = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: was)
+      defer { ProcessInfo.processInfo.endActivity(wach) }
+    #endif
     let lauf = Task.detached(priority: .userInitiated) { try await arbeit(ki) }
     abbrechen = { lauf.cancel() }
     defer {
@@ -514,6 +525,7 @@ final class KIBetrieb {
 
   func appIstDa() {
     imVordergrund = true
+    fensterWeg = false
     alleLager.forEach { $0.appIstZurueck() }
     vorladen()
   }
@@ -523,6 +535,12 @@ final class KIBetrieb {
   /// Im Hintergrund darf die App nicht auf der Grafikeinheit rechnen, sonst beendet iOS sie.
   /// Deshalb hält sie hier alles an und wartet kurz darauf. Danach gibt sie den RAM der KI frei.
   func wirdVerlassen() {
+    #if targetEnvironment(macCatalyst)
+      // Am Mac darf im Hintergrund gerechnet werden. Was läuft, wird fertig, erst dann geht der RAM frei.
+      fensterWeg = true
+      freigebenWennFertig()
+      return
+    #else
     imVordergrund = false
     guard stand == .bereit || stand == .laedt, !raeumtAuf else { return }
     raeumtAuf = true
@@ -533,6 +551,25 @@ final class KIBetrieb {
     }
     kennung = UIApplication.shared.beginBackgroundTask(expirationHandler: beenden)
     ladeaufgabe?.cancel()
+    anhalten()
+    Task {
+      await ladeaufgabe?.value
+      // Die laufende Antwort sichert noch ihren Text.
+      while belegt, abbrechen != nil { try? await Task.sleep(for: .milliseconds(20)) }
+      if !imVordergrund, stand == .bereit {
+        stand = .aus
+        await ki.entladen()
+        protokoll.schreiben("App im Hintergrund, RAM freigegeben, noch \(Geraet.ram().jetzt.alsGroesse) belegt")
+      }
+      raeumtAuf = false
+      vorladen()
+      if kennung != .invalid { beenden() }
+    }
+    #endif
+  }
+
+  /// Hält an, was gerade rechnet, und wartet kurz darauf.
+  private func anhalten() {
     // Erst sanft anhalten, dann bleibt der berechnete Verlauf erhalten. Dauert das zu lange, hart.
     let (ki, angehalten, gesagt) = (ki, Merkzettel(), DispatchSemaphore(value: 0))
     Task.detached {
@@ -547,20 +584,27 @@ final class KIBetrieb {
         protokoll.schreiben("Die KI hat beim Verlassen der App nicht rechtzeitig angehalten")
       }
     }
-    Task {
-      await ladeaufgabe?.value
-      // Die laufende Antwort sichert noch ihren Text.
-      while belegt, abbrechen != nil { try? await Task.sleep(for: .milliseconds(20)) }
-      if !imVordergrund, stand == .bereit {
+  }
+
+  #if targetEnvironment(macCatalyst)
+    /// Wartet, bis seit ein paar Sekunden nichts mehr rechnet, und gibt dann den RAM frei.
+    private func freigebenWennFertig() {
+      Task {
+        var ruhig = 0
+        while fensterWeg, ruhig < 2 {
+          try? await Task.sleep(for: .seconds(2))
+          ruhig = belegt || stand == .laedt ? 0 : ruhig + 1
+        }
+        guard fensterWeg, !raeumtAuf, stand == .bereit else { return }
+        raeumtAuf = true
         stand = .aus
         await ki.entladen()
-        protokoll.schreiben("App im Hintergrund, RAM freigegeben, noch \(Geraet.ram().jetzt.alsGroesse) belegt")
+        protokoll.schreiben("Fenster weg, RAM freigegeben, noch \(Geraet.ram().jetzt.alsGroesse) belegt")
+        raeumtAuf = false
+        if !fensterWeg { vorladen() }
       }
-      raeumtAuf = false
-      vorladen()
-      if kennung != .invalid { beenden() }
     }
-  }
+  #endif
 }
 
 private final class Merkzettel: @unchecked Sendable {

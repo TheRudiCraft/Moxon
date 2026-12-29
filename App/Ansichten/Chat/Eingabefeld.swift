@@ -127,6 +127,15 @@ struct Eingabefeld: View {
       .padding(.bottom, 6)
       .contentShape(.rect)
       .onTapGesture { tippt = true }
+      #if targetEnvironment(macCatalyst)
+        // Wie am Mac üblich: Enter sendet, mit Umschalt oder Wahltaste gibt es eine neue Zeile.
+        .onKeyPress(keys: [.return], phases: .down) { druck in
+          if !druck.modifiers.isDisjoint(with: [.shift, .option]) { return .ignored }
+          if gespraech.kannSenden { senden() }
+          return .handled
+        }
+        .onAppear { tippt = true }
+      #endif
 
       HStack(spacing: 0) {
         plus
@@ -180,7 +189,10 @@ struct Eingabefeld: View {
 
   private func senden() {
     diktat.stoppen()
-    tippt = false
+    // Am Mac tippt man gleich weiter, am iPhone soll die Tastatur Platz machen.
+    #if !targetEnvironment(macCatalyst)
+      tippt = false
+    #endif
     gesendet += 1
     gespraech.senden()
   }
@@ -413,7 +425,8 @@ private struct Ladehinweis: View {
     switch lager.stand {
     case .fehlt:
       return netz == .keins
-        ? "Dafür brauchst du kurz Internet." : "Danach läuft alles auf deinem iPhone, auch ohne Internet. Am besten im WLAN."
+        ? "Dafür brauchst du kurz Internet."
+        : "Danach läuft alles auf deinem \(Geraetename.name), auch ohne Internet. Am besten im WLAN."
     case .laedt:
       if netz == .keins { return "\(prozent), wartet auf Internet" }
       if netz == .mobil, !lager.mobilErlaubt { return "\(prozent), wartet auf WLAN" }

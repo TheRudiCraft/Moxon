@@ -47,6 +47,7 @@ struct Verlaufsansicht: View {
         .padding(.horizontal, Gestalt.Mass.rand)
         .padding(.top, Self.oben)
         .overlay(alignment: .bottom) { Color.clear.frame(height: 1).id(Self.ende) }
+        .lesebreite()
       }
       .defaultScrollAnchor(gespraech.ebenGestellt == nil ? .bottom : .top, for: .initialOffset)
       .scrollDismissesKeyboard(.interactively)

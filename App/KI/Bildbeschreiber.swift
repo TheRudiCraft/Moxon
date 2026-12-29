@@ -44,6 +44,6 @@ enum Bildbeschreiber {
         }
       }
     #endif
-    return "Dieses Bild konnte gerade niemand ansehen, weil auf dem iPhone zu wenig Speicher frei ist. Sag das ehrlich."
+    return "Dieses Bild konnte gerade niemand ansehen, weil auf dem \(Geraetename.name) zu wenig Speicher frei ist. Sag das ehrlich."
   }
 }

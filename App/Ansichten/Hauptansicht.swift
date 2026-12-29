@@ -34,50 +34,73 @@ struct Hauptansicht: View {
 
   var body: some View {
     @Bindable var zentrale = zentrale
-    GeometryReader { raum in
-      let breite = min(Gestalt.Mass.seitenleiste, raum.size.width * 0.85)
-      let weit = min(max((zentrale.leisteOffen ? breite : 0) + zug, 0), breite)
-      ZStack(alignment: .leading) {
-        Seitenleiste(schliessen: { leiste(false) })
-          .frame(width: breite)
-          .offset(x: (weit - breite) * 0.25)
-          .accessibilityAction(.escape) { leiste(false) }
-          .accessibilityHidden(!zentrale.leisteOffen)
-
-        Chatansicht(gespraech: zentrale.gespraech, menue: { leiste(true) })
-          .overlay {
-            if weit > 0 {
-              Gestalt.Farbe.hintergrund.opacity(0.55 * weit / breite)
-                .ignoresSafeArea()
-                .onTapGesture { leiste(false) }
-                .accessibilityHidden(true)
-            }
-          }
-          .overlay(alignment: .leading) {
-            Gestalt.Farbe.linie.frame(width: 1).ignoresSafeArea().opacity(weit > 0 ? 1 : 0)
-          }
-          .offset(x: weit)
-          .accessibilityHidden(zentrale.leisteOffen)
+    aufbau
+      .background(Gestalt.Farbe.hintergrund, ignoresSafeAreaEdges: .all)
+      .haptik(.impact(weight: .light, intensity: 0.6), wenn: zentrale.leisteOffen)
+      .sheet(item: $zentrale.seite) { seite in
+        switch seite {
+        case .bibliothek: Blatt { Bibliothek() }
+        case .plugins: Blatt { Pluginseite() }
+        case .einstellungen: Blatt { Einstellungsseite() }
+        }
       }
-      .gesture(
-        Wischgeste(offen: zentrale.leisteOffen) { weg in
-          if zug == 0 { tastaturWeg() }
-          zug = weg
-        } fertig: { weg, tempo in
-          let ziel = (zentrale.leisteOffen ? breite : 0) + weg + tempo * 0.15
-          leiste(ziel > breite / 2)
-        })
-    }
-    .background(Gestalt.Farbe.hintergrund, ignoresSafeAreaEdges: .all)
-    .haptik(.impact(weight: .light, intensity: 0.6), wenn: zentrale.leisteOffen)
-    .sheet(item: $zentrale.seite) { seite in
-      switch seite {
-      case .bibliothek: Blatt { Bibliothek() }
-      case .plugins: Blatt { Pluginseite() }
-      case .einstellungen: Blatt { Einstellungsseite() }
-      }
-    }
   }
+
+  #if targetEnvironment(macCatalyst)
+    @AppStorage(Mac.leiste) private var leisteSichtbar = true
+
+    /// Am Mac ist Platz für beides nebeneinander.
+    private var aufbau: some View {
+      HStack(spacing: 0) {
+        if leisteSichtbar {
+          Seitenleiste(schliessen: {})
+            .frame(width: Gestalt.Mass.seitenleisteMac)
+          Gestalt.Farbe.linie.frame(width: 1).ignoresSafeArea()
+        }
+        Chatansicht(gespraech: zentrale.gespraech) {
+          withAnimation(Gestalt.Bewegung.ruhig) { leisteSichtbar.toggle() }
+        }
+      }
+      .onAppear { Mac.fensterEinrichten() }
+    }
+  #else
+    private var aufbau: some View {
+      GeometryReader { raum in
+        let breite = min(Gestalt.Mass.seitenleiste, raum.size.width * 0.85)
+        let weit = min(max((zentrale.leisteOffen ? breite : 0) + zug, 0), breite)
+        ZStack(alignment: .leading) {
+          Seitenleiste(schliessen: { leiste(false) })
+            .frame(width: breite)
+            .offset(x: (weit - breite) * 0.25)
+            .accessibilityAction(.escape) { leiste(false) }
+            .accessibilityHidden(!zentrale.leisteOffen)
+
+          Chatansicht(gespraech: zentrale.gespraech, menue: { leiste(true) })
+            .overlay {
+              if weit > 0 {
+                Gestalt.Farbe.hintergrund.opacity(0.55 * weit / breite)
+                  .ignoresSafeArea()
+                  .onTapGesture { leiste(false) }
+                  .accessibilityHidden(true)
+              }
+            }
+            .overlay(alignment: .leading) {
+              Gestalt.Farbe.linie.frame(width: 1).ignoresSafeArea().opacity(weit > 0 ? 1 : 0)
+            }
+            .offset(x: weit)
+            .accessibilityHidden(zentrale.leisteOffen)
+        }
+        .gesture(
+          Wischgeste(offen: zentrale.leisteOffen) { weg in
+            if zug == 0 { tastaturWeg() }
+            zug = weg
+          } fertig: { weg, tempo in
+            let ziel = (zentrale.leisteOffen ? breite : 0) + weg + tempo * 0.15
+            leiste(ziel > breite / 2)
+          })
+      }
+    }
+  #endif
 
   private func leiste(_ auf: Bool) {
     tastaturWeg()
