@@ -927,6 +927,7 @@
           var stelle = max(anfang, gleich)
           let ende = anfang + token.count
           while stelle < ende {
+            Pause.gemeinsam.abwarten { Task.isCancelled }
             if Task.isCancelled { break }
             var bis = min(stelle + hoechstens, ende)
             if stelle < marke, marke < bis { bis = marke }
@@ -1121,6 +1122,7 @@
       let (geratenVorher, getroffenVorher) = (entwurf?.geraten ?? 0, entwurf?.getroffen ?? 0)
 
       while true {
+        Pause.gemeinsam.abwarten { Task.isCancelled || halt.angehalten }
         if Task.isCancelled || halt.angehalten {
           ausbeute.ende = .gestoppt
           break

@@ -10,6 +10,8 @@ import UIKit
 enum Mac {
   /// Unter diesem Namen merkt sich die App, ob die Seitenleiste zu sehen ist.
   static let leiste = "leisteSichtbar"
+  /// Ob die KI wartet, solange das Fenster klein gemacht oder geschlossen ist.
+  static let pausieren = "pausiertImHintergrund"
 
   @MainActor static func fensterEinrichten() {
     #if targetEnvironment(macCatalyst)

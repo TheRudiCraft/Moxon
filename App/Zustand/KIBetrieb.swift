@@ -305,7 +305,8 @@ final class KIBetrieb {
       MainActor.assumeIsolated { self?.wirdVerlassen() }
     }
     Mac.vorDemSchlafen { [weak self] in
-      guard let self, belegt else { return }
+      // Wer das Pausieren eingestellt hat, will auch nach dem Zuklappen weitermachen.
+      guard let self, belegt, !UserDefaults.standard.bool(forKey: Mac.pausieren) else { return }
       anhalten()
     }
   }
@@ -526,6 +527,7 @@ final class KIBetrieb {
   func appIstDa() {
     imVordergrund = true
     fensterWeg = false
+    Pause.gemeinsam.setzen(false)
     alleLager.forEach { $0.appIstZurueck() }
     vorladen()
   }
@@ -537,6 +539,8 @@ final class KIBetrieb {
   func wirdVerlassen() {
     #if targetEnvironment(macCatalyst)
       // Am Mac darf im Hintergrund gerechnet werden. Was läuft, wird fertig, erst dann geht der RAM frei.
+      // Auf Wunsch wartet die KI stattdessen, bis das Fenster wieder da ist.
+      Pause.gemeinsam.setzen(UserDefaults.standard.bool(forKey: Mac.pausieren))
       fensterWeg = true
       freigebenWennFertig()
       return

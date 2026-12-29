@@ -115,3 +115,22 @@ final class StartstandTests: XCTestCase {
     XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: ordner.path).count, Startstand.hoechstens)
   }
 }
+
+final class PauseTests: XCTestCase {
+  func testPauseWartetBisZumWeiterUndLaesstSichAbbrechen() {
+    let pause = Pause()
+    pause.abwarten { false }  // ohne Pause sofort weiter
+
+    pause.setzen(true)
+    pause.abwarten { true }  // Stoppen geht auch in der Pause
+    XCTAssertTrue(pause.an)
+
+    let weiter = expectation(description: "läuft weiter")
+    DispatchQueue.global().async {
+      pause.abwarten { false }
+      weiter.fulfill()
+    }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { pause.setzen(false) }
+    wait(for: [weiter], timeout: 3)
+  }
+}

@@ -34,6 +34,8 @@ final class Einstellungen {
   var akzent: Gestalt.Akzent { didSet { ablage.set(akzent.rawValue, forKey: "akzent") } }
   var aussehen: Aussehen { didSet { ablage.set(aussehen.rawValue, forKey: "aussehen") } }
   var haptik: Bool { didSet { ablage.set(haptik, forKey: "haptik") } }
+  /// Nur am Mac: bei kleinem oder geschlossenem Fenster warten statt fertig schreiben.
+  var pausiert: Bool { didSet { ablage.set(pausiert, forKey: Mac.pausieren) } }
   /// Eigene Anweisungen an die KI. Standardmäßig leer.
   var anweisungen: String { didSet { ablage.set(anweisungen, forKey: "anweisungen") } }
   /// Damit beginnt ein neuer Chat.
@@ -46,6 +48,7 @@ final class Einstellungen {
     akzent = ablage.string(forKey: "akzent").flatMap(Gestalt.Akzent.init) ?? .messing
     aussehen = ablage.string(forKey: "aussehen").flatMap(Aussehen.init) ?? .system
     haptik = ablage.object(forKey: "haptik") as? Bool ?? true
+    pausiert = ablage.bool(forKey: Mac.pausieren)
     anweisungen = ablage.string(forKey: "anweisungen") ?? ""
     stufe = ablage.string(forKey: "stufe").flatMap(Modell.Stufe.init) ?? .klein
     denken = ablage.bool(forKey: "denken")

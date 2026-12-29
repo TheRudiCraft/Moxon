@@ -30,6 +30,9 @@ struct Einstellungsseite: View {
           titel: "Eigene Anweisungen",
           wert: einstellungen.anweisungen.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Keine" : "An"
         ) { Anweisungsseite() }
+        #if targetEnvironment(macCatalyst)
+          Schalterzeile(titel: "Im Hintergrund pausieren", an: $einstellungen.pausiert)
+        #endif
       }
       Abschnitt(titel: "Auf diesem \(Geraetename.name)") {
         ForEach(Modell.Stufe.allCases) { stufe in
