@@ -1107,6 +1107,7 @@
       // Manche Versuchsmodelle beenden die Antwort mit einem Zeichen, das die Datei nicht als Ende führt.
       let eigenesEnde = modell.chatml.flatMap { zeichen($0.zu.trimmingCharacters(in: .whitespacesAndNewlines)) }
       let (aufrufAuf, aufrufZu, antwortAuf) = (zeichen("<|tool_call>"), zeichen("<tool_call|>"), zeichen("<|tool_response>"))
+      var pausiert = 0.0
       let beginn = ContinuousClock.now
       let nachgeladenVorher = Geraet.nachgeladen
       var ausbeute = Ausbeute()
@@ -1131,7 +1132,8 @@
       let (geratenVorher, getroffenVorher) = (entwurf?.geraten ?? 0, entwurf?.getroffen ?? 0)
 
       while true {
-        Pause.gemeinsam.abwarten { Task.isCancelled || halt.angehalten }
+        // Die Wartezeit zählt nicht zum Tempo.
+        pausiert += Pause.gemeinsam.abwarten { Task.isCancelled || halt.angehalten }
         if Task.isCancelled || halt.angehalten {
           ausbeute.ende = .gestoppt
           break
@@ -1305,7 +1307,7 @@
         ereignis(.text(sieb.zurueck))
       }
       ausbeute.denkt = denkt
-      ausbeute.dauer = beginn.duration(to: .now) / .seconds(1)
+      ausbeute.dauer = beginn.duration(to: .now) / .seconds(1) - pausiert
       ausbeute.nachgeladen = Geraet.nachgeladen - nachgeladenVorher
       ausbeute.ramSpitze = max(ausbeute.ramSpitze, Geraet.ram().jetzt)
       return ausbeute

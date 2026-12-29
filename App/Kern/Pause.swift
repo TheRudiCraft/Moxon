@@ -21,12 +21,17 @@ final class Pause: @unchecked Sendable {
     }
   }
 
-  /// Wartet, solange die Pause an ist. `abbruch` beendet das Warten trotzdem, etwa beim Stoppen.
-  func abwarten(_ abbruch: () -> Bool) {
+  /// Wartet, solange die Pause an ist, und gibt die gewarteten Sekunden zurück. `abbruch` beendet
+  /// das Warten trotzdem, etwa beim Stoppen.
+  @discardableResult
+  func abwarten(_ abbruch: () -> Bool) -> Double {
     bedingung.lock()
     defer { bedingung.unlock() }
+    guard wert else { return 0 }
+    let beginn = ContinuousClock.now
     while wert, !abbruch() {
       _ = bedingung.wait(until: Date(timeIntervalSinceNow: 0.1))
     }
+    return beginn.duration(to: .now) / .seconds(1)
   }
 }
