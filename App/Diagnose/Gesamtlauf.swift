@@ -109,7 +109,7 @@ extension Pruefstand {
       anweisung: Anweisungstext.fertig([], eigene: ""))
     (auftrag.denken, auftrag.hoechstens) = (schritt.denken, Gesamttest.token(denken: schritt.denken))
     lauf.waermeStart = Geraet.waerme
-    lauf.laedt = [.charging, .full].contains(UIDevice.current.batteryState)
+    (lauf.laedt, lauf.akkuStart) = (Geraet.laedt, Geraet.akku)
     let gesammelt = Textsammler()
     do {
       let fertig = auftrag
@@ -144,7 +144,8 @@ extension Pruefstand {
     }
     lauf.antwort = gesammelt.text
     lauf.gedanken = gesammelt.gedanken
-    lauf.waermeEnde = Geraet.waerme
+    (lauf.waermeEnde, lauf.akkuEnde) = (Geraet.waerme, Geraet.akku)
+    lauf.laedt = lauf.laedt || Geraet.laedt
     return lauf
   }
 }

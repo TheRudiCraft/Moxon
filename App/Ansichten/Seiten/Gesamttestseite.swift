@@ -120,6 +120,9 @@ struct Gesamttestseite: View {
         )
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.bottom, 12)
+        if let akku = Gesamttest.akku(stand.laeufe) {
+          Text(akku).font(Gestalt.Schrift.klein).monospacedDigit().padding(.bottom, 12)
+        }
         Button("Alles als Datei teilen") { teilen(stand) }
           .buttonStyle(Hauptknopf())
           .disabled(laeuft)

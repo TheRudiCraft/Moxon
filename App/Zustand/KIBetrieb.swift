@@ -46,6 +46,9 @@ final class KIBetrieb {
     let zeit = Date()
     let art: String
     let werte: Antwortmessung
+    /// Ladestand direkt nach der Antwort in Prozent.
+    var akku: Int?
+    var laedt = false
   }
 
   private let ablagen: [Modell.Technik: [Modell.Stufe: Modelllager]]
@@ -477,8 +480,9 @@ final class KIBetrieb {
   func jetztAntworten() { ki.jetztAntworten() }
 
   func merken(_ messung: Antwortmessung, art: String, ende: Antwortende) {
-    messungen.append(Messung(art: art, werte: messung))
-    protokoll.schreiben("\(art): \(messung.zeile), \(ende)")
+    let akku = Geraet.akku
+    messungen.append(Messung(art: art, werte: messung, akku: akku, laedt: Geraet.laedt))
+    protokoll.schreiben("\(art): \(messung.zeile)\(akku.map { ", Akku \($0) %" } ?? ""), \(ende)")
   }
 
   // MARK: Vordergrund und Hintergrund

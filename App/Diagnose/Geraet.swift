@@ -70,6 +70,20 @@ enum Geraet {
     }
   }
 
+  /// Ladestand in Prozent, im Simulator unbekannt. Seit iOS 17 kommt er nur grob, meist in
+  /// 5er-Schritten, für eine einzelne Antwort ist das zu ungenau.
+  @MainActor static var akku: Int? {
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    let stand = UIDevice.current.batteryLevel
+    return stand < 0 ? nil : Int((stand * 100).rounded())
+  }
+
+  /// Hängt am Ladegerät. Dann sagt der Ladestand nichts über den Verbrauch.
+  @MainActor static var laedt: Bool {
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    return [.charging, .full].contains(UIDevice.current.batteryState)
+  }
+
   static var speicherFrei: Int64 {
     let werte = try? URL.documentsDirectory.resourceValues(
       forKeys: [.volumeAvailableCapacityForImportantUsageKey])

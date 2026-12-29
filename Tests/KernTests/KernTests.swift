@@ -354,6 +354,22 @@ final class KerntestTests: XCTestCase {
 }
 
 final class GesamttestTests: XCTestCase {
+  func testAkkuVerbrauch() {
+    let schritt = Gesamttest.Schritt(
+      modell: "a", name: "A", aufgabe: "Rechnen", denken: false, mtp: nil, genauigkeit: .acht, runde: 1)
+    func lauf(_ von: Int?, _ bis: Int?, laedt: Bool = false) -> Gesamttest.Lauf {
+      var lauf = Gesamttest.Lauf(schritt: schritt)
+      (lauf.akkuStart, lauf.akkuEnde, lauf.laedt) = (von, bis, laedt)
+      return lauf
+    }
+    XCTAssertNil(Gesamttest.akku([lauf(nil, nil)]))
+    XCTAssertEqual(
+      Gesamttest.akku([lauf(80, 80), lauf(75, 70)]), "Akku: zu Beginn 80 %, jetzt 70 %, verbraucht 10 %.")
+    XCTAssertEqual(
+      Gesamttest.akku([lauf(80, 80, laedt: true)]), "Akku: Verbrauch unbekannt, zwischendurch geladen.")
+    XCTAssertEqual(Gesamttest.akku([lauf(50, 50), lauf(65, 65)]), "Akku: Verbrauch unbekannt, zwischendurch geladen.")
+  }
+
   private let zwei = [
     Gesamttest.Modellangabe(kennung: "a", name: "Gemma 4 E2B", denkweisen: [false, true], hatMTP: true),
     Gesamttest.Modellangabe(kennung: "b", name: "Bienenelfe", denkweisen: [false, true], hatMTP: false),

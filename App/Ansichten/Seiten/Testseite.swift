@@ -46,6 +46,10 @@ struct Testseite: View {
               Wertzeile("Beim Schreiben nachgeladen", letzte.werte.nachgeladen.alsGroesse)
               Wertzeile("Wärme", letzte.werte.waerme)
             }
+            if let akku = letzte.akku { Wertzeile("Akku", "\(akku) %") }
+            if let verbrauch = akkuVerbrauch(zentrale.betrieb.messungen) {
+              Wertzeile("Akku seit der ersten Antwort", verbrauch)
+            }
             Wertzeile("Gemessen bei", letzte.art)
             // Was llama.cpp selbst meldet: ob wirklich die Grafikeinheit rechnet.
             if !letzte.werte.geraet.isEmpty {
@@ -68,6 +72,7 @@ struct Testseite: View {
           Wertzeile("Ladezeit", zentrale.betrieb.ladezeit.map(sekunden) ?? "noch keine")
           Wertzeile("Gerät", "\(Geraet.typ), iOS \(UIDevice.current.systemVersion)")
           Wertzeile("Temperatur", Geraet.waerme)
+          if let akku = Geraet.akku { Wertzeile("Akku", "\(akku) %\(Geraet.laedt ? ", lädt" : "")") }
           Wertzeile("Freier Speicher", Geraet.speicherFrei.alsGroesse)
           Wertzeile("Apples Modell", Bildbeschreiber.zustand)
         }
@@ -96,18 +101,31 @@ struct Testseite: View {
     return laufzeit.isEmpty ? app : "\(app)\nMeldungen der Laufzeit:\n\(laufzeit)"
   }
 
+  /// Wie viel Akku seit der ersten Antwort seit dem Start weg ist. iOS meldet ihn nur grob,
+  /// deshalb erst, wenn sich etwas getan hat. Am Ladegerät zählt es nicht.
+  private func akkuVerbrauch(_ messungen: [KIBetrieb.Messung]) -> String? {
+    guard let erste = messungen.first, let letzte = messungen.last, let von = erste.akku, let bis = letzte.akku,
+      von > bis, !messungen.contains(where: \.laedt)
+    else { return nil }
+    let minuten = max(1, Int(letzte.zeit.timeIntervalSince(erste.zeit) / 60))
+    return "\(von) auf \(bis) % in \(minuten) min"
+  }
+
   private func bericht() -> String {
     let (ram, betrieb) = (Geraet.ram(), zentrale.betrieb)
     var zeilen = [
       "\(AppInfo.name) \(AppInfo.fassung)",
-      "\(Geraet.typ), iOS \(UIDevice.current.systemVersion), RAM \(Geraet.ramGesamt.alsGroesse), \(Geraet.waerme)",
+      "\(Geraet.typ), iOS \(UIDevice.current.systemVersion), RAM \(Geraet.ramGesamt.alsGroesse), \(Geraet.waerme)"
+        + (Geraet.akku.map { ", Akku \($0) %" } ?? ""),
       "KI: \(Self.kiStand(betrieb)), Ladezeit \(betrieb.ladezeit.map(sekunden) ?? "keine")",
       "RAM jetzt \(ram.jetzt.alsGroesse), Höchstwert \(ram.spitze.alsGroesse), noch frei \(Geraet.ramFrei.alsGroesse)",
       "Grenze von iOS \((ram.jetzt + Geraet.ramFrei).alsGroesse), mehr RAM im Profil: \(Geraet.mehrRamImProfil ? "ja" : "nein")",
       "Freier Speicher \(Geraet.speicherFrei.alsGroesse), Apples Modell: \(Bildbeschreiber.zustand)",
       "", "Messungen:",
     ]
-    zeilen += betrieb.messungen.suffix(20).map { "\($0.art): \($0.werte.zeile)" }
+    zeilen += betrieb.messungen.suffix(20).map { messung in
+      "\(messung.art): \(messung.werte.zeile)" + (messung.akku.map { ", Akku \($0) %" } ?? "")
+    }
     if let geraet = betrieb.messungen.last?.werte.geraet, !geraet.isEmpty { zeilen += ["", "Grafikeinheit:", geraet] }
     for stufe in Modell.Stufe.allCases {
       for technik in Modell.Technik.allCases {

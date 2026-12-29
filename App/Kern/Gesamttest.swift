@@ -127,6 +127,9 @@ enum Gesamttest {
     var waermeStart = ""
     var waermeEnde = ""
     var laedt = false
+    /// Ladestand in Prozent vor und nach dem Lauf.
+    var akkuStart: Int?
+    var akkuEnde: Int?
     /// "fertig", "abgeschnitten" oder "gestoppt".
     var ende = ""
     var antwort = ""
@@ -204,6 +207,16 @@ enum Gesamttest {
 
   private static func heisseste(_ laeufe: [Lauf]) -> Int? {
     laeufe.flatMap { [$0.waermeStart, $0.waermeEnde] }.compactMap(waermestufen.firstIndex).max()
+  }
+
+  /// Was der ganze Test an Akku gebraucht hat. Einzelne Läufe sind dafür zu kurz, iOS meldet den
+  /// Ladestand nur grob.
+  static func akku(_ laeufe: [Lauf]) -> String? {
+    guard let von = laeufe.compactMap(\.akkuStart).first, let bis = laeufe.compactMap(\.akkuEnde).last else {
+      return nil
+    }
+    if laeufe.contains(where: \.laedt) || bis > von { return "Akku: Verbrauch unbekannt, zwischendurch geladen." }
+    return "Akku: zu Beginn \(von) %, jetzt \(bis) %, verbraucht \(von - bis) %."
   }
 
   static func mittel(_ werte: [Double]) -> Double? {
@@ -290,6 +303,7 @@ enum Gesamttest {
       "\($0.titel): \($0.tempo.map(zahl) ?? "-"), \($0.richtig) von \($0.geprueft), "
         + "\($0.erstesWort.map(zahl) ?? "-"), \($0.laeufe), \($0.warm), \($0.waerme), \($0.bremst ? "ja" : "nein")"
     }
+    if let akku = akku(laeufe) { bericht += ["", akku] }
     let vergleich = mtpVergleich(laeufe)
     if !vergleich.isEmpty { bericht += ["", "MTP je Aufgabe:"] + vergleich }
     let fehler = laeufe.filter { $0.fehler != nil }
@@ -313,7 +327,8 @@ enum Gesamttest {
           + ", \(schritt.genauigkeit.name), Runde \(schritt.runde): \(urteil) =====",
         "\(lauf.tempo.map(zahl) ?? "-") Token/s, erstes Wort \(lauf.erstesWort.map(zahl) ?? "-") s, "
           + "\(lauf.token) Token, davon gedacht \(lauf.gedacht), MTP \(lauf.getroffen) von \(lauf.geraten), "
-          + "iPhone vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)\(lauf.laedt ? ", lädt" : ""), \(lauf.ende)",
+          + "iPhone vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)\(lauf.laedt ? ", lädt" : "")"
+          + (lauf.akkuEnde.map { ", Akku \($0) %" } ?? "") + ", \(lauf.ende)",
         lauf.messung ?? "",
       ]
       if let fehler = lauf.fehler { teile.append("FEHLER: \(fehler)") }
