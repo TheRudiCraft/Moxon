@@ -40,7 +40,7 @@ struct Temposeite: View {
     let stand = zentrale.pruefstand
     Abschnittsseite(titel: "Tempo-Vergleich") {
       Text(
-        "Vergleicht Schnell, wie es jetzt ist, mit der QAT-Datei, mit denselben Einstellungen. Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis das iPhone wieder normal warm ist. Lass die Seite offen und lade das iPhone dabei nicht, das Laden macht es warm."
+        "Vergleicht Schnell, wie es jetzt ist, mit der QAT-Datei, mit denselben Einstellungen. Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis \(Geraetename.der) wieder normal warm ist. Lass die Seite offen und lade \(Geraetename.den) dabei nicht, das Laden macht es warm."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)

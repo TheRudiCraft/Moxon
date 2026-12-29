@@ -54,7 +54,7 @@ extension Pruefstand {
     for sekunde in 0..<hoechstens {
       let kalt = ProcessInfo.processInfo.thermalState == .nominal
       if sekunde >= 10, kalt { break }
-      laeuft = kalt ? "Pause, noch \(10 - sekunde) s" : "Wartet, bis das iPhone abgekühlt ist"
+      laeuft = kalt ? "Pause, noch \(10 - sekunde) s" : "Wartet, bis \(Geraetename.der) abgekühlt ist"
       UIApplication.shared.isIdleTimerDisabled = true
       try await Task.sleep(for: .seconds(1))
     }

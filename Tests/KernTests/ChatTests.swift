@@ -511,7 +511,7 @@ final class TempotestTests: XCTestCase {
     XCTAssertEqual(zeilen.first, .init(name: "Token pro s", werte: ["22,0", "-"]))
     XCTAssertTrue(zeilen.contains(.init(name: "Antwort richtig", werte: ["2 von 3", "-"])))
     XCTAssertEqual(zeilen.last, .init(name: "Warm gestartet", werte: ["1 von 3", "-"]))
-    XCTAssertTrue(Tempotest.bericht(laeufe).contains("Jetzt, Lauf 3, iPhone vorher leicht warm"))
+    XCTAssertTrue(Tempotest.bericht(laeufe).contains("Jetzt, Lauf 3, Gerät vorher leicht warm"))
   }
 
   func testZeitenJeToken() {

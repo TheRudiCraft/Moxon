@@ -64,7 +64,7 @@ extension Pruefstand {
           let schritt = stand.plan[stand.laeufe.count]
           // Bei der höchsten Stufe beendet iOS sonst womöglich die App.
           while ProcessInfo.processInfo.thermalState == .critical {
-            laeuft = "Das iPhone ist zu heiß, Pause"
+            laeuft = "\(Geraetename.derAmSatzanfang) ist zu heiß, Pause"
             try await Task.sleep(for: .seconds(10))
           }
           stand.beginnen()

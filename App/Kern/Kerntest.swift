@@ -152,7 +152,7 @@ enum Kerntest {
     bericht += ["", "Einzeln in der gemessenen Reihenfolge:"]
     bericht += laeufe.map { lauf in
       "\(lauf.einstellung.name), Runde \(lauf.runde): Schreiben \(lauf.schreiben.map(zahl) ?? "-"), "
-        + "Lesen \(lauf.lesen.map(zahl) ?? "-"), iPhone vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)"
+        + "Lesen \(lauf.lesen.map(zahl) ?? "-"), Gerät vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)"
         + (lauf.fehler.map { ", FEHLER: \($0)" } ?? "")
     }
     return bericht.joined(separator: "\n")

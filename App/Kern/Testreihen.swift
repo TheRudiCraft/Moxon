@@ -244,7 +244,7 @@ enum Kontexttest {
       let stellen = zip(["Anfang", "Mitte", "Ende"], e.gefunden).map { "\($0) \($1 ? "ja" : "nein")" }
       let grund = String(
         format: "%@: %d Token gelesen, laden %.1f s, erstes Wort %.1f s, ganze Antwort %.1f s, %@, "
-          + "RAM-Spitze %d von %d MB, gefunden: %@, iPhone %@",
+          + "RAM-Spitze %d von %d MB, gefunden: %@, Gerät %@",
         e.name, e.gelesen, e.ladezeit, e.bisErstesWort, e.antwortzeit,
         e.tokenProSekunde.map { String(format: "%.1f Token/s", $0) } ?? "zu kurz zum Messen",
         Int(e.ramSpitze / 1_000_000), Int(e.ramGrenze / 1_000_000), stellen.joined(separator: ", "), e.waerme)

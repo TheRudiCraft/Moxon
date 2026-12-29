@@ -257,7 +257,7 @@ final class Pruefstand {
     for sekunde in 0..<120 {
       let heiss = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
       if sekunde >= 15, !heiss { return }
-      laeuft = heiss ? "Pause, das iPhone ist heiß" : "Pause, noch \(15 - sekunde) s"
+      laeuft = heiss ? "Pause, \(Geraetename.der) ist heiß" : "Pause, noch \(15 - sekunde) s"
       UIApplication.shared.isIdleTimerDisabled = true
       try await Task.sleep(for: .seconds(1))
     }

@@ -303,7 +303,7 @@ struct Kontexttestseite: View {
         zeile("Folgefrage, aus dem Speicher") { $0.folgeBehalten.map { "\($0)" } ?? "" },
         zeile("Folgefrage richtig") { $0.folgeRichtig.map { $0 ? "ja" : "nein" } ?? "" },
         zeile("Notizen") { $0.notizen.map { "\($0) von 3" } ?? "" }, zeile("Anfang") { gefunden($0, 0) },
-        zeile("Mitte") { gefunden($0, 1) }, zeile("Ende") { gefunden($0, 2) }, zeile("iPhone") { $0.waerme },
+        zeile("Mitte") { gefunden($0, 1) }, zeile("Ende") { gefunden($0, 2) }, zeile(Geraetename.name) { $0.waerme },
       ])
   }
 
@@ -478,7 +478,7 @@ private struct Technikabschnitt: View {
       .font(Gestalt.Schrift.klein)
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 6)
-      Text("Dieses iPhone meldet \(ProcessInfo.processInfo.processorCount) Prozessorkerne.")
+      Text("\(Geraetename.derAmSatzanfang) meldet \(ProcessInfo.processInfo.processorCount) Prozessorkerne.")
         .font(Gestalt.Schrift.klein)
         .foregroundStyle(Gestalt.Farbe.nebentext)
         .padding(.bottom, 6)
@@ -680,7 +680,7 @@ struct Vergleichsseite: View {
           if let ergebnis = zentrale.pruefstand.vergleich(stufe, technik) {
             if let fehler = ergebnis.fehler { Text(fehler).foregroundStyle(Gestalt.Farbe.warnung) }
             ForEach(Self.werte(ergebnis), id: \.0) { Wertzeile($0.0, $0.1) }
-            if let waerme = ergebnis.waerme { Wertzeile("iPhone danach", waerme) }
+            if let waerme = ergebnis.waerme { Wertzeile("\(Geraetename.name) danach", waerme) }
             Text(ergebnis.antwort).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
               .textSelection(.enabled).padding(.vertical, 8)
           } else {

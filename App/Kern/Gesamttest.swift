@@ -327,7 +327,7 @@ enum Gesamttest {
           + ", \(schritt.genauigkeit.name), Runde \(schritt.runde): \(urteil) =====",
         "\(lauf.tempo.map(zahl) ?? "-") Token/s, erstes Wort \(lauf.erstesWort.map(zahl) ?? "-") s, "
           + "\(lauf.token) Token, davon gedacht \(lauf.gedacht), MTP \(lauf.getroffen) von \(lauf.geraten), "
-          + "iPhone vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)\(lauf.laedt ? ", lädt" : "")"
+          + "Gerät vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)\(lauf.laedt ? ", lädt" : "")"
           + (lauf.akkuEnde.map { ", Akku \($0) %" } ?? "") + ", \(lauf.ende)",
         lauf.messung ?? "",
       ]

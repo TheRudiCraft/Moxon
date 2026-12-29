@@ -229,7 +229,7 @@ enum Tempotest {
       zeilen += ["", "== \(teil), mittlere Werte (\(Variante.allCases.map(\.name).joined(separator: " | ")))"]
       zeilen += self.zeilen(laeufe, teil: teil).map { "\($0.name): \($0.werte.joined(separator: " | "))" }
       for lauf in laeufe where lauf.teil == teil {
-        var kopf = "-- \(lauf.variante.name), Lauf \(lauf.nummer), iPhone vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)"
+        var kopf = "-- \(lauf.variante.name), Lauf \(lauf.nummer), Gerät vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)"
         if let fehler = lauf.fehler { kopf += ", FEHLER: \(fehler)" }
         zeilen.append(kopf)
         zeilen.append(

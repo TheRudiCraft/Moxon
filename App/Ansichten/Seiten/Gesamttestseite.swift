@@ -52,7 +52,7 @@ struct Gesamttestseite: View {
           .padding(.bottom, 12)
       } else {
         Text(
-          "Jedes eingeschaltete Modell bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail. Der Test misst das Tempo, prüft die ersten drei selbst und hebt jede Antwort auf. Leg das iPhone hin und lass die App offen."
+          "Jedes eingeschaltete Modell bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail. Der Test misst das Tempo, prüft die ersten drei selbst und hebt jede Antwort auf. Leg \(Geraetename.den) hin und lass die App offen."
         )
         .foregroundStyle(Gestalt.Farbe.nebentext)
         .padding(.bottom, 18)
@@ -116,7 +116,7 @@ struct Gesamttestseite: View {
         Tabellenansicht(tabelle: Self.tabelle(Gesamttest.zeilen(stand.laeufe, neuesteZuerst: true)))
           .messeBreite().padding(.bottom, 12)
         Text(
-          "Oben steht, was zuletzt gemessen wurde. Token je Sekunde auf dem warmen iPhone, höher ist schneller. Richtig: geprüfte Antworten. Wärme: die heißeste Stufe dabei. Bremst: Der Haken heißt, iOS hat mindestens einmal gebremst. Speicher: \(Set(stand.laeufe.map(\.schritt.genauigkeit)).map(\.name).sorted().joined(separator: ", ")). Alles je Lauf steht in der Datei."
+          "Oben steht, was zuletzt gemessen wurde. Token je Sekunde auf dem warmen \(Geraetename.name), höher ist schneller. Richtig: geprüfte Antworten. Wärme: die heißeste Stufe dabei. Bremst: Der Haken heißt, iOS hat mindestens einmal gebremst. Speicher: \(Set(stand.laeufe.map(\.schritt.genauigkeit)).map(\.name).sorted().joined(separator: ", ")). Alles je Lauf steht in der Datei."
         )
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.bottom, 12)

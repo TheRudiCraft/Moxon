@@ -973,7 +973,7 @@
         }
         guard status == 0 else {
           vergessen()
-          Protokoll.gemeinsam.schreiben("llama: Rechnen fehlgeschlagen, Status \(status), iPhone \(Geraet.waerme)")
+          Protokoll.gemeinsam.schreiben("llama: Rechnen fehlgeschlagen, Status \(status), Gerät \(Geraet.waerme)")
           throw Llamafehler.rechnen
         }
         imSpeicher += token[anfang..<(anfang + anzahl)]
@@ -994,7 +994,7 @@
       lauf = Self.rahmen(daten, groesse: groesse, modell: modell)
       guard lauf != nil else { throw Llamafehler.rechnen }
       entwurfAnbinden()
-      Protokoll.gemeinsam.schreiben("llama: nach dem Fehler neu aufgebaut, iPhone \(Geraet.waerme)")
+      Protokoll.gemeinsam.schreiben("llama: nach dem Fehler neu aufgebaut, Gerät \(Geraet.waerme)")
     }
 
     /// Hängt an die laufende Antwort an. Klappt das Rechnen nicht, wird alles neu gelesen.

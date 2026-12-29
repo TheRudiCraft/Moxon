@@ -23,7 +23,7 @@ struct Kerntestseite: View {
     let laeufe = lager.map { stand.kerne($0) } ?? []
     Abschnittsseite(titel: "Kerne-Test") {
       Text(
-        "Probiert 2, 4 und 6 Kerne, jeweils mit \(alle ? "vollem, 8, 5 und 4 Bit" : "8 und 4 Bit") Gesprächsspeicher, dreimal und abwechselnd. Jeder Lauf schreibt gleich viel. Danach kommen je Speicherstufe drei Prüffragen für die Qualität. Dauert etwa \(alle ? "40 bis 90" : "15 bis 45") Minuten, Abbrechen geht jederzeit. Leg das iPhone hin, nicht ans Ladegerät, und lass die App offen."
+        "Probiert 2, 4 und 6 Kerne, jeweils mit \(alle ? "vollem, 8, 5 und 4 Bit" : "8 und 4 Bit") Gesprächsspeicher, dreimal und abwechselnd. Jeder Lauf schreibt gleich viel. Danach kommen je Speicherstufe drei Prüffragen für die Qualität. Dauert etwa \(alle ? "40 bis 90" : "15 bis 45") Minuten, Abbrechen geht jederzeit. Leg \(Geraetename.den) hin, nicht ans Ladegerät, und lass die App offen."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
