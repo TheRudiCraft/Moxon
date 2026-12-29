@@ -39,8 +39,13 @@ enum Mac {
       beiEnter = tun
       for szene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
         for fenster in szene.windows {
-          fenster.rootViewController?.removeKeyCommand(enter)
-          if tun != nil { fenster.rootViewController?.addKeyCommand(enter) }
+          // Auch alles, was darüber liegt: Beim Testchat kommt die Taste am untersten nicht an.
+          var ansicht = fenster.rootViewController
+          while let oben = ansicht {
+            oben.removeKeyCommand(enter)
+            if tun != nil { oben.addKeyCommand(enter) }
+            ansicht = oben.presentedViewController
+          }
         }
       }
     }
