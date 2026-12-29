@@ -1,0 +1,112 @@
+name: Mac-App bauen
+
+# Moxon als Mac-App (Mac Catalyst) für Macs mit Apple-Chip, ad hoc unterschrieben: Es braucht
+# weder Apple-ID noch SideStore. Nur wenn sich dieser Weg ändert. Für einen neuen Stand der App
+# von Hand (workflow_dispatch) oder eine Zeile in diesem Workflow ändern.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - ".github/workflows/mac.yml"
+      - "scripts/mac*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp für Mac Catalyst
+        run: |
+          xcodebuild -version
+          sh scripts/mac-llama.sh
+
+      # Rechnet die umgekennzeichnete Bibliothek wirklich? Auf den GitHub-Macs ist die
+      # Grafikeinheit nur nachgebildet, deshalb zählt hier zuerst der Prozessor.
+      - name: Probe rechnen
+        run: |
+          SDK=$(xcrun --sdk macosx --show-sdk-path)
+          clang -target arm64-apple-ios18.0-macabi -isysroot "$SDK" \
+            -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
+            -F catalyst -framework llama -Wl,-rpath,"$PWD/catalyst" scripts/mac-llama-probe.c -o probe
+          curl -sSfL -o probe.gguf https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories15M-q4_0.gguf
+          ./probe probe.gguf 0 2> probe-cpu.log || { tail -30 probe-cpu.log; exit 1; }
+          ./probe probe.gguf 99 2> probe-gpu.log || echo "::warning::Grafikeinheit auf dem GitHub-Mac ging nicht"
+          grep -iE "metal|offload|gpu" probe-gpu.log | head -20 || true
+
+      - name: Projekt erzeugen
+        run: |
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          sed -n 's/^\(APP_[A-Z_]*\) = /\1=/p' Config/App.xcconfig >> "$GITHUB_ENV"
+          brew install --quiet xcodegen
+          xcodegen generate
+
+      - name: App bauen
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath build \
+            -skipMacroValidation -skipPackagePluginValidation \
+            SUPPORTS_MACCATALYST=YES TARGETED_DEVICE_FAMILY=1,2 ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60 | sed 's/^/::error::/'; exit 1; }
+          grep -E "warning:.*/App/" build.log | sort -u | head -20 || true
+
+      - name: Unterschreiben und prüfen
+        run: |
+          APP="build/Build/Products/Release-maccatalyst/$APP_NAME.app"
+          test -x "$APP/Contents/MacOS/$APP_NAME"
+          test -f "$APP/Contents/Frameworks/llama.framework/Versions/A/llama" || test -f "$APP/Contents/Frameworks/llama.framework/llama"
+          find "$APP" -type d \( -name '*.framework' -o -name '*.dylib' -o -name '*.bundle' \) -print0 \
+            | while IFS= read -r -d '' teil; do codesign --force --sign - "$teil" || true; done
+          codesign --force --sign - --entitlements scripts/mac.entitlements "$APP"
+          codesign --verify --deep --strict "$APP"
+          codesign -d --entitlements - --xml "$APP" | grep -q app-sandbox
+          plutil -p "$APP/Contents/Info.plist" | grep -E "CFBundle(DisplayName|Identifier|ShortVersion|Version)|LSMinimum"
+          du -sh "$APP"
+          ditto -c -k --keepParent "$APP" "$APP_NAME-Mac.zip"
+          ls -lh "$APP_NAME-Mac.zip"
+
+      - name: Starten und ansehen
+        run: |
+          APP="build/Build/Products/Release-maccatalyst/$APP_NAME.app"
+          open -n "$APP"
+          sleep 30
+          mkdir -p bilder
+          screencapture -x bilder/start.png || true
+          if pgrep -x "$APP_NAME" >/dev/null; then echo "läuft nach 30 s noch"; else
+            echo "::error::Die App läuft nicht mehr"
+            for bericht in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do head -c 6000 "$bericht"; done
+            exit 1
+          fi
+
+      - name: Als Release ablegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mac-$GITHUB_RUN_NUMBER" "$APP_NAME-Mac.zip" --target "$GITHUB_SHA" \
+            --title "Mac $GITHUB_RUN_NUMBER" --notes "$(git log -1 --format=%s)"
+
+      - name: Bild ablegen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f bilder/start.png ] || exit 0
+          sips -s format jpeg -s formatOptions 80 bilder/start.png --out bilder/start.jpg >/dev/null
+          gh release create "bilder-mac-$GITHUB_RUN_NUMBER" bilder/start.jpg --draft --title "Bilder Mac $GITHUB_RUN_NUMBER" \
+            --notes "Nur zum Ansehen, danach löschen."
