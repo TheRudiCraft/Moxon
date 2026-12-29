@@ -33,8 +33,6 @@
     private var startOrdner = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
       .appending(path: "Start")
     private var chatOrdner = Chatstand.ablage
-    /// Welcher Chat gerade im Gesprächsspeicher steht.
-    private var imSpeicherVon: UUID?
     /// Der ganze Gesprächsspeicher, solange das Modell nicht im RAM ist.
     private var gemerkt: Gemerkt?
     /// Der Bildteil, nur während eine Antwort mit Bildern entsteht.
@@ -52,7 +50,6 @@
       let genauigkeit: Modell.Genauigkeit
       let ids: [llama_token]
       let daten: [UInt8]
-      let von: UUID?
     }
 
     /// Ein Stück der Eingabe.
@@ -150,7 +147,6 @@
         gemerkt.ids.count < platz, zustandSetzen(gemerkt.daten, flags: 0)
       {
         imSpeicher = gemerkt.ids
-        imSpeicherVon = gemerkt.von
       } else {
         zwischenstand = nil
       }
@@ -172,8 +168,7 @@
       // Zuerst, sein Kontext hängt an unserem.
       entwurf = nil
       if let lauf, let modell, imSpeicher.count >= 1000, let daten = zustand(flags: 0, hoechstens: 700_000_000) {
-        gemerkt = Gemerkt(
-          kennung: modell.kennung, genauigkeit: modell.genauigkeit, ids: imSpeicher, daten: daten, von: imSpeicherVon)
+        gemerkt = Gemerkt(kennung: modell.kennung, genauigkeit: modell.genauigkeit, ids: imSpeicher, daten: daten)
         llama_free(lauf)
       } else if let lauf {
         llama_free(lauf)
@@ -184,7 +179,6 @@
       daten = nil
       woerter = nil
       imSpeicher = []
-      imSpeicherVon = nil
     }
 
     func verwerfen() async {
@@ -438,11 +432,8 @@
         halt.fertig()
         for stueck in chunks { mtmd_input_chunks_free(stueck) }
         bildteilFreigeben()
-        if !imSpeicher.isEmpty {
-          imSpeicherVon = auftrag.chat
-          // Nach jeder Antwort, damit die Datei zum Chat passt. Nicht, wenn er gerade gelöscht wird.
-          if auftrag.standMerken, !auftrag.messen, !Task.isCancelled { chatSichern(auftrag.chat) }
-        }
+        // Nach jeder Antwort, damit die Datei zum Chat passt. Nicht, wenn er gerade gelöscht wird.
+        if auftrag.standMerken, !auftrag.messen, !Task.isCancelled { chatSichern(auftrag.chat) }
         if drin { rechnet.leave() }
       }
       halt.beginnen()
@@ -481,7 +472,7 @@
       var erste = true
       // Nach dem Öffnen oder in einem neuen Chat den gespeicherten Start nehmen. Beim Messen
       // nicht, sonst hinge die Zeit davon ab, was auf dem Gerät schon liegt.
-      if auftrag.standMerken, !auftrag.messen, imSpeicherVon != auftrag.chat || imSpeicher.isEmpty {
+      if auftrag.standMerken, !auftrag.messen {
         chatHolen(auftrag.chat, ziel: frage.flatMap(\.ids))
       }
       let frisch = auftrag.messen ? 0 : startBereitlegen(auftrag, &chunks).frisch
@@ -650,7 +641,7 @@
       var chunks: [OpaquePointer] = []
       let (gelesen, _) = try umsetzen(aufbauen(auftrag, verlauf: [], mitBildern: false), &chunks)
       guard laenge(gelesen) < platz - token else { return "" }
-      let (ids, von) = (imSpeicher, imSpeicherVon)
+      let ids = imSpeicher
       let stand = zwischenstand
       let beiseite = ids.isEmpty ? nil : zustand(flags: 0, hoechstens: 300_000_000)
       _ = try einlesen(gelesen, marke: 0)
@@ -666,7 +657,7 @@
       llama_synchronize(lauf)
       vergessen()
       if let beiseite, zustandSetzen(beiseite, flags: 0) {
-        (imSpeicher, imSpeicherVon) = (ids, von)
+        imSpeicher = ids
         zwischenstand = stand
       }
       return antwort.text
@@ -836,7 +827,6 @@
     private func vergessen() {
       llama_memory_clear(llama_get_memory(lauf), true)
       imSpeicher = []
-      imSpeicherVon = nil
     }
 
     /// Lässt sich der Gesprächsspeicher noch bis hierher zurückspulen? Beim Sliding Window nur,

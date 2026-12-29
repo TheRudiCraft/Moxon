@@ -80,6 +80,9 @@ struct Chatstand {
   static let hoechstensBytes = 1_000_000_000
   /// Schreiben und Löschen nacheinander, sonst käme ein gelöschter Chat wieder.
   private static let schlange = DispatchQueue(label: "chatstand", qos: .utility)
+  /// Gelöschte Chats seit dem Start, nur in der Schlange benutzt. Eine Antwort, die im selben
+  /// Augenblick fertig wird, schreibt sie so nicht wieder.
+  nonisolated(unsafe) private static var geloescht: Set<String> = []
 
   private static let zeichen = Data("MXC1".utf8)
 
@@ -95,6 +98,7 @@ struct Chatstand {
     hoechstens: Int = hoechstensBytes
   ) {
     schlange.async {
+      guard !geloescht.contains(where: { datei.lastPathComponent.hasPrefix($0) }) else { return }
       let ordner = datei.deletingLastPathComponent()
       let neu = datei.appendingPathExtension("neu")
       try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
@@ -164,6 +168,7 @@ struct Chatstand {
   /// Alles zu diesem Chat weg, mit ihm gelöscht.
   static func loeschen(chat: UUID, in ordner: URL = ablage) {
     schlange.async {
+      geloescht.insert(chat.uuidString)
       let alle = (try? FileManager.default.contentsOfDirectory(at: ordner, includingPropertiesForKeys: nil)) ?? []
       for datei in alle where datei.lastPathComponent.hasPrefix(chat.uuidString) {
         try? FileManager.default.removeItem(at: datei)

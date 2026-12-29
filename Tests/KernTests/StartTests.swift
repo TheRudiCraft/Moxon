@@ -44,6 +44,10 @@ final class StartstandTests: XCTestCase {
     Chatstand.warten()
     XCTAssertFalse(FileManager.default.fileExists(atPath: datei.path))
     XCTAssertTrue(FileManager.default.fileExists(atPath: anderer.path))
+    // Wird die Antwort erst nach dem Löschen fertig, kommt die Datei nicht wieder.
+    Chatstand.schreiben(datei, kennung: "k", ids: [1], daten: [1], ringStelle: nil, ring: [])
+    Chatstand.warten()
+    XCTAssertFalse(FileManager.default.fileExists(atPath: datei.path))
     Chatstand.alleLoeschen(in: ordner)
     Chatstand.warten()
     XCTAssertFalse(FileManager.default.fileExists(atPath: anderer.path))
