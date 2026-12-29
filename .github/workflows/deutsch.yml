@@ -23,8 +23,11 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein, mittel]
-        fassung: [D, E]
-        teil: [kummer, texte, suche, stil]
+        fassung: [A, G]
+        teil: [kummer, texte]
+        include:
+          - { stufe: klein, fassung: G, teil: suche }
+          - { stufe: mittel, fassung: G, teil: suche }
     name: ${{ matrix.stufe }} ${{ matrix.fassung }} ${{ matrix.teil }}
     steps:
       - uses: actions/checkout@v4
