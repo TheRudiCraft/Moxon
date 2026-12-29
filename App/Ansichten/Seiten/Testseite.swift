@@ -501,7 +501,7 @@ private struct Technikabschnitt: View {
       .padding(.bottom, 6)
       Toggle("Testchat: mit Hilfsmodell (MTP)", isOn: Bindable(betrieb).mtp)
         .padding(.vertical, 6)
-      ForEach(betrieb.mtpPaare, id: \.hilfe.modell.kennung) { paar in
+      ForEach(betrieb.mtpPaare, id: \.modell.modell.kennung) { paar in
         Dateizeile(name: paar.modell.modell.name, lager: paar.modell)
         Dateizeile(name: paar.hilfe.modell.name, lager: paar.hilfe)
         if paar.modell.stand == .bereit, !betrieb.mtp || paar.hilfe.stand == .bereit {

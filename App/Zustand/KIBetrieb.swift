@@ -187,7 +187,9 @@ final class KIBetrieb {
   }
   var alleLager: [Modelllager] {
     ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] + versuchslager.filter { $0 !== vergleichslager }
-      + mtpPaare.map(\.hilfe)
+      + mtpPaare.map(\.hilfe).enumerated().filter { stelle, hilfe in
+        !mtpPaare.prefix(stelle).contains { $0.hilfe === hilfe }
+      }.map(\.element)
   }
   /// Was für diese Stufe wirklich geladen wird.
   private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
@@ -259,9 +261,13 @@ final class KIBetrieb {
         stufe.modell(.llama).bildteil.map { (stufe, Modelllager($0)) }
       })
     var paare: [(modell: Modelllager, hilfe: Modelllager)] = []
-    let gemma = [ablagen[.llama]?[.klein], ablagen[.llama]?[.mittel], qat, versuchslager.first { $0.modell.zweck == "e4bqat" }]
+    let gemma = [ablagen[.llama]?[.klein], ablagen[.llama]?[.mittel], qat]
+      + ["e4bqat", "e4bqatg"].map { zweck in versuchslager.first { $0.modell.zweck == zweck } }
     for lager in gemma.compactMap({ $0 }) {
-      if let hilfe = lager.modell.hilfsmodell { paare.append((lager, Modelllager(hilfe))) }
+      guard let hilfe = lager.modell.hilfsmodell else { continue }
+      // Beide E4B-QAT-Dateien teilen sich ein Hilfsmodell, je Datei darf es nur ein Lager geben.
+      let schonDa = paare.first { $0.hilfe.modell.kennung == hilfe.kennung }?.hilfe
+      paare.append((lager, schonDa ?? Modelllager(hilfe)))
     }
     mtpPaare = paare
     wahl = Dictionary(

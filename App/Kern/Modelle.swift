@@ -181,7 +181,12 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Googles MTP-Hilfsmodell zu den vier Gemma-4-Dateien, ein eigener kleiner Download.
   var hilfsmodell: Modell? {
     let datei: Datei
-    switch ablage {
+    var (quelle, stand) = (ablage, fassung)
+    // Google hat kein Hilfsmodell als GGUF, es passt das von unsloth zu denselben QAT-Gewichten.
+    if ablage == "google/gemma-4-E4B-it-qat-q4_0-gguf" {
+      (quelle, stand) = ("unsloth/gemma-4-E4B-it-qat-GGUF", "8c5a9e4fd5482e2be20fe0bf013b4c262a8f4265")
+    }
+    switch quelle {
     case "unsloth/gemma-4-E2B-it-GGUF":
       datei = Datei(
         name: "mtp-gemma-4-E2B-it.gguf", bytes: 97_817_664,
@@ -202,8 +207,8 @@ struct Modell: Identifiable, Equatable, Sendable {
       return nil
     }
     var teil = Modell(
-      stufe: stufe, technik: technik, name: name + ", Hilfsmodell", anbieter: anbieter, lizenz: lizenz, ablage: ablage,
-      fassung: fassung, dateien: [datei], kontext: kontext, temperatur: temperatur, topP: topP, topK: topK,
+      stufe: stufe, technik: technik, name: name + ", Hilfsmodell", anbieter: anbieter, lizenz: lizenz, ablage: quelle,
+      fassung: stand, dateien: [datei], kontext: kontext, temperatur: temperatur, topP: topP, topK: topK,
       ramBedarf: 0, bildBedarf: 0)
     teil.zweck = "mtp"
     return teil
@@ -363,6 +368,16 @@ struct Modell: Identifiable, Equatable, Sendable {
       Datei(
         name: "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf", bytes: 4_215_695_776,
         sha256: "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3"),
+      temperatur: 1.0, moe: false, ram: 3_000_000_000, chatml: nil),
+    // Googles eigene QAT-Datei in Q4_0, genau das Format, für das nachtrainiert wurde (Leon,
+    // 29.12.2026: die kleinere von unsloth machte mehr Fehler im Deutschen). Sie ist aber sogar
+    // größer als das normale E4B, ob sie schneller ist, muss das iPhone zeigen.
+    versuch(
+      "e4bqatg", "Gemma 4 E4B QAT Google", "Google", "Apache License 2.0",
+      "google/gemma-4-E4B-it-qat-q4_0-gguf", "4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
+      Datei(
+        name: "gemma-4-E4B_q4_0-it.gguf", bytes: 5_154_941_280,
+        sha256: "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"),
       temperatur: 1.0, moe: false, ram: 3_000_000_000, chatml: nil),
     versuch(
       "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
