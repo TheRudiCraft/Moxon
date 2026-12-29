@@ -339,7 +339,7 @@ final class Gespraech: Identifiable {
       let zentrale = zentrale
       // Zählt, was im gerade offenen Chat steht, auch wenn man inzwischen gewechselt hat.
       zentrale.betrieb.sparenNachAntwort {
-        let offen = zentrale.gespraech
+        let offen: Gespraech = zentrale.gespraech
         return offen.antwortet || !offen.eingabe.isEmpty || !offen.anhaenge.isEmpty || offen.laedtAnhang > 0
       }
     }
