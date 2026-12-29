@@ -405,6 +405,16 @@ struct Modell: Identifiable, Equatable, Sendable {
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(
         kannDenken: true, denkenVorgeschrieben: true, vorFrueherer: "<think>\n\n</think>\n\n")),
+    // Von Leon gewünscht (29.12.2026): das Original von Qwen. Kein MoE, rechnet auf der Grafikeinheit.
+    // Auswahl wie von Qwen für Antworten ohne Denken empfohlen.
+    versuch(
+      "qwen35", "Qwen 3.5 4B", "Alibaba", "Apache License 2.0",
+      "unsloth/Qwen3.5-4B-GGUF", "e87f176479d0855a907a41277aca2f8ee7a09523",
+      Datei(
+        name: "Qwen3.5-4B-Q4_K_M.gguf", bytes: 2_740_937_888,
+        sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
+      temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 3_000_000_000,
+      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
     // Mit der Engine TensorFold (Leon, 27.12.2026): die Experten bleiben in den Dateien.
     tensorfold(
       .qwen, "tfqwen35", "Qwen4 35B (TensorFold, 3B aktiv)", "Alibaba",
