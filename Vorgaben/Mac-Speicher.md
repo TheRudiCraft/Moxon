@@ -53,9 +53,18 @@ Beim RAM selbst kam nichts Neues dazu.
 
 Der Bildteil wird nach jeder Antwort schon freigegeben, dort ist nichts zu holen.
 
+Leon dazu (29.12.2026): **21 ist gut** (noch nicht bauen). 16 eher weniger, er überlegt noch. 17 und 18 nein, nichts soll abbrechen oder anhalten. 19 und 20 noch offen.
+
 ## Für später (Moxon Code)
 
 15. MoE-Modelle, deren Experten in der Datei bleiben (wie Bienenelfe).
+
+## Dritte Runde: Bauart des Macs (29.12.2026)
+
+- Flaggschiff: nichts Neues gefunden. Es braucht für jedes Wort alle Gewichte, von der SSD nachstreamen lohnt nur bei MoE.
+- 22. MoE-Experten von der SSD holen und auf der **Grafikeinheit** rechnen, mit eigenem Zwischenspeicher passend zum freien RAM (bei uns rechnen sie auf dem Prozessor, nur TensorFold macht es anders). Für Bienenelfe und Moxon Code. Vorbilder, Zahlen nur von den Autoren: SSDMOE, moe-stream.
+- Neural Engine neben llama.cpp (ggml-ane, MIT): nutzt private Apple-Schnittstellen (nichts für den App Store) und rechnet in fp16, braucht also eher mehr RAM. Nein.
+- Prozessor des M1: kein i8mm. Umgepackte Gewichte rechnen schneller, liegen dann aber als Kopie im RAM.
 
 ## Eher nicht
 
@@ -69,4 +78,6 @@ Der Bildteil wird nach jeder Antwort schon freigegeben, dort ist nichts zu holen
 - Residency-Schalter: https://github.com/ggml-org/llama.cpp/pull/11427
 - Core AI: https://github.com/apple/coreai-models
 - E4B mit Neural Engine (Mac, LiteRT, Mobile-Version, hält 3 GB, nur M4 Pro): https://huggingface.co/KamilPyc/gemma-4-E4B-it-coreai
+- MoE von der SSD: https://github.com/GBsoul/SSDMOE und https://github.com/agastya-choudhary123/moe-stream
+- Neural-Engine-Zusatz für ggml: https://github.com/arozanov/ggml-ane
 - E4B normal nach Core AI (Autor: ab 12 GB, beim ersten Laden über 6 GB): https://huggingface.co/RobotoDS/gemma-4-E4B-coreai-ios-32k-vision
