@@ -36,12 +36,15 @@ final class Puffer: @unchecked Sendable {
 
 let ordner = URL(fileURLWithPath: CommandLine.arguments[1])
 let was = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "e2b"
+// Mit `STUFE=mittel` laufen auch die Prüfungen, die sonst das E2B nehmen, mit dem Flaggschiff.
+let mittelVerlangt = ProcessInfo.processInfo.environment["STUFE"] == "mittel"
+let hauptmodell: Modell = mittelVerlangt ? .mittelLlama : .kleinLlama
 // Zum Vergleichen kann eine andere Fassung der Anweisung mitgegeben werden.
 // Das E4B bekommt beim Notfall einen anderen Satz als das E2B.
 let vorlage = Anweisung.notrufsatz(
   try String(
     contentsOfFile: ProcessInfo.processInfo.environment["ANWEISUNG"] ?? "App/Texte/Anweisung.txt", encoding: .utf8),
-  woertlich: !CommandLine.arguments.contains { ["mittel", "mittelqat", "e4bqat", "e4b"].contains($0) })
+  woertlich: !mittelVerlangt && !CommandLine.arguments.contains { ["mittel", "mittelqat", "e4bqat", "e4b"].contains($0) })
 let anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date())
 let suche = Werkzeugliste.websuche
 /// Was in der App von Anfang an eingeschaltet ist.
@@ -238,7 +241,7 @@ func laden(_ modell: Modell) async throws -> LlamaAntrieb {
 // der Grund ist, zeigt `standProbe` an den Rechenwerten selbst. Zwischen zwei Wegen aus einer Datei
 // muss die Antwort gleich sein.
 if was == "start" {
-  var modell = Modell.kleinLlama
+  var modell = hauptmodell
   modell.temperatur = 0
   let neu = { FileManager.default.temporaryDirectory.appending(path: "start-\(UUID().uuidString)") }
   let ablage = neu()
@@ -670,7 +673,7 @@ if was == "gespraech" {
 // Dieselben Bilder, ohne Zufall: Liefert der Bildteil ohne Audio dieselben Antworten? Und
 // überstehen 3 und 5 Bilder auf einmal das Lesen?
 if was == "bildvergleich" {
-  var modell = Modell.kleinLlama
+  var modell = hauptmodell
   modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   modell.temperatur = 0
   let ki = try await laden(modell)
@@ -1355,7 +1358,7 @@ struct Suchfehlt: Error {}
 // Die Namensfrage mit allen Schritten: jeder Aufruf, jedes Ergebnis und die ganze Antwort. Seiten
 // werden hier nicht ganz gelesen, das kann nur die App.
 if was == "namen" {
-  var modell = Modell.kleinLlama
+  var modell = hauptmodell
   modell.kontext = 32_768
   let ki = try await laden(modell)
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
@@ -1409,7 +1412,7 @@ if was == "namen" {
   exit(0)
 }
 
-var modell = Modell.kleinLlama
+var modell = hauptmodell
 modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
 
 sagen("\n== Grundfrage und Folgefrage")
