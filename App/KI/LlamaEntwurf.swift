@@ -6,7 +6,7 @@
   import Foundation
   import llama
 
-  /// MTP, vorerst nur im Testchat: Googles kleines Hilfsmodell zu Gemma 4 rät die nächsten Wörter,
+  /// MTP, im Testchat für ganze Antworten, in den normalen Chats beim Denken: Googles kleines Hilfsmodell zu Gemma 4 rät die nächsten Wörter,
   /// Gemma prüft sie alle in einem einzigen Rechengang und behält, was passt.
   ///
   /// Geraten und geprüft wird so (Leviathan u. a., spekulatives Ziehen), dass am Ende jedes Wort

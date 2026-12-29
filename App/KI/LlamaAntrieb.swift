@@ -31,7 +31,7 @@
     private var gemerkt: Gemerkt?
     /// Der Bildteil, nur während eine Antwort mit Bildern entsteht.
     private var sehen: OpaquePointer?
-    /// MTP, nur im Testchat: das Hilfsmodell, das mitrechnet.
+    /// MTP: das Hilfsmodell, das mitrechnet.
     private var entwurf: Entwurf?
 
     private struct Zwischenstand {
@@ -587,12 +587,13 @@
     // MARK: Bilder
 
     private func bildteilLaden(_ auftrag: Auftrag) {
+      bildtoken = auftrag.bildtoken ?? modell?.bildtoken
       let bilder = (auftrag.verlauf + [auftrag.frage]).flatMap(\.bilder).filter { $0.auszug == nil }
       guard !bilder.isEmpty, modell?.chatml == nil, let daten, let pfad = auftrag.bildteil?.path else { return }
       var angaben = mtmd_context_params_default()
       angaben.use_gpu = true
       angaben.print_timings = false
-      if let hoechstens = modell?.bildtoken { angaben.image_max_tokens = Int32(hoechstens) }
+      if let bildtoken { angaben.image_max_tokens = Int32(bildtoken) }
       if !mitAudio, Bildteildatei.ohneAudio(pfad) {
         Protokoll.gemeinsam.schreiben("llama: Audioteil im Bildteil abgeschaltet")
       }
@@ -604,6 +605,8 @@
       ordnerDerBilder = auftrag.anhaenge
     }
 
+    /// So viele Token je Bild höchstens, `nil`: wie in der Datei vorgegeben.
+    private var bildtoken: Int?
     private var bildNummer = 0
     private var bilderGesamt = 0
     /// Nur für die Prüfung auf Linux: der Vergleich mit dem unveränderten Bildteil.
@@ -642,8 +645,10 @@
         Protokoll.gemeinsam.schreiben("llama: Bild nicht zerlegt, Status \(ergebnis)")
         return []
       }
-      // Jedes Bild bekommt eine feste Nummer, damit dasselbe Bild beim nächsten Mal erkannt wird.
-      let nummer = -llama_token(truncatingIfNeeded: name.utf8.reduce(5381) { ($0 &* 33 &+ Int($1)) % 1_000_000_007 }) - 1
+      // Jedes Bild bekommt eine feste Nummer, damit dasselbe Bild beim nächsten Mal erkannt wird. Die
+      // Feinheit zählt mit: Anders fein gelesen, darf vom alten Stand nichts wiederverwendet werden.
+      let start = 5381 + (bildtoken ?? 0)
+      let nummer = -llama_token(truncatingIfNeeded: name.utf8.reduce(start) { ($0 &* 33 &+ Int($1)) % 1_000_000_007 }) - 1
       return (0..<mtmd_input_chunks_size(stuecke)).compactMap { stelle in
         guard let stueck = mtmd_input_chunks_get(stuecke, stelle) else { return nil }
         if mtmd_input_chunk_get_type(stueck) == MTMD_INPUT_CHUNK_TYPE_TEXT {
@@ -703,7 +708,7 @@
 
     private func zaehlen(_ nachricht: Nachricht) -> Int {
       zerlegen(nachricht.fuerKI, besonders: false).count + 8
-        + nachricht.bilder.filter { $0.auszug == nil }.count * Gedaechtnis.jeBild
+        + nachricht.bilder.filter { $0.auszug == nil }.count * (bildtoken.map { $0 + 20 } ?? Gedaechtnis.jeBild)
     }
 
     /// Nur zum Weiterlesen nach dem Vergrößern, Bilder gehen dabei nicht.
@@ -965,7 +970,8 @@
       var anfang = ""
       // MTP rät mehrere Wörter auf einmal. Nicht mit den Strafen nach einer Schleife, die hängen
       // an jedem einzelnen Wort.
-      var mtp = !waechter.anders && entwurf?.beginnen(topK: modell.topK, topP: modell.topP, temperatur: temperatur) == true
+      var mtp = !waechter.anders && entwurf != nil
+      var mtpBegonnen = false
       /// Von MTP schon gewählt. Alle bis auf das letzte sind auch schon gerechnet.
       var vorrat: [llama_token] = []
       let (geratenVorher, getroffenVorher) = (entwurf?.geraten ?? 0, entwurf?.getroffen ?? 0)
@@ -1081,13 +1087,20 @@
         let vorRechnen = ContinuousClock.now
         if messen { ausbeute.zeiten.uebergabe += nachWahl.duration(to: vorRechnen) / .seconds(1) }
         do {
+          // Im normalen Chat rät das Hilfsmodell nur beim Denken mit, beim Antworten pausiert es.
+          let raetMit = mtp && !fertig && !gerechnet && (denkt || !modell.hilfeNurBeimDenken)
+          if raetMit, !mtpBegonnen {
+            mtp = entwurf?.beginnen(topK: modell.topK, topP: modell.topP, temperatur: temperatur) == true
+            mtpBegonnen = true
+          }
           if gerechnet {
             imSpeicher.append(naechstes)
-          } else if mtp, !fertig, let neu = entwurf?.runde(erstes: naechstes, stelle: imSpeicher.count) {
+          } else if raetMit, mtp, let neu = entwurf?.runde(erstes: naechstes, stelle: imSpeicher.count) {
             imSpeicher.append(naechstes)
             vorrat = neu
           } else {
-            mtp = false
+            // Ging das Raten schief, bleibt es für diese Antwort aus. Nach einer Pause beginnt es neu.
+            if raetMit { mtp = false } else { mtpBegonnen = false }
             try rechnen([naechstes])
           }
           bisher.append(.token([naechstes]))

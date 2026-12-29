@@ -66,6 +66,16 @@ final class KIBetrieb {
   var mtp: Bool = UserDefaults.standard.object(forKey: "test.mtp") as? Bool ?? true {
     didSet { UserDefaults.standard.set(mtp, forKey: "test.mtp") }
   }
+  /// Von der Testseite: In den normalen Chats rät das Hilfsmodell mit, solange die KI denkt.
+  var mtpBeimDenken: Bool = UserDefaults.standard.object(forKey: "denken.mtp") as? Bool ?? true {
+    didSet { UserDefaults.standard.set(mtpBeimDenken, forKey: "denken.mtp") }
+  }
+  /// Von der Testseite, experimentell: Fotos feiner lesen. Kleine Schrift wird lesbarer, es dauert länger.
+  var fotosDetailliert: Bool = UserDefaults.standard.bool(forKey: "bilder.detail") {
+    didSet { UserDefaults.standard.set(fotosDetailliert, forKey: "bilder.detail") }
+  }
+  /// Token je Bild, wenn detailliert. Ohne Vorgabe nimmt llama.cpp bei Gemma 4 nur 280.
+  var bildtoken: Int? { fotosDetailliert ? 560 : nil }
   /// Nur der Gesamttest legt für jeden Lauf fest, ob das Hilfsmodell mitrechnet und wie genau der
   /// Gesprächsspeicher ist.
   @ObservationIgnored var mtpVorgabe: Bool?
@@ -110,6 +120,7 @@ final class KIBetrieb {
 
   private var rechenart: String {
     "\(kerne) \(rechenwerk.rawValue) \((genauigkeitVorgabe ?? genauigkeit).rawValue) \(experten2Bit) \(hilfsdatei?.path ?? "")"
+      + " \(mtpBeimDenken) \(messvorgabe == nil && !vergleicht) \(mtpPaare.filter { $0.hilfe.stand == .bereit }.count)"
   }
 
   /// Das Hilfsmodell, mit dem der Testchat gerade rechnen soll.
@@ -119,12 +130,27 @@ final class KIBetrieb {
     return paar.hilfe.ordner.appending(path: paar.hilfe.modell.dateien[0].name)
   }
 
+  /// Das Hilfsmodell für die normalen Chats. In Tests und beim Tempo-Vergleich rechnet es nicht mit.
+  private func denkhilfe(_ modell: Modell) -> URL? {
+    let normal = [ablagen[.llama]?[.klein], ablagen[.llama]?[.mittel]].compactMap { $0 }
+    guard mtpBeimDenken, !vergleicht, messvorgabe == nil, mtpVorgabe == nil,
+      let paar = mtpPaare.first(where: { paar in
+        paar.modell.modell.kennung == modell.kennung && normal.contains { $0 === paar.modell }
+      }), paar.hilfe.stand == .bereit
+    else { return nil }
+    return paar.hilfe.ordner.appending(path: paar.hilfe.modell.dateien[0].name)
+  }
+
   private func eingestellt(_ modell: Modell) -> Modell {
     var modell = modell
     (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (
       kerne == 0 ? nil : kerne, rechenwerk, genauigkeitVorgabe ?? genauigkeit)
     modell.experten2Bit = experten2Bit
-    if modell.kennung == versuch?.modell.kennung { modell.hilfsdatei = hilfsdatei }
+    if modell.kennung == versuch?.modell.kennung {
+      modell.hilfsdatei = hilfsdatei
+    } else if let datei = denkhilfe(modell) {
+      (modell.hilfsdatei, modell.hilfeNurBeimDenken) = (datei, true)
+    }
     return modell
   }
 
@@ -142,6 +168,8 @@ final class KIBetrieb {
     let paar = stufe == .klein && mtpPaare.contains { $0.modell === versuch }
     return "\(name), \(anzahl) Kerne, \(werk), Speicher \(genauigkeit.name)"
       + (paar ? (modell.hilfsdatei == nil ? ", ohne MTP" : ", mit MTP") : "")
+      + (modell.hilfeNurBeimDenken ? ", MTP beim Denken" : "")
+      + (fotosDetailliert ? ", Fotos detailliert" : "")
   }
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""

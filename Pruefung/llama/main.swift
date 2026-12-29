@@ -3,7 +3,7 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
-// Aufruf: llamapruefung ORDNER [form | e2b | wachsen klein-oder-Versuch | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR | mtp WAHL]
+// Aufruf: llamapruefung ORDNER [form | e2b | wachsen klein-oder-Versuch | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR | mtp WAHL | denkmtp STUFE]
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
@@ -70,6 +70,67 @@ var fehler = 0
 func pruefen(_ gut: Bool, _ was: String) {
   sagen((gut ? "OK: " : "FALSCH: ") + was)
   if !gut { fehler += 1 }
+}
+
+// MARK: MTP nur beim Denken
+
+// So rechnen die normalen Chats: Das Hilfsmodell rät beim Denken mit und pausiert beim Antworten,
+// auch mit Werkzeug und Bild. Liegt `mmproj-F16.gguf` da, wird das Bild zweimal verschieden fein gelesen.
+if was == "denkmtp" {
+  var modell: Modell = CommandLine.arguments[3] == "mittel" ? .mittelLlama : .kleinLlama
+  modell.kontext = 8192
+  modell.temperatur = 0
+  modell.hilfsdatei = ordner.appending(path: modell.hilfsmodell!.dateien[0].name)
+  modell.hilfeNurBeimDenken = true
+  let ki = try await laden(modell)
+  let ohne = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
+
+  let (_, kurz) = try await fragen(ki, auftrag("Erklär mir in ein paar Sätzen, warum der Himmel blau ist.", anweisung: ohne))
+  pruefen(kurz.messung?.mtpGeraten == 0, "ohne Denken rät das Hilfsmodell nicht")
+
+  var zug = auftrag("Ein Zug braucht für 270 km eineinhalb Stunden. Wie schnell ist er?", anweisung: ohne)
+  zug.denken = true
+  let (p1, mitDenken) = try await fragen(ki, zug)
+  pruefen((mitDenken.messung?.mtpGetroffen ?? 0) > 0, "beim Denken rät es mit")
+  pruefen(p1.text.contains("180"), "Zug: 180 km/h")
+
+  var kurs = auftrag(
+    "Such im Netz: Wie steht der Bitcoin gerade in Euro?",
+    anweisung: Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [suche]))
+  (kurs.denken, kurs.werkzeuge) = (true, [suche])
+  let (p2, gesucht) = try await fragen(ki, kurs, werkzeugantwort: bitcoinergebnis(zeichen: 3000))
+  pruefen(!p2.aufrufe.isEmpty && p2.text.contains("46"), "mit Werkzeug: gesucht und den Kurs genannt")
+  pruefen((gesucht.messung?.mtpGeraten ?? 0) > 0, "auch mit Werkzeug rät es beim Denken mit")
+
+  if FileManager.default.fileExists(atPath: ordner.appending(path: "mmproj-F16.gguf").path) {
+    func mitBild(_ a: inout Auftrag, fein: Int?) {
+      (a.anhaenge, a.bildteil, a.bildtoken) = (ordner, ordner.appending(path: "mmproj-F16.gguf"), fein)
+    }
+    let chat = UUID()
+    var erste: Nachricht?
+    var antwort = ""
+    for fein in [Int?.none, 560] {
+      var a = auftrag("Was steht auf dem Schild in diesem Foto?", chat: chat, anweisung: ohne)
+      a.frage.anhaenge = [Anhang(art: .bild, name: "schild.png", ablage: "schild.png")]
+      mitBild(&a, fein: fein)
+      a.denken = true
+      sagen("\n== Bild, \(fein.map(String.init) ?? "280") Token")
+      let (p, e) = try await fragen(ki, a)
+      pruefen(e.ende == .fertig, "Bild gelesen und geantwortet")
+      if erste == nil { (erste, antwort) = (a.frage, p.text) }
+    }
+    // Erst grob gelesen, dann im selben Chat fein weiter: Vom alten Bild darf nichts halb liegen bleiben.
+    var a = auftrag("Und welche Farbe hat der Hintergrund rund um das Schild?", chat: chat, anweisung: ohne)
+    a.verlauf = [erste!, Nachricht(rolle: .ki, text: antwort)]
+    mitBild(&a, fein: nil)
+    _ = try await fragen(ki, a)
+    mitBild(&a, fein: 560)
+    a.frage = Nachricht(rolle: .ich, text: "Was stand nochmal auf dem Schild?")
+    let (_, e) = try await fragen(ki, a)
+    pruefen(e.ende == .fertig, "Feinheit mitten im Chat umgeschaltet")
+  }
+  sagen("FEHLER \(fehler)")
+  exit(fehler == 0 ? 0 : 1)
 }
 
 // MARK: Vorlage

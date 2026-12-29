@@ -81,6 +81,8 @@ struct Auftrag: Sendable {
   var anhaenge = URL(fileURLWithPath: "/")
   /// Der Bildteil für llama.cpp, wenn er geladen ist. Ohne ihn sieht die KI keine Bilder.
   var bildteil: URL?
+  /// So viele Token je Bild höchstens, mehr sieht Kleines besser. `nil`: wie das Modell.
+  var bildtoken: Int? = nil
   /// Höchstens so viele Werkzeugaufrufe je Antwort.
   var aufrufe = 4
   /// So viel Platz bleibt für die Antwort frei, bevor alter Verlauf wegfällt.

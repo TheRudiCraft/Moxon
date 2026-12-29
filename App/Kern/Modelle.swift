@@ -118,6 +118,8 @@ struct Modell: Identifiable, Equatable, Sendable {
   var rechenwerk = Rechenwerk.auto
   /// MTP, von der Testseite: die Datei des Hilfsmodells, mit dem gerechnet werden soll.
   var hilfsdatei: URL? = nil
+  /// Das Hilfsmodell rät nur mit, solange die KI denkt.
+  var hilfeNurBeimDenken = false
   /// Nur bei TensorFold.
   var tensorfold: TensorFold? = nil
   /// Nur bei TensorFold mit Qwen, von der Testseite: die Experten beim Laden auf 2 Bit verkleinern.

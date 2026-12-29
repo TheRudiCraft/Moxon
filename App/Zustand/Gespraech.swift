@@ -244,6 +244,7 @@ final class Gespraech: Identifiable {
       denken: versuch?.chatml?.denktImmer == true || chat.denken && versuch?.chatml?.kannDenken != false,
       denkstufe: zentrale.betrieb.versuchDenkstufe, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
       bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil,
+      bildtoken: zentrale.betrieb.bildtoken,
       aufrufe: Schritte.aufrufe)
   }
 

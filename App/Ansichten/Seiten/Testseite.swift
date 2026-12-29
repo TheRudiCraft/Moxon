@@ -441,6 +441,24 @@ private struct Technikabschnitt: View {
         .frame(maxWidth: 220)
       }
       .padding(.vertical, 6)
+      HStack {
+        Text("Experimentell: Fotos lesen")
+        Spacer()
+        Picker("Fotos lesen", selection: Bindable(betrieb).fotosDetailliert) {
+          Text("Schnell").tag(false)
+          Text("Detailliert").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 200)
+      }
+      .padding(.vertical, 6)
+      Text(
+        "Detailliert sieht die KI kleine Schrift besser, jedes Foto dauert dafür länger. Gilt ab der nächsten "
+          + "Antwort. Nur mit llama.cpp."
+      )
+      .font(Gestalt.Schrift.klein)
+      .foregroundStyle(Gestalt.Farbe.nebentext)
+      .padding(.bottom, 6)
       Toggle("Experimentell: Anweisung vorauslesen", isOn: Bindable(betrieb).vorauslesen)
         .padding(.vertical, 6)
       Text(
@@ -468,7 +486,16 @@ private struct Technikabschnitt: View {
         + "sind so gut wie ohne, nur das Tempo ändert sich. Zum Vergleich denselben Testchat einmal mit und einmal "
         + "ohne. Wie oft richtig geraten wurde, steht oben bei \"Letzte Antwort\"."
     ) {
-      Toggle("Mit Hilfsmodell (MTP)", isOn: Bindable(betrieb).mtp)
+      Toggle("Normale Chats: MTP beim Denken", isOn: Bindable(betrieb).mtpBeimDenken)
+        .padding(.vertical, 6)
+      Text(
+        "Schnell und Flaggschiff lassen das Hilfsmodell mitraten, solange sie denken. Dafür unten bei beiden "
+          + "das Hilfsmodell laden, je rund 100 MB. Bei \"Gemessen bei\" steht dann \"MTP beim Denken\"."
+      )
+      .font(Gestalt.Schrift.klein)
+      .foregroundStyle(Gestalt.Farbe.nebentext)
+      .padding(.bottom, 6)
+      Toggle("Testchat: mit Hilfsmodell (MTP)", isOn: Bindable(betrieb).mtp)
         .padding(.vertical, 6)
       ForEach(betrieb.mtpPaare, id: \.hilfe.modell.kennung) { paar in
         Dateizeile(name: paar.modell.modell.name, lager: paar.modell)

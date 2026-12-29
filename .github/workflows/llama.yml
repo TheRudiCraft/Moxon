@@ -305,3 +305,24 @@ jobs:
 
       - name: Mit und ohne MTP
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m mtp ${{ matrix.wahl }}
+
+      - name: MTP nur beim Denken, mit Werkzeug und Bild
+        if: ${{ !cancelled() && (matrix.wahl == 'klein' || matrix.wahl == 'mittel') }}
+        run: |
+          if [ "${{ matrix.wahl }}" = klein ]; then
+            apt-get install -y -qq python3-pil >/dev/null
+            curl -sSfL --retry 3 -o /tmp/m/mmproj-F16.gguf \
+              https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/mmproj-F16.gguf
+            echo "140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa  /tmp/m/mmproj-F16.gguf" | sha256sum -c
+            # Ein Bildschirmfoto wie vom iPhone: hoch, schwarze Balken, in der Mitte ein kleines Schild.
+            python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          b = Image.new('RGB', (1320, 2868), 'black')
+          z = ImageDraw.Draw(b)
+          z.rectangle((0, 760, 1320, 1980), fill=(120, 140, 90))
+          z.rectangle((520, 1300, 800, 1360), fill=(245, 245, 235))
+          z.text((660, 1330), 'Imkerei Lindenhof', font=ImageFont.load_default(size=28), fill=(20, 20, 20), anchor='mm')
+          b.save('/tmp/m/schild.png')
+          PY
+          fi
+          LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m denkmtp ${{ matrix.wahl }}
