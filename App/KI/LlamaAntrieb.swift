@@ -27,6 +27,11 @@
     private var imSpeicher: [llama_token] = []
     /// Der Ring an der letzten Stelle, bis zu der bei der nächsten Frage alles gleich bleibt.
     private var zwischenstand: Zwischenstand?
+    /// Der berechnete Start jedes Gesprächs, auch als Datei. Er wird genommen, wenn im Speicher
+    /// sonst weniger übrig bliebe: nach dem Öffnen und in einem neuen Chat.
+    private var start: Startstand?
+    private var startOrdner = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appending(path: "Start")
     /// Der ganze Gesprächsspeicher, solange das Modell nicht im RAM ist.
     private var gemerkt: Gemerkt?
     /// Der Bildteil, nur während eine Antwort mit Bildern entsteht.
@@ -125,6 +130,7 @@
       self.lauf = lauf
       woerter = llama_model_get_vocab(daten)
       self.modell = modell
+      start = nil
       Protokoll.gemeinsam.schreiben(
         "llama: \(platz) Token, Gesprächsspeicher \(modell.genauigkeit.name), "
           + "\(Speicherbericht.gemeinsam.bytes / 1_000_000) MB, Fenster \(llama_model_n_swa(daten))")
@@ -298,27 +304,68 @@
         rechnet.leave()
       }
       guard lauf != nil, !Task.isCancelled else { return }
+      // In kleinen Stücken, damit die App beim Verlassen schnell anhalten kann.
+      let (ids, frisch) = startBereitlegen(auftrag, &chunks, stueck: 128)
+      // War er schon gespeichert, kommt er so aus der Datei in den Gesprächsspeicher.
+      if frisch == 0, !ids.isEmpty, !Task.isCancelled {
+        _ = try? einlesen([.token(ids)], marke: ids.count, stueck: 128)
+        llama_synchronize(lauf)
+      }
+    }
+
+    // MARK: Gespeicherter Start
+
+    /// Wohin der Start gespeichert wird. Nur die Prüfung auf Linux ändert das.
+    func startSpeichern(in ordner: URL) { (startOrdner, start) = (ordner, nil) }
+
+    /// Wozu eine Datei gehört. Mit der App-Version, weil sich mit ihr llama.cpp ändern kann.
+    private var startKennung: String {
+      let version = ["CFBundleShortVersionString", "CFBundleVersion"]
+        .map { Bundle.main.object(forInfoDictionaryKey: $0) as? String ?? "" }
+      return "\(modell?.kennung ?? "")-\(modell.map { "\($0.genauigkeit)" } ?? "")-\(version.joined(separator: "-"))"
+    }
+
+    /// Legt den Start bereit: aus dem RAM, aus der Datei oder frisch gerechnet. Frisch gerechnet
+    /// wird nur, wenn er ohnehin gelesen werden müsste. Zurück kommen seine Token und wie viele
+    /// davon gerade neu gelesen wurden.
+    private func startBereitlegen(
+      _ auftrag: Auftrag, _ chunks: inout [OpaquePointer], stueck: Int = 512
+    ) -> (ids: [llama_token], frisch: Int) {
       // Zwei verschiedene Fragen: Was bei beiden gleich beginnt, steht schon vor dem Senden fest.
       var proben: [[llama_token]] = []
       for frage in ["A", "B"] {
         var probe = auftrag
         probe.frage = Nachricht(rolle: .ich, text: frage)
         let gespraech = aufbauen(probe, verlauf: [], mitBildern: false)
-        guard let eingaben = try? umsetzen(gespraech, &chunks).0 else { return }
+        guard let eingaben = try? umsetzen(gespraech, &chunks).0 else { return ([], 0) }
         proben.append(eingaben.flatMap(\.ids))
       }
-      let gemeinsam = zip(proben[0], proben[1]).prefix { $0 == $1 }.map(\.0)
-      guard gemeinsam.count > 1, gemeinsam.count < platz - 512 else { return }
-      let beginn = ContinuousClock.now
-      // In kleinen Stücken, damit die App beim Verlassen schnell anhalten kann.
-      guard let schon = try? einlesen([.token(gemeinsam)], marke: gemeinsam.count, stueck: 128) else { return }
-      llama_synchronize(lauf)
-      if !Task.isCancelled, gemeinsam.count - schon > 1 {
-        let dauer = beginn.duration(to: .now) / .seconds(1)
-        Protokoll.gemeinsam.schreiben(
-          "llama: \(gemeinsam.count - schon) Token vorausgelesen in "
-            + "\(dauer.formatted(.number.precision(.fractionLength(1)))) s")
+      let ids = zip(proben[0], proben[1]).prefix { $0 == $1 }.map(\.0)
+      guard ids.count > 1, ids.count < platz - 512 else { return ([], 0) }
+      if start?.ids == ids { return (ids, 0) }
+      let kennung = startKennung
+      let datei = startOrdner.appending(path: Startstand.name(kennung: kennung, ids: ids))
+      if let stand = Startstand.lesen(datei, kennung: kennung, ids: ids) {
+        start = stand
+        Protokoll.gemeinsam.schreiben("llama: gespeicherter Start gefunden, \(ids.count) Token")
+        return (ids, 0)
       }
+      // Steht er schon vorne im Speicher, läuft gerade ein Chat: den nicht anfassen.
+      guard !imSpeicher.starts(with: ids) else { return ([], 0) }
+      let beginn = ContinuousClock.now
+      guard let schon = try? einlesen([.token(ids)], marke: ids.count, stueck: stueck) else { return ([], 0) }
+      llama_synchronize(lauf)
+      guard !Task.isCancelled, imSpeicher == ids else { return (ids, ids.count - schon) }
+      let dauer = beginn.duration(to: .now) / .seconds(1)
+      Protokoll.gemeinsam.schreiben(
+        "llama: \(ids.count - schon) Token vorausgelesen in "
+          + "\(dauer.formatted(.number.precision(.fractionLength(1)))) s")
+      if let daten = zustand(flags: 0, hoechstens: 300_000_000) {
+        let stand = Startstand(ids: ids, daten: daten)
+        stand.schreiben(datei, kennung: kennung)
+        start = stand
+      }
+      return (ids, ids.count - schon)
     }
 
     // MARK: Antworten
@@ -381,6 +428,9 @@
       var denkende: Denkende?
       var zusammengefasst = false
       var erste = true
+      // Nach dem Öffnen oder in einem neuen Chat den gespeicherten Start nehmen. Beim Messen
+      // nicht, sonst hinge die Zeit davon ab, was auf dem Gerät schon liegt.
+      let frisch = auftrag.messen ? 0 : startBereitlegen(auftrag, &chunks).frisch
       var aufrufe = 0
       var nachgehakt = false
       var ergebnisse: [String] = []
@@ -396,7 +446,7 @@
           try neuAufbauen()
           continue
         }
-        if erste { (wiederverwendet, gelesen, erste) = (schon, laenge(frage) - schon, false) }
+        if erste { (wiederverwendet, gelesen, erste) = (max(0, schon - frisch), laenge(frage) - max(0, schon - frisch), false) }
         if Task.isCancelled { return Antwortergebnis(ende: .gestoppt, messung: nil) }
 
         // Eine Antwort kann aus mehreren Runden bestehen, nach jedem Werkzeug geht es weiter.
@@ -751,6 +801,9 @@
       while gleich < min(imSpeicher.count, ziel.count - 1), imSpeicher[gleich] == ziel[gleich] { gleich += 1 }
       // Ein Bild nie in der Mitte teilen.
       while gleich > 0, ziel[gleich] < 0, ziel[gleich - 1] == ziel[gleich] { gleich -= 1 }
+      // Liegt der Start bereit und reicht weiter als das, was im Speicher steht, zählt er.
+      let bereit = start.flatMap { ziel.starts(with: $0.ids) ? $0 : nil }
+      if let bereit, gleich < bereit.ids.count - 1 { gleich = 0 }
 
       if gleich < imSpeicher.count, gleich > 0, !zurueckspulbar(gleich) {
         if let stand = zwischenstand, stand.ids.count <= gleich, ziel.starts(with: stand.ids),
@@ -764,6 +817,15 @@
       }
       if gleich == 0 || !llama_memory_seq_rm(llama_get_memory(lauf), 0, llama_pos(gleich), -1) {
         vergessen()
+        if let bereit {
+          if zustandSetzen(bereit.daten, flags: 0) {
+            imSpeicher = bereit.ids
+            return bereit.ids.count
+          }
+          // Passt nicht mehr, dann wird er neu gerechnet.
+          vergessen()
+          start = nil
+        }
         return 0
       }
       imSpeicher = Array(imSpeicher.prefix(gleich))

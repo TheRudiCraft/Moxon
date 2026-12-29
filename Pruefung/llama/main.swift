@@ -3,7 +3,7 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 // Lässt App/KI/LlamaAntrieb.swift auf Linux mit dem echten Modell antworten.
-// Aufruf: llamapruefung ORDNER [form | e2b | wachsen klein-oder-Versuch | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR | mtp WAHL | denkmtp STUFE | feinschliff STUFE GRUPPE]
+// Aufruf: llamapruefung ORDNER [start | form | e2b | wachsen klein-oder-Versuch | fragen STUFE | groesse STUFE | tempo FASSUNG | namen | deutsch STUFE TEMPERATUR | entscheiden RUNDEN STUFE TEMPERATUR | mtp WAHL | denkmtp STUFE | feinschliff STUFE GRUPPE]
 import Foundation
 
 final class Protokoll: @unchecked Sendable {
@@ -229,6 +229,87 @@ func laden(_ modell: Modell) async throws -> LlamaAntrieb {
   try await ki.laden(modell, ordner: ordner)
   sagen("geladen in \(Int(-beginn.timeIntervalSinceNow)) s")
   return ki
+}
+
+// MARK: Gespeicherter Start
+
+// Der berechnete Start (Anweisung und Werkzeuge) kommt aus der Datei. Ohne Zufall muss dann
+// genau dieselbe Antwort herauskommen wie frisch gerechnet.
+if was == "start" {
+  var modell = Modell.kleinLlama
+  modell.temperatur = 0
+  let neu = { FileManager.default.temporaryDirectory.appending(path: "start-\(UUID().uuidString)") }
+  let ablage = neu()
+  let system = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblich)
+  func frage(_ text: String, verlauf: [Nachricht] = [], denken: Bool = false) -> Auftrag {
+    var a = auftrag(text, verlauf: verlauf, anweisung: system)
+    (a.werkzeuge, a.denken) = (ueblich, denken)
+    return a
+  }
+  func starten(_ ordnerDesStarts: URL) async throws -> LlamaAntrieb {
+    let ki = try await laden(modell)
+    await ki.startSpeichern(in: ordnerDesStarts)
+    return ki
+  }
+  func dateien() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: ablage.path))?.count ?? 0 }
+  let katze = "Meine Katze heißt Minka und ist sieben Jahre alt. Sag etwas Nettes über sie."
+  let wissen = "Erklär mir in zwei Sätzen, warum der Himmel blau ist."
+  let lang = "Erzähl mir ausführlich, wie ein Tag auf einem Bauernhof abläuft."
+
+  sagen("\n== Frisch gerechnet")
+  var ki = try await starten(ablage)
+  let (frisch, f) = try await fragen(ki, frage(wissen))
+  pruefen(dateien() == 1, "eine Datei für den Start")
+  let groesse = (try? FileManager.default.contentsOfDirectory(at: ablage, includingPropertiesForKeys: nil))?
+    .first.flatMap { try? Data(contentsOf: $0).count } ?? 0
+  sagen("Datei: \(groesse / 1_000_000) MB")
+  pruefen((f.messung?.wiederverwendet ?? -1) == 0, "beim ersten Mal nichts aus dem Speicher")
+  let anfang = f.messung?.gelesen ?? 0
+  await ki.entladen()
+
+  sagen("\n== Neu geladen, Start aus der Datei")
+  ki = try await starten(ablage)
+  let (ausDatei, g) = try await fragen(ki, frage(wissen))
+  pruefen((g.messung?.wiederverwendet ?? 0) > 500, "Start aus der Datei: \(g.messung?.wiederverwendet ?? 0) Token nicht neu gelesen")
+  pruefen((g.messung?.gelesen ?? anfang) < anfang / 4, "nur noch die Frage gelesen: \(g.messung?.gelesen ?? -1) statt \(anfang)")
+  pruefen(ausDatei.text == frisch.text, "gleiche Antwort wie frisch gerechnet")
+
+  sagen("\n== Langer Chat, dann neuer Chat")
+  let (erzaehlt, _) = try await fragen(ki, frage(lang))
+  let gesagt = [Nachricht(rolle: .ich, text: lang), Nachricht(rolle: .ki, text: erzaehlt.text)]
+  let (weiter, _) = try await fragen(ki, frage("Worum ging es gerade? Ein Satz.", verlauf: gesagt))
+  pruefen(weiter.text.lowercased().contains("bauernhof"), "Folgefrage im langen Chat")
+  let (neuerChat, n) = try await fragen(ki, frage(wissen))
+  pruefen((n.messung?.wiederverwendet ?? 0) > 500, "neuer Chat: Start nicht neu gelesen")
+  pruefen(neuerChat.text == frisch.text, "neuer Chat: gleiche Antwort")
+  await ki.entladen()
+  await ki.verwerfen()
+
+  sagen("\n== Mit Denken: eigene Datei")
+  ki = try await starten(ablage)
+  _ = try await fragen(ki, frage(katze, denken: true))
+  pruefen(dateien() == 2, "zweite Datei fürs Denken")
+  await ki.entladen()
+  await ki.verwerfen()
+
+  sagen("\n== Vorauslesen mit gespeichertem Start")
+  ki = try await starten(ablage)
+  await ki.vorauslesen(frage(""))
+  let (nachVorauslesen, v) = try await fragen(ki, frage(wissen))
+  pruefen((v.messung?.wiederverwendet ?? 0) > 500 && nachVorauslesen.text == frisch.text, "nach dem Vorauslesen gleich")
+  await ki.entladen()
+  await ki.verwerfen()
+
+  sagen("\n== Kaputte Datei")
+  for datei in (try? FileManager.default.contentsOfDirectory(at: ablage, includingPropertiesForKeys: nil)) ?? [] {
+    try Data("kaputt".utf8).write(to: datei)
+  }
+  ki = try await starten(ablage)
+  let (trotzdem, _) = try await fragen(ki, frage(wissen))
+  pruefen(trotzdem.text == frisch.text, "kaputte Datei wird neu gerechnet")
+
+  try? FileManager.default.removeItem(at: ablage)
+  exit(fehler == 0 ? 0 : 1)
 }
 
 // MTP: dieselben Fragen mit und ohne Hilfsmodell. Ohne Zufall sollte dasselbe herauskommen. Weil
