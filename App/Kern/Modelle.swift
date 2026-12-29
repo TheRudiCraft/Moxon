@@ -346,7 +346,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   static let entfernt = [
     "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
     "ling3", "gptoss", "tfminicpm15", "dory", "atlantic",
-    "bienenelfe_iq4",
+    "bienenelfe_iq4", "marcomini", "gigachat", "villanova",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
@@ -378,35 +378,6 @@ struct Modell: Identifiable, Equatable, Sendable {
         name: "Bienenelfe-Mini-8.5G-Q5_K_M.gguf", bytes: 8_454_657_888,
         sha256: "81ea690a2139317941782324b93c84816babe9fa763c097b468ef63238bdf7ad"),
       temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
-    // Kaum Aktive, flüssiges Deutsch mit Fehlern.
-    versuch(
-      "marcomini", "Marco-Mini 17B (MoE, 0,9B aktiv)", "Alibaba", "Apache License 2.0",
-      "mradermacher/Marco-Mini-Instruct-i1-GGUF", "2a00ec9a613496e92a47f57bd0fd5b59120412f0",
-      Datei(
-        name: "Marco-Mini-Instruct.i1-IQ4_XS.gguf", bytes: 9_240_989_504,
-        sha256: "519af4e56e2360885c2dbda45d0928a684f4d57b03ae10e06141279e94415929"),
-      temperatur: 0.7, moe: true, ram: 2_500_000_000,
-      chatml: .init()),
-    // Nur unsere Anweisung, ohne den langen Vorspann aus der Vorlage des Herstellers.
-    versuch(
-      "gigachat", "GigaChat 3.1 10B (MoE, 1,8B aktiv)", "Sber", "MIT License",
-      "ai-sage/GigaChat3.1-10B-A1.8B-GGUF", "97045b260251cfa86f5ad25638fa2dd074153446",
-      Datei(
-        name: "GigaChat3.1-10B-A1.8B-q4_K_M.gguf", bytes: 6_474_702_976,
-        sha256: "68a8732fb5cee04f83ebffd7924e15c534d4442c5a43d2ba9e2041fe310b8deb"),
-      temperatur: 0.7, moe: true, ram: 2_500_000_000,
-      chatml: .init(
-        anfangszeichen: true, auf: "", rolleZu: "<|role_sep|>\n", zu: "<|message_sep|>\n\n")),
-    // Testweise (Leon, 27.12.2026): mehr Aktive als gewünscht, Deutsch ist eine Trainingssprache.
-    versuch(
-      "villanova", "Villanova2 15B (MoE, 3,9B aktiv)", "Villanova.AI", "Apache License 2.0",
-      "VillanovaAI/Villanova2-15B-A3B-GGUF", "4ce1353eac0ebf1600685b197356c7cfd8042a37",
-      Datei(
-        name: "Villanova2-15B-A3B-IQ4_NL.gguf", bytes: 8_884_177_344,
-        sha256: "c8fa1bc2e261792295e0892961489fbc4e054e20b20c364228b0418d9deaf7d6"),
-      temperatur: 0.7, moe: true, ram: 2_500_000_000,
-      chatml: .init(
-        kannDenken: true, denkenVorgeschrieben: true, vorFrueherer: "<think>\n\n</think>\n\n")),
     // Von Leon gewünscht (29.12.2026): das Original von Qwen. Kein MoE, rechnet auf der Grafikeinheit.
     // Auswahl wie von Qwen für Antworten ohne Denken empfohlen.
     versuch(
