@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [atlantic]
-        genauigkeit: [voll]
+        modell: [e4bqat]
+        genauigkeit: [acht]
     name: ${{ matrix.modell }} ${{ matrix.genauigkeit }}
     steps:
       - uses: actions/checkout@v4

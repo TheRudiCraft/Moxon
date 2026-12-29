@@ -345,7 +345,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Frühere Versuche. Ihre geladenen Dateien räumt die App beim Start weg.
   static let entfernt = [
     "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
-    "ling3", "gptoss", "tfminicpm15", "dory",
+    "ling3", "gptoss", "tfminicpm15", "dory", "atlantic",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
@@ -405,16 +405,6 @@ struct Modell: Identifiable, Equatable, Sendable {
       temperatur: 0.7, moe: true, ram: 2_500_000_000,
       chatml: .init(
         kannDenken: true, denkenVorgeschrieben: true, vorFrueherer: "<think>\n\n</think>\n\n")),
-    // Von Leon gewünscht (28.12.2026): Qwen3.5-4B, von Krummholz nachtrainiert. Kein MoE, rechnet auf der
-    // Grafikeinheit. Auswahl wie von Qwen für Antworten ohne Denken empfohlen.
-    versuch(
-      "atlantic", "Atlantic Lite 4B (Qwen3.5)", "Krummholz AI", "Apache License 2.0",
-      "krummholz-ai/Atlantic-Lite-4B-1.0", "d40559f4fb93e3c3eb94a7b696b84535bc97d14f",
-      Datei(
-        name: "krummholz-atlantic-lite-4b-1.0-Q4_K_M.gguf", bytes: 2_741_241_664,
-        sha256: "532c329d6c9a350a9d67aa46069397276f2c609e3e676bd1d8ba4d519d7f9773"),
-      temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 3_000_000_000,
-      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
     // Mit der Engine TensorFold (Leon, 27.12.2026): die Experten bleiben in den Dateien.
     tensorfold(
       .qwen, "tfqwen35", "Qwen4 35B (TensorFold, 3B aktiv)", "Alibaba",
