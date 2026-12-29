@@ -440,18 +440,18 @@ final class KIBetrieb {
     if sparsam { vorladen(stufe, ausdruecklich: true) }
   }
 
-  /// Nach einer Antwort im Chat: wartet, bis auch der Titel da ist, und gibt dann den RAM frei.
+  /// Nach einer Antwort, auch im Testchat: wartet nur noch auf den Titel und gibt dann den RAM frei.
   /// Wer schon an der nächsten Frage schreibt, behält das Modell.
   func sparenNachAntwort(_ schreibtSchon: @escaping @MainActor () -> Bool) {
     guard sparsam else { return }
     Task {
+      // Kurz warten: Der Titel für einen neuen Chat meldet sich erst gleich an.
       var ruhig = 0
       while ruhig < 3 {
-        try? await Task.sleep(for: .milliseconds(500))
+        try? await Task.sleep(for: .milliseconds(100))
         ruhig = belegt ? 0 : ruhig + 1
       }
-      guard sparsam, !raeumtAuf, schaltetUm == 0, versuch == nil, stand == .bereit, !belegt, !schreibtSchon()
-      else { return }
+      guard sparsam, !raeumtAuf, schaltetUm == 0, stand == .bereit, !belegt, !schreibtSchon() else { return }
       belegt = true
       stand = .aus
       geladen = nil

@@ -1,0 +1,56 @@
+name: Bienenelfe aus der Datei
+
+# Vorübergehend (Leon, 30.12.2026): Antwortet Bienenelfe nach dem gespeicherten Start anders als
+# frisch gerechnet? Kommt nach der Antwort wieder raus.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/bienenstart.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
+            $kern App/KI/LlamaAntrieb.swift App/KI/LlamaEntwurf.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Bienenelfe laden
+        run: |
+          mkdir /tmp/m
+          curl -sSfL --retry 3 -o /tmp/m/Bienenelfe-Mini-Q4_K_M.gguf \
+            https://huggingface.co/Aleph-Alpha/Bienenelfe-Mini-GGUF/resolve/0786ea75f40cceaf684456b03259fe507ee6b9cd/Bienenelfe-Mini-Q4_K_M.gguf
+          echo "3a78395348400a418bcd308401c8092ece5f352810a46087382c6b4057feb25c  /tmp/m/Bienenelfe-Mini-Q4_K_M.gguf" | sha256sum -c
+
+      # Ein Teil der Prüfungen ist auf Gemma zugeschnitten, hier zählt: gleiches Wort und gleicher
+      # Wortlaut frisch und aus der Datei.
+      - name: Frisch gegen gespeichert
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin VERSUCH=bienenelfe /tmp/pruefung /tmp/m start

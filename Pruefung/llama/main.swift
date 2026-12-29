@@ -38,7 +38,10 @@ let ordner = URL(fileURLWithPath: CommandLine.arguments[1])
 let was = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "e2b"
 // Mit `STUFE=mittel` laufen auch die Prüfungen, die sonst das E2B nehmen, mit dem Flaggschiff.
 let mittelVerlangt = ProcessInfo.processInfo.environment["STUFE"] == "mittel"
-let hauptmodell: Modell = mittelVerlangt ? .mittelLlama : .kleinLlama
+// `VERSUCH=bienenelfe` nimmt stattdessen ein Versuchsmodell.
+let hauptmodell: Modell =
+  ProcessInfo.processInfo.environment["VERSUCH"].flatMap { zweck in Modell.versuche.first { $0.zweck == zweck } }
+  ?? (mittelVerlangt ? .mittelLlama : .kleinLlama)
 // Zum Vergleichen kann eine andere Fassung der Anweisung mitgegeben werden.
 // Das E4B bekommt beim Notfall einen anderen Satz als das E2B.
 let vorlage = Anweisung.notrufsatz(
