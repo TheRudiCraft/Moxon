@@ -39,6 +39,8 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 **iPhones mit 6 GB RAM (Leon, 28.12.2026):** Schwerpunkt bleibt 8 GB. 6 GB nur experimentell und erst nach Tests (Schnell, vielleicht auch Flaggschiff, langsamer). Läuft Schnell dort solide, kann man es freischalten.
 
+**Macs mit 8 GB (Leon, 29.12.2026):** Ziel ist, dass dort alle Modelle laufen und man nebenbei normal arbeiten kann, auch mit Moxon Code. Keine Modelle, die es erst ab 16 GB gibt, und nicht einfach Schnell statt Flaggschiff empfehlen. Die KI-Zentrale ist nur ein Zusatz und nicht die Lösung dafür. Gemessen mit Flaggschiff auf dem MacBook Air M1: etwa 4,7 bis 5 GB fest belegt, Speicherdruck gelb, Tabwechsel haken.
+
 **Chat**
 - Wird der Chat zu lang, ältere Nachrichten im Hintergrund zusammenfassen.
 - Antworten dürfen nie mitten im Satz abbrechen, die App macht dann selbst weiter.
