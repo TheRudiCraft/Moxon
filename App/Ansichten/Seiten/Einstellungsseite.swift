@@ -20,7 +20,10 @@ struct Einstellungsseite: View {
         .pickerStyle(.segmented)
         .padding(.vertical, 12)
         Akzentauswahl(auswahl: $einstellungen.akzent)
-        Schalterzeile(titel: "Haptisches Feedback", an: $einstellungen.haptik)
+        // Am Mac gibt es nichts, was vibriert.
+        #if !targetEnvironment(macCatalyst)
+          Schalterzeile(titel: "Haptisches Feedback", an: $einstellungen.haptik)
+        #endif
       }
       Abschnitt(titel: "Antworten") {
         Weiter(

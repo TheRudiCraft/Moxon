@@ -17,7 +17,7 @@ final class Einstellungen {
     var id: String { rawValue }
     var name: String {
       switch self {
-      case .system: "Wie iOS"
+      case .system: "Wie \(Geraetename.system)"
       case .hell: "Hell"
       case .dunkel: "Dunkel"
       }

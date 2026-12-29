@@ -20,6 +20,30 @@ enum Mac {
     #endif
   }
 
+  #if targetEnvironment(macCatalyst)
+    @MainActor private static var beiEnter: (() -> Void)?
+    @MainActor private static let enter: UIKeyCommand = {
+      let taste = UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(UIViewController.enterGedrueckt))
+      // Sonst nimmt sich das Textfeld die Taste und macht eine neue Zeile.
+      taste.wantsPriorityOverSystemBehavior = true
+      return taste
+    }()
+
+    /// Solange das Eingabefeld den Cursor hat, ruft Enter `tun` auf, mit `nil` gehört die Taste wieder
+    /// dem Textfeld. Umschalt und Wahltaste mit Enter bleiben immer beim Textfeld.
+    @MainActor static func enterSendet(_ tun: (() -> Void)?) {
+      beiEnter = tun
+      for szene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+        for fenster in szene.windows {
+          fenster.rootViewController?.removeKeyCommand(enter)
+          if tun != nil { fenster.rootViewController?.addKeyCommand(enter) }
+        }
+      }
+    }
+
+    @MainActor fileprivate static func enterGedrueckt() { beiEnter?() }
+  #endif
+
   /// Ruft `tun` auf, kurz bevor der Mac schläft, etwa beim Zuklappen. Die Meldung gibt es nur bei
   /// AppKit, das eine Catalyst-App nicht direkt ansprechen darf, deshalb der Umweg über die Namen.
   @MainActor static func vorDemSchlafen(_ tun: @escaping @MainActor () -> Void) {
@@ -37,6 +61,12 @@ enum Mac {
     #endif
   }
 }
+
+#if targetEnvironment(macCatalyst)
+  extension UIViewController {
+    @objc fileprivate func enterGedrueckt() { Mac.enterGedrueckt() }
+  }
+#endif
 
 /// Die Einträge in der Menüleiste mit ihren Tastenkürzeln.
 struct Befehle: Commands {

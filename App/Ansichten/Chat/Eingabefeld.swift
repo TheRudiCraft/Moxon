@@ -37,7 +37,8 @@ struct Eingabefeld: View {
       {
         Bildhinweis(lager: teil)
       }
-      if zentrale.betrieb.ramAnzeige {
+      // Am Mac meldet iOS keinen freien RAM, dort gibt es nichts zu zeigen.
+      if zentrale.betrieb.ramAnzeige, Geraet.ramFrei > 0 {
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
           Text("Freier RAM: \(Geraet.ramFrei.alsGroesse)")
             .font(Gestalt.Schrift.klein)
@@ -129,10 +130,8 @@ struct Eingabefeld: View {
       .onTapGesture { tippt = true }
       #if targetEnvironment(macCatalyst)
         // Wie am Mac üblich: Enter sendet, mit Umschalt oder Wahltaste gibt es eine neue Zeile.
-        .onKeyPress(keys: [.return], phases: .down) { druck in
-          if !druck.modifiers.isDisjoint(with: [.shift, .option]) { return .ignored }
-          if gespraech.kannSenden { senden() }
-          return .handled
+        .onChange(of: tippt) {
+          Mac.enterSendet(tippt ? { if gespraech.kannSenden { senden() } } : nil)
         }
         .onAppear { tippt = true }
       #endif
