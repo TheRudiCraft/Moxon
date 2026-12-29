@@ -1,15 +1,14 @@
 name: Anweisung vergleichen
 
-# Vorübergehend (Leon, 29.12.2026): Wie antwortet unsere KI mit Claudes veröffentlichter Anweisung?
-# Zum Vergleich mit den Antworten auf unsere eigene aus Lauf 12. Der fremde Text wird nur beim
-# Laufen geholt, siehe Pruefung/claude_anweisung.py. Rechnet auf dem Prozessor, sagt nichts über
-# Tempo auf dem iPhone.
+# Vorübergehend (Leon, 29.12.2026): gezielter Feinschliff. A ist die jetzige Anweisung, B und C
+# sind Entwürfe in Pruefung/anweisungen. Rechnet auf dem Prozessor, sagt nichts über Tempo auf dem
+# iPhone.
 on:
   push:
     branches: ["claude/**"]
     paths:
       - ".github/workflows/deutsch.yml"
-      - "Pruefung/claude_anweisung.py"
+      - "Pruefung/anweisungen/**"
   workflow_dispatch:
 
 permissions:
@@ -24,8 +23,9 @@ jobs:
       fail-fast: false
       matrix:
         stufe: [klein, mittel]
-        teil: [anrede, entscheiden, stil, namensfragen]
-    name: ${{ matrix.stufe }} ${{ matrix.teil }}
+        fassung: [A, B, C]
+        teil: [kummer, texte, suche, stil]
+    name: ${{ matrix.stufe }} ${{ matrix.fassung }} ${{ matrix.teil }}
     steps:
       - uses: actions/checkout@v4
 
@@ -65,18 +65,15 @@ jobs:
           summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
           curl -sSfL --retry 3 -o "/tmp/modell/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
           echo "$summe  /tmp/modell/$datei" | sha256sum -c
-          python3 -I Pruefung/claude_anweisung.py /tmp/anweisung.txt
-          echo "ANWEISUNG=/tmp/anweisung.txt" >> "$GITHUB_ENV"
-          # Die lange Anweisung braucht mehr Platz als unsere.
-          echo "KONTEXT=16384" >> "$GITHUB_ENV"
+          echo "ANWEISUNG=Pruefung/anweisungen/${{ matrix.fassung }}.txt" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=/tmp/llama/bau/bin" >> "$GITHUB_ENV"
 
       - name: Fragen
         shell: bash
         run: |
           case "${{ matrix.teil }}" in
-            anrede) /tmp/pruefung /tmp/modell anrede 2 ${{ matrix.stufe }} ;;
-            entscheiden) /tmp/pruefung /tmp/modell entscheiden 1 ${{ matrix.stufe }} 1.0 ;;
+            kummer|texte) /tmp/pruefung /tmp/modell feinschliff ${{ matrix.stufe }} ${{ matrix.teil }} ;;
+            suche) /tmp/pruefung /tmp/modell entscheiden 3 ${{ matrix.stufe }} 1.0
+              /tmp/pruefung /tmp/modell namensfragen ${{ matrix.stufe }} nachher ;;
             stil) /tmp/pruefung /tmp/modell stil ${{ matrix.stufe }} ;;
-            namensfragen) /tmp/pruefung /tmp/modell namensfragen ${{ matrix.stufe }} nachher ;;
           esac
