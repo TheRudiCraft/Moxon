@@ -336,7 +336,7 @@ if was == "groesse" {
 // Lädt und beantwortet der Antrieb der App die Versuchsmodelle, mit den Experten auf dem Speicher?
 if was == "versuch" {
   var modell = Modell.versuche.first { $0.zweck == CommandLine.arguments[3] }!
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   // Wie im Testchat lässt sich der Gesprächsspeicher ungenauer stellen.
   if let wert = ProcessInfo.processInfo.environment["GENAUIGKEIT"] { modell.genauigkeit = .init(rawValue: wert)! }
   let ki = try await laden(modell)
@@ -434,7 +434,7 @@ if was == "gespraech" {
 // überstehen 3 und 5 Bilder auf einmal das Lesen?
 if was == "bildvergleich" {
   var modell = Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   modell.temperatur = 0
   let ki = try await laden(modell)
   if CommandLine.arguments.contains("mitaudio") { await ki.audioBehalten() }
@@ -467,7 +467,7 @@ if was == "bildvergleich" {
 if was == "inserat" {
   let mittel = CommandLine.arguments[3] == "mittel"
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   modell.bildtoken = Int(CommandLine.arguments[4])
   let ki = try await laden(modell)
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
@@ -513,7 +513,7 @@ if was == "inserat" {
 if was == "namensfragen" {
   let mittel = CommandLine.arguments[3] == "mittel"
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   let ki = try await laden(modell)
   let werkzeuge = mittel && CommandLine.arguments[4] == "vorher" ? ueblich : ueblichMitPruefen
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
@@ -554,7 +554,7 @@ if was == "namensfragen" {
 if was == "freiraum" {
   let mittel = CommandLine.arguments[3] == "mittel"
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   let ki = try await laden(modell)
   let werkzeuge = ueblichMitPruefen
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
@@ -629,7 +629,7 @@ if was == "freiraum" {
 if was == "fragen" {
   let wahl = CommandLine.arguments[3]
   var modell = wahl == "mittel" ? Modell.mittelLlama : wahl == "qat" ? Modell.kleinQAT : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   sagen("== 20 Fragen, \(modell.name)")
   let ki = try await laden(modell)
   let werkzeuge = ueblichMitPruefen
@@ -675,7 +675,7 @@ if was == "fragen" {
 // der Auswahl im Rechengang. Rechnet hier auf dem Prozessor, also nur die Wortauswahl zählt.
 if was == "tempo" {
   var modell = CommandLine.arguments[3] == "qat" ? Modell.kleinQAT : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   sagen("== Tempo, \(modell.dateien[0].name)")
   let ki = try await laden(modell)
   _ = try await ki.nebenbei("Sag nur: Hallo", hoechstens: 8)
@@ -711,7 +711,7 @@ if was == "entscheiden" {
   let runden = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1
   let mittel = CommandLine.arguments.count > 4 && CommandLine.arguments[4] == "mittel"
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   if CommandLine.arguments.count > 5, let temperatur = Float(CommandLine.arguments[5]) { modell.temperatur = temperatur }
   let ki = try await laden(modell)
   let werkzeuge = ueblichMitPruefen
@@ -755,7 +755,7 @@ if was == "anrede" {
   let runden = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 1 : 1
   let mittel = CommandLine.arguments.count > 4 && CommandLine.arguments[4] == "mittel"
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   let ki = try await laden(modell)
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
   let briefe = [
@@ -808,7 +808,7 @@ func ohneSteuerzeichen(_ roh: String) -> String {
 if was == "deutsch" {
   let mittel = CommandLine.arguments[3] == "mittel"
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   modell.temperatur = Float(CommandLine.arguments[4]) ?? 1
   let werkzeuge = ueblichMitPruefen
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
@@ -874,7 +874,7 @@ if was == "deutsch" {
 if was == "stil" {
   let mittel = CommandLine.arguments[3] == "mittel"
   var modell = mittel ? Modell.mittelLlama : Modell.kleinLlama
-  modell.kontext = 8192
+  modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   let ki = try await laden(modell)
   let werkzeuge = ueblichMitPruefen
   let mitAllem = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge)
@@ -899,12 +899,14 @@ if was == "stil" {
       var a = auftrag(frage, anweisung: mitAllem)
       a.werkzeuge = werkzeuge
       let puffer = Puffer()
-      _ = try await ki.antworten(a) { aufruf in
+      let ergebnis = try await ki.antworten(a) { aufruf in
         puffer.aufrufe.append(aufruf.werkzeug)
         return "Das geht gerade nicht."
       } ereignis: {
         if case .text(let stueck) = $0 { puffer.text += stueck }
       }
+      // Wie viel vor dem ersten Wort zu lesen ist, zählt auf dem iPhone.
+      if nummer == 0, lauf == 1 { sagen("GELESEN \(ergebnis.messung?.gelesen ?? 0) Token") }
       sagen("=== FRAGE \(nummer + 1) LAUF \(lauf) | \(frage)")
       sagen(puffer.text.trimmingCharacters(in: .whitespacesAndNewlines))
       if !puffer.aufrufe.isEmpty { sagen("AUFRUFE \(puffer.aufrufe.joined(separator: ", "))") }
@@ -994,7 +996,7 @@ if was == "namen" {
 }
 
 var modell = Modell.kleinLlama
-modell.kontext = 8192
+modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
 
 sagen("\n== Grundfrage und Folgefrage")
 var ki = try await laden(modell)
