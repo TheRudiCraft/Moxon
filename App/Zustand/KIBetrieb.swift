@@ -261,8 +261,10 @@ final class KIBetrieb {
         stufe.modell(.llama).bildteil.map { (stufe, Modelllager($0)) }
       })
     var paare: [(modell: Modelllager, hilfe: Modelllager)] = []
+    // Als eigene Konstante: ein Block darf hier noch nicht auf `self` zugreifen.
+    let versuche = versuchslager
     let gemma = [ablagen[.llama]?[.klein], ablagen[.llama]?[.mittel], qat]
-      + ["e4bqat", "e4bqatg"].map { zweck in versuchslager.first { $0.modell.zweck == zweck } }
+      + ["e4bqat", "e4bqatg"].map { zweck in versuche.first { $0.modell.zweck == zweck } }
     for lager in gemma.compactMap({ $0 }) {
       guard let hilfe = lager.modell.hilfsmodell else { continue }
       // Beide E4B-QAT-Dateien teilen sich ein Hilfsmodell, je Datei darf es nur ein Lager geben.
