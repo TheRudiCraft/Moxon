@@ -369,6 +369,15 @@ struct Modell: Identifiable, Equatable, Sendable {
         name: "Bienenelfe-Mini-Q4_K_M.gguf", bytes: 7_999_028_928,
         sha256: "3a78395348400a418bcd308401c8092ece5f352810a46087382c6b4057feb25c"),
       temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
+    // Dieselbe KI genauer gepackt (Leon, 29.12.2026). Aleph Alpha hat selbst keine Q5, die hier
+    // lässt die ständig rechnenden Teile in 8 Bit und packt die Experten in 5 Bit.
+    versuch(
+      "bienenelfe_q5", "Bienenelfe Mini 12B, Q5 (genauer)", "Aleph Alpha", "Apache License 2.0",
+      "Me-Daniel/Bienenelfe-Mini-GGUF", "0826d10f207d59b3f5f5213eeb60b34254cbca3c",
+      Datei(
+        name: "Bienenelfe-Mini-8.5G-Q5_K_M.gguf", bytes: 8_454_657_888,
+        sha256: "81ea690a2139317941782324b93c84816babe9fa763c097b468ef63238bdf7ad"),
+      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
     // Kaum Aktive, flüssiges Deutsch mit Fehlern.
     versuch(
       "marcomini", "Marco-Mini 17B (MoE, 0,9B aktiv)", "Alibaba", "Apache License 2.0",
