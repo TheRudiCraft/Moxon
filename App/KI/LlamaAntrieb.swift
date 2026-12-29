@@ -329,6 +329,43 @@
       (startOrdner, chatOrdner, start) = (ordner, ordner.appending(path: "chats"), nil)
     }
 
+    /// Nur zum Prüfen: Wie weit liegen die Rechenwerte nach dem Zurückladen eines Stands von den
+    /// frisch gerechneten weg? Zum Vergleich dasselbe in kleineren Stücken gerechnet, das ist reine
+    /// Rundung. Gibt je den größten Abstand über alle Wörter und ob dasselbe Wort vorne liegt.
+    func standProbe(_ text: String) throws -> (rundung: Float, geladen: Float, gleichesWort: Bool, token: Int) {
+      let ids = zerlegen(text, besonders: true)
+      let teil = ids.count - 20
+      guard teil > 600, let woerter else { throw Llamafehler.rechnen }
+      func werte() throws -> [Float] {
+        guard let logits = llama_get_logits_ith(lauf, -1) else { throw Llamafehler.rechnen }
+        return Array(UnsafeBufferPointer(start: logits, count: Int(llama_vocab_n_tokens(woerter))))
+      }
+      func abstand(_ a: [Float], _ b: [Float]) -> Float { zip(a, b).map { abs($0 - $1) }.max() ?? .infinity }
+      func vorne(_ a: [Float]) -> Int? { a.indices.max { a[$0] < a[$1] } }
+      defer { (zwischenstand, start) = (nil, nil) }
+
+      vergessen()
+      try rechnen(Array(ids[..<teil]))
+      guard let daten = zustand(flags: 0, hoechstens: 400_000_000) else { throw Llamafehler.rechnen }
+      try rechnen(Array(ids[teil...]))
+      let frisch = try werte()
+
+      vergessen()
+      for anfang in stride(from: 0, to: teil, by: 128) {
+        try rechnen(Array(ids[anfang..<min(anfang + 128, teil)]))
+      }
+      try rechnen(Array(ids[teil...]))
+      let gestueckelt = try werte()
+
+      vergessen()
+      guard zustandSetzen(daten, flags: 0) else { throw Llamafehler.rechnen }
+      imSpeicher = Array(ids[..<teil])
+      try rechnen(Array(ids[teil...]))
+      let ausStand = try werte()
+      vergessen()
+      return (abstand(frisch, gestueckelt), abstand(frisch, ausStand), vorne(frisch) == vorne(ausStand), ids.count)
+    }
+
     /// Wozu eine Datei gehört. Mit der App-Version, weil sich mit ihr llama.cpp ändern kann.
     private var standKennung: String {
       let version = ["CFBundleShortVersionString", "CFBundleVersion"]
