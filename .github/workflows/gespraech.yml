@@ -51,7 +51,7 @@ jobs:
         run: |
           mkdir /tmp/modell
           adresse=https://huggingface.co/Aleph-Alpha/Bienenelfe-Mini-GGUF/resolve/0786ea75f40cceaf684456b03259fe507ee6b9cd
-          curl -sSfL --retry 3 -o /tmp/modell/Bienenelfe-Mini-IQ4_XS.gguf "$adresse/Bienenelfe-Mini-IQ4_XS.gguf"
+          curl -sSfL --retry 3 -o /tmp/modell/Bienenelfe-Mini-Q4_K_M.gguf "$adresse/Bienenelfe-Mini-Q4_K_M.gguf"
 
       - name: Empfohlene Einstellungen des Herstellers
         if: matrix.genauigkeit == 'voll'
@@ -64,7 +64,7 @@ jobs:
       - name: Format mit der Vorlage aus der Datei vergleichen
         if: matrix.genauigkeit == 'voll'
         run: |
-          LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/llama/bau/bin/llama-server -m /tmp/modell/Bienenelfe-Mini-IQ4_XS.gguf \
+          LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/llama/bau/bin/llama-server -m /tmp/modell/Bienenelfe-Mini-Q4_K_M.gguf \
             --jinja -c 2048 --port 8080 > /tmp/server.log 2>&1 &
           server=$!
           for i in $(seq 120); do curl -sf localhost:8080/health >/dev/null && break; sleep 5; done
@@ -88,4 +88,4 @@ jobs:
         env:
           GENAUIGKEIT: ${{ matrix.genauigkeit }}
         timeout-minutes: 45
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell gespraech bienenelfe_iq4
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/modell gespraech bienenelfe

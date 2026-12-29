@@ -346,6 +346,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   static let entfernt = [
     "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
     "ling3", "gptoss", "tfminicpm15", "dory", "atlantic",
+    "bienenelfe_iq4",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
@@ -367,14 +368,6 @@ struct Modell: Identifiable, Equatable, Sendable {
       Datei(
         name: "Bienenelfe-Mini-Q4_K_M.gguf", bytes: 7_999_028_928,
         sha256: "3a78395348400a418bcd308401c8092ece5f352810a46087382c6b4057feb25c"),
-      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
-    // Dieselbe KI kleiner gepackt: weniger je Wortstück aus der Datei zu lesen.
-    versuch(
-      "bienenelfe_iq4", "Bienenelfe Mini 12B, IQ4_XS (kleiner)", "Aleph Alpha", "Apache License 2.0",
-      "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",
-      Datei(
-        name: "Bienenelfe-Mini-IQ4_XS.gguf", bytes: 6_567_016_128,
-        sha256: "acd027eaba732127810321f9d0a3a41a91c5ed2e835edcea6163dfa926f42324"),
       temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
     // Kaum Aktive, flüssiges Deutsch mit Fehlern.
     versuch(
