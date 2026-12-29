@@ -341,7 +341,8 @@ final class Pruefstand {
     defer { messer.cancel() }
     let puffer = Antwortpuffer()
     let auftrag = Auftrag(
-      chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: Anweisungstext.fertig([], eigene: ""))
+      chat: UUID(), frage: Nachricht(rolle: .ich, text: frage),
+      anweisung: Anweisungstext.fertig([], eigene: "", fuer: betrieb.aktiv(stufe)?.modell ?? stufe.modell))
     do {
       let antwort = try await betrieb.dran("Vergleich \(technik.name)", stufe) {
         laeuft = "\(technik.name), antwortet"
@@ -405,7 +406,9 @@ final class Pruefstand {
     let werkzeuge = plugins.werkzeuge(dateien: [])
     let nachricht = Nachricht(rolle: .ich, text: frage.text)
     var vorbereitet = Auftrag(
-      chat: UUID(), frage: nachricht, anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge,
+      chat: UUID(), frage: nachricht,
+      anweisung: Anweisungstext.fertig(werkzeuge, eigene: "", fuer: betrieb.aktiv(stufe)?.modell ?? stufe.modell),
+      werkzeuge: werkzeuge,
       aufrufe: Schritte.aufrufe)
     einstellen(&vorbereitet)
     let auftrag = vorbereitet

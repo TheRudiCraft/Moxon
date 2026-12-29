@@ -144,6 +144,10 @@ struct Modell: Identifiable, Equatable, Sendable {
     var name: String { self == .auto ? "Auto" : rawValue.uppercased() }
   }
 
+  /// Ob die Anweisung den Notrufsatz wörtlich vorgibt. Ohne schreibt das E2B „Wenn du befürchtest,
+  /// dass …“, mit plappert ihn das E4B auch bei Geldfragen nach (gemessen am 29.12.2026).
+  var notrufWoertlich: Bool { !name.hasPrefix("Gemma 4 E4B") }
+
   var id: String { stufe.rawValue }
   var bytes: Int64 { dateien.reduce(0) { $0 + $1.bytes } }
   /// Ordnername auf dem iPhone. Hängt an der Fassung, damit sich zwei Fassungen nie mischen.

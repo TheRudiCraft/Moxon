@@ -37,8 +37,11 @@ final class Puffer: @unchecked Sendable {
 let ordner = URL(fileURLWithPath: CommandLine.arguments[1])
 let was = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "e2b"
 // Zum Vergleichen kann eine andere Fassung der Anweisung mitgegeben werden.
-let vorlage = try String(
-  contentsOfFile: ProcessInfo.processInfo.environment["ANWEISUNG"] ?? "App/Texte/Anweisung.txt", encoding: .utf8)
+// Das E4B bekommt beim Notfall einen anderen Satz als das E2B.
+let vorlage = Anweisung.notrufsatz(
+  try String(
+    contentsOfFile: ProcessInfo.processInfo.environment["ANWEISUNG"] ?? "App/Texte/Anweisung.txt", encoding: .utf8),
+  woertlich: !CommandLine.arguments.contains { ["mittel", "mittelqat", "e4bqat", "e4b"].contains($0) })
 let anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date())
 let suche = Werkzeugliste.websuche
 /// Was in der App von Anfang an eingeschaltet ist.

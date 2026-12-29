@@ -92,7 +92,8 @@ extension Pruefstand {
         lauf.waermeStart = Geraet.waerme
         var auftrag = Auftrag(
           chat: UUID(), frage: Nachricht(rolle: .ich, text: frage),
-          anweisung: Anweisungstext.fertig(werkzeuge, eigene: ""), werkzeuge: werkzeuge, aufrufe: Schritte.aufrufe)
+          anweisung: Anweisungstext.fertig(werkzeuge, eigene: "", fuer: Modell.Stufe.klein.modell),
+          werkzeuge: werkzeuge, aufrufe: Schritte.aufrufe)
         (auftrag.messen, auftrag.wahlAufGrafik) = (true, einstellung.aufGrafik)
         auftrag.denken = einstellung.denken
         let laufend = Laufend(UUID())

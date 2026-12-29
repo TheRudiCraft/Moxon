@@ -152,6 +152,14 @@ final class SonstigeTests: XCTestCase {
     XCTAssertTrue(mit.hasSuffix("Nenn mich Leon."))
     XCTAssertTrue(fertig.hasPrefix("Du bist Testname,"))
     XCTAssertTrue(fertig.contains("Freitag, 25. Dezember 2026"), fertig)
+    // Beim Notfall bekommt jedes Modell genau einen der beiden Sätze.
+    let flaggschiff = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), notrufWoertlich: false)
+    XCTAssertTrue(fertig.contains("„Ruf sofort den Notruf 112 an.“"), fertig)
+    XCTAssertFalse(fertig.contains("sag gleich am Anfang"), fertig)
+    XCTAssertTrue(flaggschiff.contains("sag gleich am Anfang") && !flaggschiff.contains("„Ruf sofort"), flaggschiff)
+    XCTAssertFalse(flaggschiff.contains("{"), flaggschiff)
+    XCTAssertTrue(Modell.Stufe.klein.modell.notrufWoertlich)
+    XCTAssertFalse(Modell.Stufe.mittel.modell.notrufWoertlich)
   }
 
   func testTempo() {

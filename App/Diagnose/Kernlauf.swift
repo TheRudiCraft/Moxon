@@ -105,7 +105,8 @@ extension Pruefstand {
     _ frage: String, hoechstens: Int, _ was: String
   ) async throws -> (antwort: String, messung: Antwortmessung?, fehler: String?) {
     var auftrag = Auftrag(
-      chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: Anweisungstext.fertig([], eigene: ""))
+      chat: UUID(), frage: Nachricht(rolle: .ich, text: frage),
+      anweisung: Anweisungstext.fertig([], eigene: "", fuer: betrieb.aktiv(.klein)?.modell ?? Modell.Stufe.klein.modell))
     auftrag.hoechstens = hoechstens
     let gesammelt = Textsammler()
     do {

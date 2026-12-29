@@ -8,7 +8,7 @@ import Foundation
 enum Anweisung {
   static func ausfuellen(
     _ vorlage: String, appName: String, heute: Date, zeitzone: TimeZone = .current,
-    werkzeuge: [Werkzeug] = [], eigene: String = ""
+    werkzeuge: [Werkzeug] = [], eigene: String = "", notrufWoertlich: Bool = true
   ) -> String {
     let datum = DateFormatter()
     datum.locale = Locale(identifier: "de_DE")
@@ -17,17 +17,14 @@ enum Anweisung {
     // Der Teil zwischen zwei Marken gilt nur, wenn es die Werkzeuge gibt. Von einem, das
     // ausgeschaltet ist, darf nichts dastehen, sonst ruft die KI es trotzdem auf.
     let namen = Set(werkzeuge.map(\.name))
-    var text = vorlage
+    var text = notrufsatz(vorlage, woertlich: notrufWoertlich)
     for (marke, gilt) in [
       ("MIT_WERKZEUGEN", !namen.isEmpty), ("OHNE_WERKZEUGE", namen.isEmpty),
       ("MIT_WEBSUCHE", namen.contains("websuche")), ("MIT_WETTER", namen.contains("wetter")),
       ("MIT_RECHNER", namen.contains("rechner")), ("OHNE_RECHNER", !namen.contains("rechner")),
       ("MIT_SCHRITTE", namen.contains("pruefen")),
     ] {
-      while !gilt, let anfang = text.range(of: "{\(marke)}"), let ende = text.range(of: "{/\(marke)}") {
-        text.removeSubrange(anfang.lowerBound..<ende.upperBound)
-      }
-      text = text.replacingOccurrences(of: "{\(marke)}", with: "").replacingOccurrences(of: "{/\(marke)}", with: "")
+      text = abschnitt(text, marke, gilt)
     }
     text =
       text
@@ -37,5 +34,18 @@ enum Anweisung {
     text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     let wunsch = eigene.trimmingCharacters(in: .whitespacesAndNewlines)
     return wunsch.isEmpty ? text : text + "\n\nDas wünscht sich die Person, mit der du schreibst:\n" + wunsch
+  }
+
+  /// Lässt von den beiden Sätzen zum Notfall nur den stehen, den das Modell bekommt.
+  static func notrufsatz(_ vorlage: String, woertlich: Bool) -> String {
+    abschnitt(abschnitt(vorlage, "MIT_NOTRUFSATZ", woertlich), "OHNE_NOTRUFSATZ", !woertlich)
+  }
+
+  private static func abschnitt(_ vorlage: String, _ marke: String, _ gilt: Bool) -> String {
+    var text = vorlage
+    while !gilt, let anfang = text.range(of: "{\(marke)}"), let ende = text.range(of: "{/\(marke)}") {
+      text.removeSubrange(anfang.lowerBound..<ende.upperBound)
+    }
+    return text.replacingOccurrences(of: "{\(marke)}", with: "").replacingOccurrences(of: "{/\(marke)}", with: "")
   }
 }

@@ -106,7 +106,7 @@ extension Pruefstand {
     await betrieb.versuchen(lager)
     var auftrag = Auftrag(
       chat: UUID(), frage: Nachricht(rolle: .ich, text: aufgabe.frage),
-      anweisung: Anweisungstext.fertig([], eigene: ""))
+      anweisung: Anweisungstext.fertig([], eigene: "", fuer: lager.modell))
     (auftrag.denken, auftrag.hoechstens) = (schritt.denken, Gesamttest.token(denken: schritt.denken))
     lauf.waermeStart = Geraet.waerme
     (lauf.laedt, lauf.akkuStart) = (Geraet.laedt, Geraet.akku)

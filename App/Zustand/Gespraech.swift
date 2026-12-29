@@ -239,7 +239,9 @@ final class Gespraech: Identifiable {
     let bild = versuch == nil ? zentrale.betrieb.bildlager(chat.stufe) : nil
     return Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
-      anweisung: Anweisungstext.fertig(werkzeuge, eigene: zentrale.einstellungen.anweisungen),
+      anweisung: Anweisungstext.fertig(
+        werkzeuge, eigene: zentrale.einstellungen.anweisungen,
+        fuer: zentrale.betrieb.aktiv(chat.stufe)?.modell ?? chat.stufe.modell),
       // Manche Versuchsmodelle denken immer, andere gar nicht.
       denken: versuch?.chatml?.denktImmer == true || chat.denken && versuch?.chatml?.kannDenken != false,
       denkstufe: zentrale.betrieb.versuchDenkstufe, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
@@ -444,7 +446,9 @@ enum Anweisungstext {
     return datei.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
   }()
 
-  static func fertig(_ werkzeuge: [Werkzeug], eigene: String) -> String {
-    Anweisung.ausfuellen(vorlage, appName: AppInfo.name, heute: Date(), werkzeuge: werkzeuge, eigene: eigene)
+  static func fertig(_ werkzeuge: [Werkzeug], eigene: String, fuer modell: Modell) -> String {
+    Anweisung.ausfuellen(
+      vorlage, appName: AppInfo.name, heute: Date(), werkzeuge: werkzeuge, eigene: eigene,
+      notrufWoertlich: modell.notrufWoertlich)
   }
 }
