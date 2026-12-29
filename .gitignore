@@ -10,6 +10,3 @@ Pruefung/Packages/
 
 # Gebaute TensorFold-Engine
 Pakete/tensorfold/bin/
-
-# Gebautes llama.cpp für Dory
-Pakete/dory/bin/

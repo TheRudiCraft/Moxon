@@ -38,7 +38,7 @@ extension Pruefstand {
     let paar = betrieb.mtpPaare.first { $0.modell === lager }
     return .init(
       kennung: lager.modell.kennung, name: lager.modell.name, denkweisen: denkweisen,
-      hatMTP: paar?.hilfe.stand == .bereit, hatStufen: lager.modell.technik == .llama)
+      hatMTP: paar?.hilfe.stand == .bereit, hatStufen: lager.modell.tensorfold == nil)
   }
 
   /// Beginnt von vorn.

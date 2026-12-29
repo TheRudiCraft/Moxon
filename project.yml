@@ -73,9 +73,9 @@ targets:
     settings:
       base:
         # TensorFold gibt es nur fürs iPhone, der Simulator baut ohne.
-        SWIFT_INCLUDE_PATHS: $(inherited) $(SRCROOT)/Pakete/tensorfold/bin $(SRCROOT)/Pakete/dory/bin
-        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(inherited) $(SRCROOT)/Pakete/tensorfold/bin $(SRCROOT)/Pakete/dory/bin
-        "OTHER_LDFLAGS[sdk=iphoneos*]": $(inherited) -ltfqwen4 -ldory -lc++
+        SWIFT_INCLUDE_PATHS: $(inherited) $(SRCROOT)/Pakete/tensorfold/bin
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(inherited) $(SRCROOT)/Pakete/tensorfold/bin
+        "OTHER_LDFLAGS[sdk=iphoneos*]": $(inherited) -ltfqwen4 -lc++
         PRODUCT_NAME: $(APP_NAME)
         PRODUCT_MODULE_NAME: ChatApp
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)

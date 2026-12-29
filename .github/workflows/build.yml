@@ -24,7 +24,7 @@ jobs:
     # Mit [selbsttest] läuft erst nur der Test im Simulator, gebaut wird beim nächsten Commit.
     if: ${{ !contains(github.event.head_commit.message, '[selbsttest]') }}
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 20
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -39,15 +39,6 @@ jobs:
 
       - name: TensorFold bauen
         run: sh Pakete/tensorfold/bauen.sh
-
-      # Das zweite llama.cpp nur für Dory, aus dem noch offenen Pull Request.
-      - uses: actions/cache@v4
-        with:
-          path: Pakete/dory/bin
-          key: dory-${{ runner.os }}-${{ hashFiles('Pakete/dory/bauen.sh', 'Pakete/dory/dory.cpp', 'Pakete/dory/dory.h') }}
-
-      - name: Dory bauen
-        run: sh Pakete/dory/bauen.sh
 
       - name: Projekt erzeugen
         run: |
@@ -87,9 +78,6 @@ jobs:
           # Ohne die TensorFold-Bibliothek fiele ihr Antrieb still weg.
           echo "TensorFold: $(nm "$APP/$APP_NAME" | grep -c tf_qwen4) Symbole, $(strings -a "$APP/$APP_NAME" | grep -c TF_QWEN4) Schalter"
           nm "$APP/$APP_NAME" | grep -q " _tf_qwen4_open$" || strings -a "$APP/$APP_NAME" | grep -q TF_QWEN4_ROUTED
-          # Ohne die Dory-Bibliothek fiele ihr Antrieb still weg.
-          echo "Dory: $(nm "$APP/$APP_NAME" | grep -c dory_) Symbole"
-          nm "$APP/$APP_NAME" | grep -q "_dory_oeffnen$" || strings -a "$APP/$APP_NAME" | grep -q "dory2.num_loops"
           codesign --force --sign - "$APP/Frameworks/llama.framework"
           codesign --force --sign - --entitlements Config/App.entitlements "$APP"
           codesign -d --entitlements - --xml "$APP" | grep -q increased-memory-limit

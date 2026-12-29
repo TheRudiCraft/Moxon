@@ -1,4 +1,0 @@
-module CDory {
-  header "dory.h"
-  export *
-}

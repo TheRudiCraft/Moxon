@@ -15,12 +15,6 @@ enum KI {
         #else
           return MLXAntrieb()
         #endif
-      case .dory:
-        #if canImport(CDory)
-          return DoryAntrieb()
-        #else
-          return MLXAntrieb()
-        #endif
       case .mlx: return MLXAntrieb()
       case .llama:
         #if canImport(llama)

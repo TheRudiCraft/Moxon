@@ -92,10 +92,6 @@ final class KIBetrieb {
   var experten2Bit: Bool = UserDefaults.standard.bool(forKey: "rechnen.2bit") {
     didSet { UserDefaults.standard.set(experten2Bit, forKey: "rechnen.2bit") }
   }
-  /// Nur Dory: wie oft der mittlere Block je Wort läuft.
-  var durchlaeufe: Int = UserDefaults.standard.object(forKey: "rechnen.durchlaeufe") as? Int ?? 2 {
-    didSet { UserDefaults.standard.set(durchlaeufe, forKey: "rechnen.durchlaeufe") }
-  }
   /// Versuch auf der Testseite: In einem leeren Chat liest die KI die Anweisung schon vor dem Senden.
   var vorauslesen: Bool = UserDefaults.standard.bool(forKey: "experiment.vorauslesen") {
     didSet { UserDefaults.standard.set(vorauslesen, forKey: "experiment.vorauslesen") }
@@ -113,7 +109,7 @@ final class KIBetrieb {
   }
 
   private var rechenart: String {
-    "\(kerne) \(rechenwerk.rawValue) \((genauigkeitVorgabe ?? genauigkeit).rawValue) \(experten2Bit) \(durchlaeufe) \(hilfsdatei?.path ?? "")"
+    "\(kerne) \(rechenwerk.rawValue) \((genauigkeitVorgabe ?? genauigkeit).rawValue) \(experten2Bit) \(hilfsdatei?.path ?? "")"
   }
 
   /// Das Hilfsmodell, mit dem der Testchat gerade rechnen soll.
@@ -128,7 +124,6 @@ final class KIBetrieb {
     (modell.kerne, modell.rechenwerk, modell.genauigkeit) = (
       kerne == 0 ? nil : kerne, rechenwerk, genauigkeitVorgabe ?? genauigkeit)
     modell.experten2Bit = experten2Bit
-    if modell.technik == .dory { modell.durchlaeufe = durchlaeufe }
     if modell.kennung == versuch?.modell.kennung { modell.hilfsdatei = hilfsdatei }
     return modell
   }
@@ -140,7 +135,6 @@ final class KIBetrieb {
     if let familie = gerade?.tensorfold {
       return "\(name), TensorFold" + (familie == .qwen ? ", Experten \(experten2Bit ? 2 : 4) Bit" : "")
     }
-    if gerade?.technik == .dory { return "\(name), Dory, \(durchlaeufe) Durchläufe, \(rechenwerk.name)" }
     guard let modell = gerade, modell.technik == .llama else { return name }
     let anzahl = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) ?? 4
     // Bei Auto steht dabei, was daraus wurde.
