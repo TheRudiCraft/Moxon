@@ -6,14 +6,20 @@ import Foundation
 
 /// Die feste Anweisung an die KI. Der Text steht in App/Texte/Anweisung.txt.
 enum Anweisung {
-  static func ausfuellen(
-    _ vorlage: String, appName: String, heute: Date, zeitzone: TimeZone = .current,
-    werkzeuge: [Werkzeug] = [], eigene: String = "", notrufWoertlich: Bool = true
-  ) -> String {
+  /// So steht ein Tag in der Anweisung: „Mittwoch, 30. Dezember 2026“.
+  static func datumsform(_ zeitzone: TimeZone) -> DateFormatter {
     let datum = DateFormatter()
     datum.locale = Locale(identifier: "de_DE")
     datum.timeZone = zeitzone
     datum.dateFormat = "EEEE, d. MMMM yyyy"
+    return datum
+  }
+
+  static func ausfuellen(
+    _ vorlage: String, appName: String, heute: Date, zeitzone: TimeZone = .current,
+    werkzeuge: [Werkzeug] = [], eigene: String = "", notrufWoertlich: Bool = true
+  ) -> String {
+    let datum = datumsform(zeitzone)
     // Der Teil zwischen zwei Marken gilt nur, wenn es die Werkzeuge gibt. Von einem, das
     // ausgeschaltet ist, darf nichts dastehen, sonst ruft die KI es trotzdem auf.
     let namen = Set(werkzeuge.map(\.name))

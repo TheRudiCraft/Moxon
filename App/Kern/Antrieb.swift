@@ -93,6 +93,8 @@ struct Auftrag: Sendable {
   var messen = false
   /// Versuch auf der Testseite, nur llama.cpp: das nächste Wort auf der Grafikeinheit auswählen.
   var wahlAufGrafik = false
+  /// Den berechneten Stand des Chats als Datei behalten, nur llama.cpp. Nie bei privaten Chats.
+  var standMerken = false
 }
 
 enum Ereignis: Sendable, Equatable {

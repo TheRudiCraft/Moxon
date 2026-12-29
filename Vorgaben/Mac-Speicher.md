@@ -66,7 +66,7 @@ Leon dazu (29.12.2026): **21 ist gut** (noch nicht bauen). 16 eher weniger, er �
 - Neural Engine neben llama.cpp (ggml-ane, MIT): nutzt private Apple-Schnittstellen (nichts für den App Store) und rechnet in fp16, braucht also eher mehr RAM. Nein.
 - Prozessor des M1: kein i8mm. Umgepackte Gewichte rechnen schneller, liegen dann aber als Kopie im RAM.
 
-**Leon (29.12.2026): Dense-Modelle müssen auf der Grafikeinheit rechnen, auf dem Prozessor dauert es ewig. 1 (Aufteilen), 2 (Prozessor) und 3 sind damit raus.** 19 (Start speichern) ist gebaut (`App/Kern/Startstand.swift`).
+**Leon (29.12.2026): Dense-Modelle müssen auf der Grafikeinheit rechnen, auf dem Prozessor dauert es ewig. 1 (Aufteilen), 2 (Prozessor) und 3 sind damit raus.** 19 (Start speichern) und 20 (Chats speichern) sind gebaut (`App/Kern/Startstand.swift`).
 
 ## Eher nicht
 

@@ -31,10 +31,14 @@ struct Nachricht: Identifiable, Equatable, Sendable, Codable {
   var schritte: [Schritt] = []
   var quellen: [Quelle] = []
 
+  /// An welchem Tag die Frage kam, wenn nicht an dem, an dem der Chat begann. Wird nie gespeichert,
+  /// siehe `Tageswechsel`.
+  var tagesvermerk: String?
+
   /// Was die KI von dieser Nachricht zu lesen bekommt. Bilder kommen extra dazu.
   var fuerKI: String {
     let dateien = anhaenge.compactMap(\.textFuerKI)
-    return (dateien + [text]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+    return (dateien + [tagesvermerk ?? "", text]).filter { !$0.isEmpty }.joined(separator: "\n\n")
   }
 
   var bilder: [Anhang] { anhaenge.filter { $0.art == .bild } }

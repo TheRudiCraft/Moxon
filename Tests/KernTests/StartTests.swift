@@ -23,6 +23,78 @@ final class StartstandTests: XCTestCase {
     XCTAssertNotEqual(Startstand.name(kennung: "a", ids: stand.ids), Startstand.name(kennung: "b", ids: stand.ids))
   }
 
+  func testChatSchreibenLesenLoeschen() {
+    let chat = UUID()
+    let datei = Chatstand.datei(chat: chat, modell: "m", in: ordner)
+    Chatstand.schreiben(datei, kennung: "k", ids: [2, 7, -3, 9], daten: [1, 2, 3], ringStelle: 2, ring: [4, 5])
+    let stand = Chatstand.lesen(datei, kennung: "k")
+    XCTAssertEqual(stand?.ids, [2, 7, -3, 9])
+    XCTAssertEqual(stand.map { [UInt8]($0.daten) }, [1, 2, 3])
+    XCTAssertEqual(stand?.ringStelle, 2)
+    XCTAssertEqual(stand.map { [UInt8]($0.ring) }, [4, 5])
+    // Andere App-Version oder anderes Modell: passt nicht.
+    XCTAssertNil(Chatstand.lesen(datei, kennung: "anders"))
+    // Ohne Ring geht es auch, und Neues ersetzt das Alte.
+    Chatstand.schreiben(datei, kennung: "k", ids: [2], daten: [8], ringStelle: nil, ring: [])
+    XCTAssertEqual(Chatstand.lesen(datei, kennung: "k")?.ids, [2])
+    XCTAssertNil(Chatstand.lesen(datei, kennung: "k")?.ringStelle)
+    let anderer = Chatstand.datei(chat: UUID(), modell: "m", in: ordner)
+    Chatstand.schreiben(anderer, kennung: "k", ids: [1], daten: [1], ringStelle: nil, ring: [])
+    Chatstand.loeschen(chat: chat, in: ordner)
+    Chatstand.warten()
+    XCTAssertFalse(FileManager.default.fileExists(atPath: datei.path))
+    XCTAssertTrue(FileManager.default.fileExists(atPath: anderer.path))
+    Chatstand.alleLoeschen(in: ordner)
+    Chatstand.warten()
+    XCTAssertFalse(FileManager.default.fileExists(atPath: anderer.path))
+  }
+
+  func testChatsHaltenDiePlatzgrenze() throws {
+    var dateien: [URL] = []
+    for _ in 0..<4 {
+      let datei = Chatstand.datei(chat: UUID(), modell: "m", in: ordner)
+      Chatstand.schreiben(
+        datei, kennung: "k", ids: [1], daten: [UInt8](repeating: 0, count: 1000), ringStelle: nil, ring: [],
+        hoechstens: 2500)
+      Chatstand.warten()
+      dateien.append(datei)
+      Thread.sleep(forTimeInterval: 0.02)
+    }
+    XCTAssertEqual(dateien.map { FileManager.default.fileExists(atPath: $0.path) }, [false, false, true, true])
+  }
+
+  func testKaputterChat() throws {
+    let datei = ordner.appending(path: "x.bin")
+    try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+    for inhalt in [Data(), Data("MXC1".utf8), Data("MXC1".utf8) + Data(repeating: 0xff, count: 40)] {
+      try inhalt.write(to: datei)
+      XCTAssertNil(Chatstand.lesen(datei, kennung: "k"))
+    }
+  }
+
+  func testTageswechsel() {
+    let utc = TimeZone(identifier: "UTC")!
+    // Dienstag, 29. Dezember 2026, 12 Uhr.
+    let start = Date(timeIntervalSince1970: 1_798_545_600)
+    func nachricht(_ rolle: Nachricht.Rolle, tage: Double) -> Nachricht {
+      var nachricht = Nachricht(rolle: rolle, text: "Hallo")
+      nachricht.zeit = start.addingTimeInterval(tage * 86_400)
+      return nachricht
+    }
+    let verlauf = [nachricht(.ich, tage: 0), nachricht(.ki, tage: 0), nachricht(.ich, tage: 1), nachricht(.ki, tage: 1)]
+    let ergebnis = Tageswechsel.vermerken(verlauf, frage: nachricht(.ich, tage: 2), zeitzone: utc)
+    XCTAssertEqual(ergebnis.beginn, start)
+    XCTAssertEqual(
+      ergebnis.verlauf.map(\.fuerKI),
+      ["Hallo", "Hallo", "(Heute ist Mittwoch, 30. Dezember 2026.)\n\nHallo", "Hallo"])
+    XCTAssertEqual(ergebnis.frage.fuerKI, "(Heute ist Donnerstag, 31. Dezember 2026.)\n\nHallo")
+    XCTAssertEqual(ergebnis.frage.text, "Hallo")
+    // Ein neuer Chat beginnt mit der Frage selbst.
+    let neu = Tageswechsel.vermerken([], frage: nachricht(.ich, tage: 5), zeitzone: utc)
+    XCTAssertNil(neu.frage.tagesvermerk)
+    XCTAssertEqual(neu.beginn, start.addingTimeInterval(5 * 86_400))
+  }
+
   func testKaputteDatei() throws {
     let datei = ordner.appending(path: "start-x.bin")
     try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)

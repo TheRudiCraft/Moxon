@@ -126,6 +126,7 @@ final class Modelllager {
   /// Die KI muss vorher entladen sein.
   func loeschen() {
     try? FileManager.default.removeItem(at: ordner)
+    Chatstand.alleLoeschen()
     lader.verwerfen()
     geladen = 0
     stand = .fehlt

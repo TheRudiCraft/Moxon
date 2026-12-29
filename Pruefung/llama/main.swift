@@ -308,6 +308,70 @@ if was == "start" {
   let (trotzdem, _) = try await fragen(ki, frage(wissen))
   pruefen(trotzdem.text == frisch.text, "kaputte Datei wird neu gerechnet")
 
+  await ki.entladen()
+  await ki.verwerfen()
+
+  sagen("\n== Ganzer Chat aus der Datei")
+  let chat = UUID()
+  func imChat(_ text: String, _ verlauf: [Nachricht]) -> Auftrag {
+    var a = frage(text, verlauf: verlauf)
+    (a.chat, a.standMerken) = (chat, true)
+    return a
+  }
+  let nachfrage = "Worum ging es gerade? Ein Satz."
+  ki = try await starten(ablage)
+  let (lange, _) = try await fragen(ki, imChat(lang, []))
+  let bisher = [Nachricht(rolle: .ich, text: lang), Nachricht(rolle: .ki, text: lange.text)]
+  Chatstand.warten()
+  let chats = ablage.appending(path: "chats")
+  let chatbytes = (try? FileManager.default.contentsOfDirectory(at: chats, includingPropertiesForKeys: nil))?
+    .first.flatMap { try? Data(contentsOf: $0).count } ?? 0
+  sagen("Chatdatei: \(chatbytes / 1_000_000) MB")
+  pruefen(chatbytes > 1_000_000, "der Chat liegt als Datei da")
+  // Erst wie in der laufenden App, ohne die Datei zu brauchen: Danach neu laden und dasselbe fragen.
+  var ohne = imChat(nachfrage, bisher)
+  ohne.standMerken = false
+  let (imLauf, l) = try await fragen(ki, ohne)
+  await ki.entladen()
+  await ki.verwerfen()
+  ki = try await starten(ablage)
+  let (ausChat, c) = try await fragen(ki, imChat(nachfrage, bisher))
+  pruefen(
+    (c.messung?.wiederverwendet ?? 0) >= (l.messung?.wiederverwendet ?? Int.max),
+    "nach dem Neuladen so viel wiederverwendet wie ohne: \(c.messung?.wiederverwendet ?? -1) / \(l.messung?.wiederverwendet ?? -1)")
+  pruefen(ausChat.text == imLauf.text, "gleiche Antwort wie ohne Neuladen")
+  // Ein anderer Chat dazwischen, dann zurück.
+  _ = try await fragen(ki, frage(wissen))
+  let (zurueck, z) = try await fragen(ki, imChat(nachfrage, bisher))
+  pruefen((z.messung?.wiederverwendet ?? 0) > (z.messung?.gelesen ?? 0), "zurück im Chat: nicht alles neu gelesen")
+  pruefen(zurueck.text.lowercased().contains("bauernhof"), "zurück im Chat: weiß, worum es ging")
+  Chatstand.loeschen(chat: chat, in: chats)
+  Chatstand.warten()
+  pruefen((try? FileManager.default.contentsOfDirectory(atPath: chats.path))?.isEmpty == true, "Chat gelöscht, Datei weg")
+  await ki.entladen()
+  await ki.verwerfen()
+
+  sagen("\n== Alter Chat, heute weitergeschrieben")
+  ki = try await starten(ablage)
+  let vorhin = Date().addingTimeInterval(-3 * 86_400)
+  var alt = Nachricht(rolle: .ich, text: "Merk dir: Mein Fahrrad ist rot.")
+  alt.zeit = vorhin
+  var antwortDamals = Nachricht(rolle: .ki, text: "Alles klar, dein Fahrrad ist rot.")
+  antwortDamals.zeit = vorhin
+  let morgen = Date().addingTimeInterval(86_400)
+  let tag = DateFormatter()
+  tag.locale = Locale(identifier: "de_DE")
+  tag.dateFormat = "d."
+  for (text, erwartet) in [("Welches Datum haben wir heute?", Date()), ("Welches Datum ist morgen?", morgen)] {
+    let (verlauf, heute, beginn) = Tageswechsel.vermerken([alt, antwortDamals], frage: Nachricht(rolle: .ich, text: text))
+    var a = auftrag(
+      "", verlauf: verlauf,
+      anweisung: Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: beginn, werkzeuge: ueblich))
+    (a.frage, a.werkzeuge) = (heute, ueblich)
+    let (p, _) = try await fragen(ki, a)
+    pruefen(p.text.contains(tag.string(from: erwartet)), "\(text) nennt den \(tag.string(from: erwartet))")
+  }
+
   try? FileManager.default.removeItem(at: ablage)
   exit(fehler == 0 ? 0 : 1)
 }

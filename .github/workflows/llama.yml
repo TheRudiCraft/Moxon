@@ -25,6 +25,7 @@ on:
       - "App/Kern/Schritte.swift"
       - "App/Kern/Aufrufsieb.swift"
       - "App/Kern/Startstand.swift"
+      - "App/Kern/Nachricht.swift"
       - "App/Plugins/Suchtreffer.js"
       - "App/Texte/Anweisung.txt"
       - "Pakete/llama/**"

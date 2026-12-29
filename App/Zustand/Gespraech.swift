@@ -233,21 +233,25 @@ final class Gespraech: Identifiable {
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
+    let (verlauf, frage, beginn) = Tageswechsel.vermerken(verlauf, frage: frage)
     // Die Versuchsmodelle bekommen weder Werkzeuge noch Bilder.
     let versuch = self.versuch
     let werkzeuge = versuch == nil ? zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage])) : []
     let bild = versuch == nil ? zentrale.betrieb.bildlager(chat.stufe) : nil
-    return Auftrag(
+    var auftrag = Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
       anweisung: Anweisungstext.fertig(
         werkzeuge, eigene: zentrale.einstellungen.anweisungen,
-        fuer: zentrale.betrieb.aktiv(chat.stufe)?.modell ?? chat.stufe.modell),
+        fuer: zentrale.betrieb.aktiv(chat.stufe)?.modell ?? chat.stufe.modell, heute: beginn),
       // Manche Versuchsmodelle denken immer, andere gar nicht.
       denken: versuch?.chatml?.denktImmer == true || chat.denken && versuch?.chatml?.kannDenken != false,
       denkstufe: zentrale.betrieb.versuchDenkstufe, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
       bildteil: bild?.stand == .bereit ? bild.map { $0.ordner.appending(path: $0.modell.dateien[0].name) } : nil,
       bildtoken: zentrale.betrieb.bildtoken,
       aufrufe: Schritte.aufrufe)
+    // Private Chats und der Testchat hinterlassen nichts.
+    auftrag.standMerken = !chat.privat && versuch == nil
+    return auftrag
   }
 
   /// Bei Versuchsmodellen mit Stufen steht die Stufe beim Messwert.
@@ -446,9 +450,9 @@ enum Anweisungstext {
     return datei.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
   }()
 
-  static func fertig(_ werkzeuge: [Werkzeug], eigene: String, fuer modell: Modell) -> String {
+  static func fertig(_ werkzeuge: [Werkzeug], eigene: String, fuer modell: Modell, heute: Date = Date()) -> String {
     Anweisung.ausfuellen(
-      vorlage, appName: AppInfo.name, heute: Date(), werkzeuge: werkzeuge, eigene: eigene,
+      vorlage, appName: AppInfo.name, heute: heute, werkzeuge: werkzeuge, eigene: eigene,
       notrufWoertlich: modell.notrufWoertlich)
   }
 }

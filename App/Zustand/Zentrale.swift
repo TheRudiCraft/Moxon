@@ -169,6 +169,7 @@ final class Zentrale {
   func loeschen(_ id: UUID) {
     offenes(id)?.verwerfen()
     laufende[id] = nil
+    Chatstand.loeschen(chat: id)
     guard let stelle = chats.firstIndex(where: { $0.id == id }) else { return }
     let chat = chats.remove(at: stelle)
     if gespraech.chat.id == id {

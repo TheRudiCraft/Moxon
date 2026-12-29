@@ -32,6 +32,9 @@
     private var start: Startstand?
     private var startOrdner = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
       .appending(path: "Start")
+    private var chatOrdner = Chatstand.ablage
+    /// Welcher Chat gerade im Gesprächsspeicher steht.
+    private var imSpeicherVon: UUID?
     /// Der ganze Gesprächsspeicher, solange das Modell nicht im RAM ist.
     private var gemerkt: Gemerkt?
     /// Der Bildteil, nur während eine Antwort mit Bildern entsteht.
@@ -49,6 +52,7 @@
       let genauigkeit: Modell.Genauigkeit
       let ids: [llama_token]
       let daten: [UInt8]
+      let von: UUID?
     }
 
     /// Ein Stück der Eingabe.
@@ -146,6 +150,7 @@
         gemerkt.ids.count < platz, zustandSetzen(gemerkt.daten, flags: 0)
       {
         imSpeicher = gemerkt.ids
+        imSpeicherVon = gemerkt.von
       } else {
         zwischenstand = nil
       }
@@ -167,7 +172,8 @@
       // Zuerst, sein Kontext hängt an unserem.
       entwurf = nil
       if let lauf, let modell, imSpeicher.count >= 1000, let daten = zustand(flags: 0, hoechstens: 700_000_000) {
-        gemerkt = Gemerkt(kennung: modell.kennung, genauigkeit: modell.genauigkeit, ids: imSpeicher, daten: daten)
+        gemerkt = Gemerkt(
+          kennung: modell.kennung, genauigkeit: modell.genauigkeit, ids: imSpeicher, daten: daten, von: imSpeicherVon)
         llama_free(lauf)
       } else if let lauf {
         llama_free(lauf)
@@ -178,6 +184,7 @@
       daten = nil
       woerter = nil
       imSpeicher = []
+      imSpeicherVon = nil
     }
 
     func verwerfen() async {
@@ -258,6 +265,14 @@
       return llama_state_seq_set_data_ext(lauf, daten, daten.count, 0, flags) == daten.count
     }
 
+    private func zustandSetzen(_ daten: Data, flags: llama_state_seq_flags) -> Bool {
+      guard let lauf else { return false }
+      return daten.withUnsafeBytes { puffer in
+        guard let anfang = puffer.bindMemory(to: UInt8.self).baseAddress else { return false }
+        return llama_state_seq_set_data_ext(lauf, anfang, puffer.count, 0, flags) == puffer.count
+      }
+    }
+
     nonisolated func jetztAntworten() { sofort.setzen(true) }
 
     /// Nur für den Tempo-Vergleich, gilt für die laufende Antwort.
@@ -315,11 +330,13 @@
 
     // MARK: Gespeicherter Start
 
-    /// Wohin der Start gespeichert wird. Nur die Prüfung auf Linux ändert das.
-    func startSpeichern(in ordner: URL) { (startOrdner, start) = (ordner, nil) }
+    /// Wohin Start und Chats gespeichert werden. Nur die Prüfung auf Linux ändert das.
+    func startSpeichern(in ordner: URL) {
+      (startOrdner, chatOrdner, start) = (ordner, ordner.appending(path: "chats"), nil)
+    }
 
     /// Wozu eine Datei gehört. Mit der App-Version, weil sich mit ihr llama.cpp ändern kann.
-    private var startKennung: String {
+    private var standKennung: String {
       let version = ["CFBundleShortVersionString", "CFBundleVersion"]
         .map { Bundle.main.object(forInfoDictionaryKey: $0) as? String ?? "" }
       return "\(modell?.kennung ?? "")-\(modell.map { "\($0.genauigkeit)" } ?? "")-\(version.joined(separator: "-"))"
@@ -343,7 +360,7 @@
       let ids = zip(proben[0], proben[1]).prefix { $0 == $1 }.map(\.0)
       guard ids.count > 1, ids.count < platz - 512 else { return ([], 0) }
       if start?.ids == ids { return (ids, 0) }
-      let kennung = startKennung
+      let kennung = standKennung
       let datei = startOrdner.appending(path: Startstand.name(kennung: kennung, ids: ids))
       if let stand = Startstand.lesen(datei, kennung: kennung, ids: ids) {
         start = stand
@@ -366,6 +383,35 @@
         start = stand
       }
       return (ids, ids.count - schon)
+    }
+
+    // MARK: Gespeicherte Chats
+
+    /// Holt den gespeicherten Stand des Chats, wenn davon mehr zur Eingabe passt als von dem, was
+    /// gerade im Speicher steht.
+    private func chatHolen(_ chat: UUID, ziel: [llama_token]) {
+      let kennung = standKennung
+      let datei = Chatstand.datei(chat: chat, modell: modell?.kennung ?? "", in: chatOrdner)
+      guard let stand = Chatstand.lesen(datei, kennung: kennung), stand.ids.count < platz else { return }
+      func gemeinsam(_ ids: [llama_token]) -> Int { zip(ids, ziel).prefix { $0 == $1 }.count }
+      guard gemeinsam(stand.ids) > gemeinsam(imSpeicher) else { return }
+      vergessen()
+      zwischenstand = nil
+      guard zustandSetzen(stand.daten, flags: 0) else { return vergessen() }
+      imSpeicher = stand.ids
+      if let stelle = stand.ringStelle, !stand.ring.isEmpty {
+        zwischenstand = Zwischenstand(ids: Array(stand.ids.prefix(stelle)), daten: [UInt8](stand.ring))
+      }
+      Protokoll.gemeinsam.schreiben("llama: gespeicherter Chat geladen, \(imSpeicher.count) Token")
+    }
+
+    private func chatSichern(_ chat: UUID) {
+      guard !imSpeicher.isEmpty, let daten = zustand(flags: 0, hoechstens: 400_000_000) else { return }
+      // Der Ring gilt nur, wenn er zum Anfang dessen gehört, was jetzt im Speicher steht.
+      let ring = zwischenstand.flatMap { imSpeicher.starts(with: $0.ids) ? $0 : nil }
+      Chatstand.schreiben(
+        Chatstand.datei(chat: chat, modell: modell?.kennung ?? "", in: chatOrdner), kennung: standKennung,
+        ids: imSpeicher, daten: daten, ringStelle: ring?.ids.count, ring: ring?.daten ?? [])
     }
 
     // MARK: Antworten
@@ -392,6 +438,11 @@
         halt.fertig()
         for stueck in chunks { mtmd_input_chunks_free(stueck) }
         bildteilFreigeben()
+        if !imSpeicher.isEmpty {
+          imSpeicherVon = auftrag.chat
+          // Nach jeder Antwort, damit die Datei zum Chat passt. Nicht, wenn er gerade gelöscht wird.
+          if auftrag.standMerken, !auftrag.messen, !Task.isCancelled { chatSichern(auftrag.chat) }
+        }
         if drin { rechnet.leave() }
       }
       halt.beginnen()
@@ -430,6 +481,9 @@
       var erste = true
       // Nach dem Öffnen oder in einem neuen Chat den gespeicherten Start nehmen. Beim Messen
       // nicht, sonst hinge die Zeit davon ab, was auf dem Gerät schon liegt.
+      if auftrag.standMerken, !auftrag.messen, imSpeicherVon != auftrag.chat || imSpeicher.isEmpty {
+        chatHolen(auftrag.chat, ziel: frage.flatMap(\.ids))
+      }
       let frisch = auftrag.messen ? 0 : startBereitlegen(auftrag, &chunks).frisch
       var aufrufe = 0
       var nachgehakt = false
@@ -596,7 +650,7 @@
       var chunks: [OpaquePointer] = []
       let (gelesen, _) = try umsetzen(aufbauen(auftrag, verlauf: [], mitBildern: false), &chunks)
       guard laenge(gelesen) < platz - token else { return "" }
-      let ids = imSpeicher
+      let (ids, von) = (imSpeicher, imSpeicherVon)
       let stand = zwischenstand
       let beiseite = ids.isEmpty ? nil : zustand(flags: 0, hoechstens: 300_000_000)
       _ = try einlesen(gelesen, marke: 0)
@@ -612,7 +666,7 @@
       llama_synchronize(lauf)
       vergessen()
       if let beiseite, zustandSetzen(beiseite, flags: 0) {
-        imSpeicher = ids
+        (imSpeicher, imSpeicherVon) = (ids, von)
         zwischenstand = stand
       }
       return antwort.text
@@ -782,6 +836,7 @@
     private func vergessen() {
       llama_memory_clear(llama_get_memory(lauf), true)
       imSpeicher = []
+      imSpeicherVon = nil
     }
 
     /// Lässt sich der Gesprächsspeicher noch bis hierher zurückspulen? Beim Sliding Window nur,
