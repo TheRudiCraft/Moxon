@@ -1,6 +1,6 @@
 name: Selbsttest im Simulator
 
-# Baut die App ohne MLX (simulator.yml), bedient sie und macht von jeder Seite Bilder, hell und
+# Baut die App ohne llama.cpp (simulator.yml), bedient sie und macht von jeder Seite Bilder, hell und
 # dunkel. Antworten kommen dabei von einer Attrappe, die Plugins sind echt.
 # Kostet ein paar macOS-Minuten, deshalb nur auf Wunsch oder wenn [selbsttest] in der
 # Commit-Nachricht steht. Teile:

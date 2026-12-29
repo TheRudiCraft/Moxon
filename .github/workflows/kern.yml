@@ -1,0 +1,35 @@
+name: Kern prüfen
+
+# Die Logik in App/Kern auf Linux, ohne Modell und ohne Apple.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - ".github/workflows/kern.yml"
+      - "Package.swift"
+      - "App/Kern/**"
+      - "App/Texte/**"
+      - "Tests/**"
+  workflow_dispatch:
+
+concurrency:
+  group: kern-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  kern:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kerntests
+        run: |
+          apt-get update -qq
+          # python3 für Tests/testserver.py
+          apt-get install -y -qq python3 >/dev/null
+          swift test

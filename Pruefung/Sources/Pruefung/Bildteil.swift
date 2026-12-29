@@ -1,1 +1,0 @@
-../../../App/KI/Bildteil.swift

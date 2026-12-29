@@ -16,12 +16,11 @@ struct Testseite: View {
     let stand = zentrale.pruefstand
     TimelineView(.periodic(from: .now, by: 1)) { _ in
       Abschnittsseite(titel: "Testseite") {
-        Technikabschnitt()
-        Abschnitt(titel: "Tests", fuss: "Stufe und Technik wählst du im jeweiligen Test.") {
+        Modellabschnitt()
+        Abschnitt(titel: "Tests", fuss: "Die Stufe wählst du im jeweiligen Test.") {
           Weiter(titel: "Gesamttest (alles auf einmal)") { Gesamttestseite() }
           Weiter(titel: "Kerne-Test (MoE)") { Kerntestseite() }
           Weiter(titel: "Tempo-Vergleich (QAT)") { Temposeite() }
-          Weiter(titel: "Vergleichstest") { Vergleichsseite() }
           Weiter(titel: "Kontext-Test") { Kontexttestseite(stufe: stufe) }
           Weiter(titel: "20 Fragen") { Fragenseite(stufe: stufe) }
           Weiter(titel: "Darstellung") { Darstellungsseite() }
@@ -63,13 +62,13 @@ struct Testseite: View {
           if Geraet.ramFrei > 0 {
             Wertzeile("Noch frei", Geraet.ramFrei.alsGroesse)
             Wertzeile("Grenze von iOS", (ram.jetzt + Geraet.ramFrei).alsGroesse)
+            Wertzeile("Mehr RAM im Profil", Geraet.mehrRamImProfil ? "ja" : "nein")
           }
-          Wertzeile("Mehr RAM im Profil", Geraet.mehrRamImProfil ? "ja" : "nein")
         }
         Abschnitt(titel: "Zustand") {
           Wertzeile("KI", Self.kiStand(zentrale.betrieb))
           Wertzeile("Ladezeit", zentrale.betrieb.ladezeit.map(sekunden) ?? "noch keine")
-          Wertzeile("Gerät", "\(Geraet.typ), iOS \(UIDevice.current.systemVersion)")
+          Wertzeile("Gerät", "\(Geraet.typ), \(Geraet.system)")
           Wertzeile("Temperatur", Geraet.waerme)
           if let akku = Geraet.akku { Wertzeile("Akku", "\(akku) %\(Geraet.laedt ? ", lädt" : "")") }
           if let verbrauch = zentrale.betrieb.akkuVerbrauch { Wertzeile("Akku seit App-Start", verbrauch) }
@@ -105,7 +104,7 @@ struct Testseite: View {
     let (ram, betrieb) = (Geraet.ram(), zentrale.betrieb)
     var zeilen = [
       "\(AppInfo.name) \(AppInfo.fassung)",
-      "\(Geraet.typ), iOS \(UIDevice.current.systemVersion), RAM \(Geraet.ramGesamt.alsGroesse), \(Geraet.waerme)"
+      "\(Geraet.typ), \(Geraet.system), RAM \(Geraet.ramGesamt.alsGroesse), \(Geraet.waerme)"
         + (Geraet.akku.map { ", Akku \($0) %" } ?? "")
         + (betrieb.akkuVerbrauch.map { ", seit App-Start \($0)" } ?? ""),
       "KI: \(Self.kiStand(betrieb)), Ladezeit \(betrieb.ladezeit.map(sekunden) ?? "keine")",
@@ -120,12 +119,10 @@ struct Testseite: View {
     zeilen += betrieb.messungen.suffix(20).map { "\($0.art): \($0.werte.zeile)" }
     if let geraet = betrieb.messungen.last?.werte.geraet, !geraet.isEmpty { zeilen += ["", "Grafikeinheit:", geraet] }
     for stufe in Modell.Stufe.allCases {
-      for technik in Modell.Technik.allCases {
-        for genauigkeit in Modell.Genauigkeit.allCases {
-          let ergebnisse = zentrale.pruefstand.kontext(stufe, technik, genauigkeit)
-          if !ergebnisse.isEmpty {
-            zeilen += ["", "\(stufe.name), \(technik.name), \(genauigkeit.name)", Kontexttest.bericht(ergebnisse)]
-          }
+      for genauigkeit in Modell.Genauigkeit.allCases {
+        let ergebnisse = zentrale.pruefstand.kontext(stufe, genauigkeit)
+        if !ergebnisse.isEmpty {
+          zeilen += ["", "\(stufe.name), \(genauigkeit.name)", Kontexttest.bericht(ergebnisse)]
         }
       }
     }
@@ -143,7 +140,7 @@ private func sekunden(_ wert: Double) -> String {
 }
 
 /// Knopf zum Starten, der während des Tests zum Abbrechen dient.
-/// Schnell oder Flaggschiff, MLX oder llama.cpp, für jeden Test frei wählbar.
+/// Schnell oder Flaggschiff, für jeden Test frei wählbar.
 private struct Stufenwahl: View {
   @Binding var stufe: Modell.Stufe
 
@@ -156,19 +153,13 @@ private struct Stufenwahl: View {
   }
 }
 
-private struct Technikwahl: View {
+private struct Dateiwarnung: View {
   let stufe: Modell.Stufe
-  @Binding var technik: Modell.Technik
   @Environment(Zentrale.self) private var zentrale
 
   var body: some View {
-    Picker("Technik", selection: $technik) {
-      ForEach(Modell.Technik.allCases) { Text($0.name).tag($0) }
-    }
-    .pickerStyle(.segmented)
-    .padding(.bottom, 12)
-    if zentrale.betrieb.dateien(stufe, technik)?.stand != .bereit {
-      Text("Für \(stufe.name) mit \(technik.name) fehlt noch die Datei. Lade sie auf der Testseite.")
+    if zentrale.betrieb.lager[stufe]?.stand != .bereit {
+      Text("Für \(stufe.name) fehlt noch die Datei. Lade sie auf der Testseite.")
         .foregroundStyle(Gestalt.Farbe.warnung)
         .padding(.bottom, 12)
     }
@@ -198,7 +189,6 @@ private struct Teststart: View {
 
 struct Kontexttestseite: View {
   @State var stufe: Modell.Stufe
-  @State private var technik = Modell.Technik.llama
   @State private var genauigkeit = Modell.Genauigkeit.voll
   @Environment(Zentrale.self) private var zentrale
 
@@ -208,44 +198,35 @@ struct Kontexttestseite: View {
     var id: String { name }
   }
 
-  /// Nur was schon gemessen wurde, llama.cpp je Genauigkeit.
+  /// Nur was schon gemessen wurde, je Genauigkeit.
   private var alle: [Messreihe] {
-    Modell.Technik.allCases.flatMap { technik in
-      Modell.Genauigkeit.allCases.map { genauigkeit in
-        Messreihe(
-          name: technik == .mlx ? technik.name : "\(technik.name), \(genauigkeit.name)",
-          ergebnisse: technik == .mlx && genauigkeit != .voll
-            ? [] : zentrale.pruefstand.kontext(stufe, technik, genauigkeit))
-      }
+    Modell.Genauigkeit.allCases.map { genauigkeit in
+      Messreihe(name: genauigkeit.name, ergebnisse: zentrale.pruefstand.kontext(stufe, genauigkeit))
     }.filter { !$0.ergebnisse.isEmpty }
   }
 
-  private var gewaehlt: Modell.Genauigkeit { technik == .mlx ? .voll : genauigkeit }
-
   var body: some View {
-    let ergebnisse = zentrale.pruefstand.kontext(stufe, technik, gewaehlt)
+    let ergebnisse = zentrale.pruefstand.kontext(stufe, genauigkeit)
     let offen = Kontexttest.groessen.filter { groesse in !ergebnisse.contains { $0.groesse == groesse } }
     Abschnittsseite(titel: "Kontext-Test") {
       Stufenwahl(stufe: $stufe)
-      Technikwahl(stufe: stufe, technik: $technik)
-      if technik == .llama {
-        Picker("Gesprächsspeicher", selection: $genauigkeit) {
-          ForEach(Modell.Genauigkeit.allCases) { Text($0.name).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .padding(.bottom, 12)
+      Dateiwarnung(stufe: stufe)
+      Picker("Gesprächsspeicher", selection: $genauigkeit) {
+        ForEach(Modell.Genauigkeit.allCases) { Text($0.name).tag($0) }
       }
+      .pickerStyle(.segmented)
+      .padding(.bottom, 12)
       Text(
         "Füllt den Chat wirklich mit 4K, 8K, 16K und 32K Text, versteckt am Anfang, in der Mitte und am Ende je eine Information und fragt danach, dazu drei Notizen und eine Folgefrage. Dauert mehrere Minuten. Lass die App dabei offen."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
       Teststart(name: ergebnisse.isEmpty ? "Test starten" : "Alles neu testen") {
-        zentrale.pruefstand.kontextTesten(stufe, technik, gewaehlt)
+        zentrale.pruefstand.kontextTesten(stufe, genauigkeit)
       }
       if !ergebnisse.isEmpty, !offen.isEmpty, zentrale.pruefstand.laeuft == nil {
         Button("Nur den Rest testen (\(offen.map { "\($0 / 1024)K" }.joined(separator: ", ")))") {
-          zentrale.pruefstand.kontextTesten(stufe, technik, gewaehlt, offen)
+          zentrale.pruefstand.kontextTesten(stufe, genauigkeit, offen)
         }
         .foregroundStyle(Gestalt.Farbe.text)
         .padding(.bottom, 28)
@@ -314,40 +295,31 @@ struct Kontexttestseite: View {
 
 struct Fragenseite: View {
   @State var stufe: Modell.Stufe
-  @State private var technik = Modell.Technik.llama
   @Environment(Zentrale.self) private var zentrale
 
-  private var alle: [(technik: Modell.Technik, ergebnisse: [Testfrage.Ergebnis])] {
-    Modell.Technik.allCases.map { ($0, zentrale.pruefstand.fragen(stufe, $0)) }.filter { !$0.1.isEmpty }
-  }
-
   var body: some View {
+    let ergebnisse = zentrale.pruefstand.fragen(stufe)
     Abschnittsseite(titel: "20 Fragen") {
       Stufenwahl(stufe: $stufe)
-      Technikwahl(stufe: stufe, technik: $technik)
+      Dateiwarnung(stufe: stufe)
       Text(
         "Zehn Fragen brauchen das Web, zehn nicht. Richtig entschieden ist, wenn \(AppInfo.name) das selbst merkt. Ob die Antwort stimmt, prüft der Test nicht, das siehst du unten an Suchergebnis und Antwort."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
-      Teststart(name: zentrale.pruefstand.fragen(stufe, technik).isEmpty ? "Test starten" : "Neu testen") {
-        zentrale.pruefstand.fragenStellen(stufe, technik)
+      Teststart(name: ergebnisse.isEmpty ? "Test starten" : "Neu testen") {
+        zentrale.pruefstand.fragenStellen(stufe)
       }
-      ForEach(alle, id: \.technik) { eintrag in
-        Abschnitt(
-          titel: "\(eintrag.technik.name): \(eintrag.ergebnisse.filter(\.richtigEntschieden).count) von \(eintrag.ergebnisse.count) richtig entschieden"
-        ) {
-          ForEach(Array(eintrag.ergebnisse.enumerated()), id: \.offset) { _, ergebnis in zeile(ergebnis) }
+      if !ergebnisse.isEmpty {
+        Abschnitt(titel: "\(ergebnisse.filter(\.richtigEntschieden).count) von \(ergebnisse.count) richtig entschieden") {
+          ForEach(Array(ergebnisse.enumerated()), id: \.offset) { _, ergebnis in zeile(ergebnis) }
         }
       }
     }
     .toolbar {
-      if !alle.isEmpty {
+      if !ergebnisse.isEmpty {
         ToolbarItem(placement: .topBarTrailing) {
-          Kopierknopf(name: "Ergebnis kopieren") {
-            alle.map { "\(stufe.name), \($0.technik.name)\n" + Testfrage.bericht($0.ergebnisse) }
-              .joined(separator: "\n\n")
-          }
+          Kopierknopf(name: "Ergebnis kopieren") { "\(stufe.name)\n" + Testfrage.bericht(ergebnisse) }
         }
       }
     }
@@ -383,8 +355,8 @@ struct Fragenseite: View {
   }
 }
 
-/// MLX oder llama.cpp je Stufe, dazu die GGUF-Dateien.
-private struct Technikabschnitt: View {
+/// Wie gerechnet wird, die Dateien beider Stufen und die Versuchsmodelle.
+private struct Modellabschnitt: View {
   @Environment(Zentrale.self) private var zentrale
 
   private var stufen: [Modell.Stufe] { Modell.Stufe.allCases }
@@ -393,24 +365,6 @@ private struct Technikabschnitt: View {
 
   var body: some View {
     let betrieb = zentrale.betrieb
-    Abschnitt(titel: "Technik", fuss: "Die Auswahl gilt auch im Chat. MLX bleibt, bis die Kontext-Tests gut waren.") {
-      ForEach(stufen) { stufe in
-        HStack {
-          Text(stufe.name)
-          Spacer()
-          Picker(
-            stufe.name,
-            selection: Binding(
-              get: { betrieb.technik(stufe) },
-              set: { neu in Task { await betrieb.waehlen(neu, fuer: stufe) } })
-          ) { ForEach(Modell.Technik.allCases) { Text($0.name).tag($0) } }
-          .pickerStyle(.segmented)
-          .frame(maxWidth: 210)
-          .disabled(zentrale.pruefstand.laeuft != nil || zentrale.gespraech.antwortet)
-        }
-        .padding(.vertical, 6)
-      }
-    }
     Abschnitt(
       titel: "Rechnen",
       fuss: "Gilt für alle Chats, den normalen und den Testchat, und den Tempo-Vergleich. Bleibt auch "
@@ -464,7 +418,7 @@ private struct Technikabschnitt: View {
       .padding(.vertical, 6)
       Text(
         "Detailliert sieht die KI kleine Schrift besser, jedes Foto dauert dafür länger. Gilt ab der nächsten "
-          + "Antwort. Nur mit llama.cpp."
+          + "Antwort."
       )
       .font(Gestalt.Schrift.klein)
       .foregroundStyle(Gestalt.Farbe.nebentext)
@@ -472,8 +426,7 @@ private struct Technikabschnitt: View {
       Toggle("Experimentell: Anweisung vorauslesen", isOn: Bindable(betrieb).vorauslesen)
         .padding(.vertical, 6)
       Text(
-        "In einem neuen Chat liest die KI unsere Anweisung schon nach dem Laden, nicht erst beim Senden. "
-          + "Nur mit llama.cpp."
+        "In einem neuen Chat liest die KI unsere Anweisung schon nach dem Laden, nicht erst beim Senden."
       )
       .font(Gestalt.Schrift.klein)
       .foregroundStyle(Gestalt.Farbe.nebentext)
@@ -483,9 +436,9 @@ private struct Technikabschnitt: View {
         .foregroundStyle(Gestalt.Farbe.nebentext)
         .padding(.bottom, 6)
     }
-    Abschnitt(titel: "GGUF-Dateien für llama.cpp") {
+    Abschnitt(titel: "GGUF-Dateien") {
       ForEach(stufen) { stufe in
-        if let lager = betrieb.dateien(stufe, .llama) { Dateizeile(name: stufe.name, lager: lager) }
+        if let lager = betrieb.lager[stufe] { Dateizeile(name: stufe.name, lager: lager) }
         if let lager = betrieb.bildlager(stufe) { Dateizeile(name: "\(stufe.name), Bildteil", lager: lager) }
       }
       Dateizeile(name: "Schnell zum Vergleich (QAT)", lager: betrieb.vergleichslager)
@@ -640,80 +593,5 @@ struct Dateizeile: View {
       if betrieb.geladen == lager.modell.stufe { await betrieb.entladen() }
       lager.loeschen()
     }
-  }
-}
-
-struct Vergleichsseite: View {
-  @Environment(Zentrale.self) private var zentrale
-  @State private var stufe = Modell.Stufe.klein
-  /// `nil` heißt beide nacheinander.
-  @State private var auswahl: Modell.Technik?
-  @State private var frage = "Erklär mir in ein paar Absätzen, warum der Himmel blau ist."
-
-  private var ergebnisse: [Pruefstand.Vergleich] {
-    Modell.Technik.allCases.compactMap { zentrale.pruefstand.vergleich(stufe, $0) }
-  }
-
-  var body: some View {
-    Abschnittsseite(titel: "Vergleichstest") {
-      Stufenwahl(stufe: $stufe)
-      Picker("Technik", selection: $auswahl) {
-        Text("Beide").tag(Modell.Technik?.none)
-        ForEach(Modell.Technik.allCases) { Text($0.name).tag(Modell.Technik?.some($0)) }
-      }
-      .pickerStyle(.segmented)
-      .padding(.bottom, 12)
-      TextField("Frage", text: $frage, axis: .vertical)
-        .lineLimit(2...6)
-        .padding(Gestalt.Mass.innen)
-        .flaeche()
-        .padding(.bottom, 12)
-      Text("Jedes Mal frisch geladen, mit gleicher Temperature, Top P und Top K.")
-        .foregroundStyle(Gestalt.Farbe.nebentext)
-        .padding(.bottom, 18)
-      Teststart(name: "Vergleichen") {
-        zentrale.pruefstand.vergleichen(stufe, auswahl.map { [$0] } ?? Modell.Technik.allCases, frage: frage)
-      }
-      // Beide stehen immer da, damit man sieht, was noch fehlt.
-      ForEach(Modell.Technik.allCases) { technik in
-        Abschnitt(titel: "\(technik.name), \(stufe.name)") {
-          if let ergebnis = zentrale.pruefstand.vergleich(stufe, technik) {
-            if let fehler = ergebnis.fehler { Text(fehler).foregroundStyle(Gestalt.Farbe.warnung) }
-            ForEach(Self.werte(ergebnis), id: \.0) { Wertzeile($0.0, $0.1) }
-            if let waerme = ergebnis.waerme { Wertzeile("\(Geraetename.name) danach", waerme) }
-            Text(ergebnis.antwort).font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext)
-              .textSelection(.enabled).padding(.vertical, 8)
-          } else {
-            Text("Noch kein Ergebnis").foregroundStyle(Gestalt.Farbe.nebentext)
-          }
-        }
-      }
-    }
-    .toolbar {
-      if !ergebnisse.isEmpty {
-        ToolbarItem(placement: .topBarTrailing) {
-          Kopierknopf(name: "Ergebnis kopieren") { bericht(ergebnisse) }
-        }
-      }
-    }
-  }
-
-  private static func werte(_ e: Pruefstand.Vergleich) -> [(String, String)] {
-    [
-      ("Ladezeit", e.ladezeit.map(sekunden) ?? "-"), ("Bis zum ersten Wort", e.erstesWort.map(sekunden) ?? "-"),
-      ("Token pro s", e.tokenProSekunde?.formatted(.number.precision(.fractionLength(1))) ?? "-"),
-      ("Länge", "\(e.token) Token"), ("RAM der App, Spitze", e.ramSpitze.alsGroesse),
-      ("Grafikspeicher, Spitze", e.grafik.alsGroesse), ("Freier Speicher weniger", e.verbraucht.alsGroesse),
-    ]
-  }
-
-  private func bericht(_ ergebnisse: [Pruefstand.Vergleich]) -> String {
-    var zeilen = ["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), Stufe \(stufe.name)"]
-    for ergebnis in ergebnisse {
-      zeilen += ["", ergebnis.technik.name, "Frage: \(ergebnis.frage ?? "")"] + Self.werte(ergebnis).map { "\($0.0): \($0.1)" }
-      if let fehler = ergebnis.fehler { zeilen.append("Fehler: \(fehler)") }
-      zeilen.append("Antwort: \(ergebnis.antwort)")
-    }
-    return zeilen.joined(separator: "\n")
   }
 }

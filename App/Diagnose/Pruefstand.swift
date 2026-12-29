@@ -3,7 +3,6 @@
 // Additional terms: LICENSE-ADDITIONAL-TERMS.md
 
 import Foundation
-import Metal
 import Observation
 import UIKit
 
@@ -22,10 +21,9 @@ final class Pruefstand {
   var kernpruefungen: [String: [Kerntest.Pruefung]] = [:]
   /// Stand des Gesamttests, siehe Gesamtlauf.swift.
   var gesamtstand: Gesamttest.Stand?
-  /// Ergebnisse je Stufe und Technik, damit MLX und llama.cpp nebeneinander stehen bleiben.
+  /// Ergebnisse je Stufe.
   private var kontexte: [String: [Kontexttest.Ergebnis]] = [:]
   private var antworten: [String: [Testfrage.Ergebnis]] = [:]
-  private var vergleiche: [String: Vergleich] = [:]
   /// Bei welcher Größe die App beim letzten Mal abgestürzt ist.
   private(set) var abgestuerztBei: String?
 
@@ -39,16 +37,13 @@ final class Pruefstand {
   init(betrieb: KIBetrieb, plugins: Pluginverwaltung) {
     self.betrieb = betrieb
     self.plugins = plugins
-    for technik in Modell.Technik.allCases {
-      for stufe in Modell.Stufe.allCases {
-        let schluessel = Self.schluessel(stufe, technik)
-        for genauigkeit in Modell.Genauigkeit.allCases {
-          let name = Self.kontextname(stufe, technik, genauigkeit)
-          kontexte[name] = lesen("kontexttest." + name) ?? []
-        }
-        antworten[schluessel] = lesen(Self.fragenname(schluessel)) ?? []
-        vergleiche[schluessel] = lesen("vergleich." + schluessel)
+    for stufe in Modell.Stufe.allCases {
+      let schluessel = Self.schluessel(stufe)
+      for genauigkeit in Modell.Genauigkeit.allCases {
+        let name = Self.kontextname(stufe, genauigkeit)
+        kontexte[name] = lesen("kontexttest." + name) ?? []
       }
+      antworten[schluessel] = lesen(Self.fragenname(schluessel)) ?? []
     }
     for aufgabe in Tempotest.Aufgabe.allCases {
       for einstellung in Tempotest.Einstellung.alle(aufgabe) {
@@ -59,43 +54,29 @@ final class Pruefstand {
     nachAbsturz()
   }
 
-  func kontext(
-    _ stufe: Modell.Stufe, _ technik: Modell.Technik, _ genauigkeit: Modell.Genauigkeit = .voll
-  ) -> [Kontexttest.Ergebnis] {
-    kontexte[Self.kontextname(stufe, technik, genauigkeit)] ?? []
+  func kontext(_ stufe: Modell.Stufe, _ genauigkeit: Modell.Genauigkeit = .voll) -> [Kontexttest.Ergebnis] {
+    kontexte[Self.kontextname(stufe, genauigkeit)] ?? []
   }
 
-  private static func kontextname(
-    _ stufe: Modell.Stufe, _ technik: Modell.Technik, _ genauigkeit: Modell.Genauigkeit
-  ) -> String {
-    schluessel(stufe, technik) + (genauigkeit == .voll ? "" : "." + genauigkeit.rawValue)
+  private static func kontextname(_ stufe: Modell.Stufe, _ genauigkeit: Modell.Genauigkeit) -> String {
+    schluessel(stufe) + (genauigkeit == .voll ? "" : "." + genauigkeit.rawValue)
   }
 
-  func fragen(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> [Testfrage.Ergebnis] {
-    antworten[Self.schluessel(stufe, technik)] ?? []
+  func fragen(_ stufe: Modell.Stufe) -> [Testfrage.Ergebnis] {
+    antworten[Self.schluessel(stufe)] ?? []
   }
 
-  func vergleich(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> Vergleich? {
-    vergleiche[Self.schluessel(stufe, technik)]
-  }
-
-  /// MLX behält die alten Namen, so bleiben frühere Ergebnisse erhalten.
-  private static func schluessel(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> String {
-    technik == .mlx ? stufe.rawValue : "\(stufe.rawValue).\(technik.rawValue)"
-  }
+  /// Der Zusatz kommt von der Zeit mit zwei Techniken, so bleiben die alten Ergebnisse erhalten.
+  private static func schluessel(_ stufe: Modell.Stufe) -> String { stufe.rawValue + ".llama" }
 
   private static func fragenname(_ schluessel: String) -> String {
     schluessel == Modell.Stufe.klein.rawValue ? "testfragen" : "testfragen." + schluessel
   }
 
-  /// Rechnet mit der gewählten Technik und stellt danach die alte wieder ein.
-  func mit(_ technik: Modell.Technik, _ stufe: Modell.Stufe, _ arbeit: () async -> Void) async {
-    let vorher = betrieb.wahl[stufe]
-    // Tests laufen nie mit einem Versuchsmodell.
+  /// Tests laufen nie mit einem Versuchsmodell.
+  func normal(_ arbeit: () async -> Void) async {
     await betrieb.versuchen(nil)
-    await betrieb.waehlen(technik, fuer: stufe, merken: false)
     await arbeit()
-    await betrieb.waehlen(vorher, fuer: stufe, merken: false)
   }
 
   /// Steht der Merker noch da, hat iOS die App mitten im Test beendet.
@@ -105,12 +86,11 @@ final class Pruefstand {
     let teile = merker.split(separator: "|")
     guard teile.count >= 2, let stufe = Modell.Stufe(rawValue: String(teile[0])), let groesse = Int(teile[1])
     else { return }
-    let technik = teile.count > 2 ? Modell.Technik(rawValue: String(teile[2])) ?? .mlx : .mlx
-    let genauigkeit = teile.count > 3 ? Modell.Genauigkeit(rawValue: String(teile[3])) ?? .voll : .voll
+    let genauigkeit = teile.count > 2 ? Modell.Genauigkeit(rawValue: String(teile[teile.count - 1])) ?? .voll : .voll
     var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
     ergebnis.genauigkeit = genauigkeit.rawValue
     ergebnis.fehler = "Die App ist dabei abgestürzt, vermutlich zu wenig RAM"
-    eintragen(ergebnis, stufe, technik, genauigkeit)
+    eintragen(ergebnis, stufe, genauigkeit)
     abgestuerztBei = "\(stufe.name), \(ergebnis.name)"
   }
 
@@ -119,24 +99,24 @@ final class Pruefstand {
   // MARK: Kontext-Test
 
   func kontextTesten(
-    _ stufe: Modell.Stufe, _ technik: Modell.Technik, _ genauigkeit: Modell.Genauigkeit = .voll,
+    _ stufe: Modell.Stufe, _ genauigkeit: Modell.Genauigkeit = .voll,
     _ groessen: [Int] = Kontexttest.groessen
   ) {
     guard laeuft == nil else { return }
     laeuft = "Bereitet vor"
     abgestuerztBei = nil
     for groesse in groessen {
-      kontexte[Self.kontextname(stufe, technik, genauigkeit)]?.removeAll { $0.groesse == groesse }
+      kontexte[Self.kontextname(stufe, genauigkeit)]?.removeAll { $0.groesse == groesse }
     }
     aufgabe = Task {
-      await mit(technik, stufe) {
+      await normal {
       do {
         for (nummer, groesse) in groessen.enumerated() {
           if nummer > 0 { try await abkuehlen() }
           var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
           ergebnis.genauigkeit = genauigkeit.rawValue
           laeuft = "\(ergebnis.name), lädt"
-          ablage.set("\(stufe.rawValue)|\(groesse)|\(technik.rawValue)|\(genauigkeit.rawValue)", forKey: Self.merker)
+          ablage.set("\(stufe.rawValue)|\(groesse)|\(genauigkeit.rawValue)", forKey: Self.merker)
           // Gleich auf den Speicher schreiben, sonst weiß die App nach einem Absturz nichts davon.
           CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
           await betrieb.entladen(alles: true)
@@ -145,7 +125,7 @@ final class Pruefstand {
           betrieb.messvorgabe = nil
           await betrieb.entladen(alles: true)
           ablage.removeObject(forKey: Self.merker)
-          eintragen(ergebnis, stufe, technik, genauigkeit)
+          eintragen(ergebnis, stufe, genauigkeit)
           try Task.checkCancellation()
         }
       } catch is CancellationError {
@@ -264,133 +244,30 @@ final class Pruefstand {
   }
 
   private func eintragen(
-    _ ergebnis: Kontexttest.Ergebnis, _ stufe: Modell.Stufe, _ technik: Modell.Technik,
-    _ genauigkeit: Modell.Genauigkeit
+    _ ergebnis: Kontexttest.Ergebnis, _ stufe: Modell.Stufe, _ genauigkeit: Modell.Genauigkeit
   ) {
-    var liste = kontext(stufe, technik, genauigkeit).filter { $0.groesse != ergebnis.groesse } + [ergebnis]
+    var liste = kontext(stufe, genauigkeit).filter { $0.groesse != ergebnis.groesse } + [ergebnis]
     liste.sort { $0.groesse < $1.groesse }
-    let name = Self.kontextname(stufe, technik, genauigkeit)
+    let name = Self.kontextname(stufe, genauigkeit)
     kontexte[name] = liste
     sichern(liste, "kontexttest." + name)
     CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
   }
 
-  // MARK: MLX gegen llama.cpp
-
-  struct Vergleich: Equatable, Codable {
-    let technik: Modell.Technik
-    var ladezeit: Double?
-    var erstesWort: Double?
-    var tokenProSekunde: Double?
-    var token = 0
-    /// Höchstwert dessen, was iOS der App anrechnet.
-    var ramSpitze: Int64 = 0
-    /// Höchstwert des Speichers, den die Grafikeinheit belegt hat.
-    var grafik: Int64 = 0
-    /// Um so viel ist der freie Speicher höchstens gesunken.
-    var verbraucht: Int64 = 0
-    var antwort = ""
-    var fehler: String?
-    var frage: String?
-    var waerme: String?
-  }
-
-  /// Stellt dieselbe Frage mit jeder gewählten Technik, jedes Mal frisch geladen.
-  func vergleichen(_ stufe: Modell.Stufe, _ techniken: [Modell.Technik], frage: String) {
-    guard laeuft == nil else { return }
-    laeuft = "Bereitet vor"
-    for technik in techniken { vergleiche[Self.schluessel(stufe, technik)] = nil }
-    aufgabe = Task {
-      for (nummer, technik) in techniken.enumerated() where !Task.isCancelled {
-        let schluessel = Self.schluessel(stufe, technik)
-        var ergebnis = Vergleich(technik: technik, frage: frage)
-        if betrieb.dateien(stufe, technik)?.stand != .bereit {
-          ergebnis.fehler = "Dateien nicht geladen, das geht auf der Testseite"
-        } else {
-          if nummer > 0 { try? await abkuehlen() }
-          if Task.isCancelled { break }
-          laeuft = "\(technik.name), lädt"
-          // Stürzt die App jetzt ab, steht das beim nächsten Start hier.
-          ergebnis.fehler = "Die App ist dabei beendet worden, vermutlich zu wenig RAM"
-          sichern(ergebnis, "vergleich." + schluessel)
-          CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
-          await mit(technik, stufe) { ergebnis = await vergleichslauf(stufe, technik, frage: frage) }
-        }
-        vergleiche[schluessel] = ergebnis
-        sichern(ergebnis, "vergleich." + schluessel)
-      }
-      UIApplication.shared.isIdleTimerDisabled = false
-      laeuft = nil
-    }
-  }
-
-  private func vergleichslauf(_ stufe: Modell.Stufe, _ technik: Modell.Technik, frage: String) async -> Vergleich {
-    var ergebnis = Vergleich(technik: technik, frage: frage)
-    await betrieb.entladen()
-    let (spitze, grafik) = (Spitzenmesser(), Spitzenmesser { Int64(MTLCreateSystemDefaultDevice()?.currentAllocatedSize ?? 0) })
-    let freiVorher = Geraet.ramFrei
-    let frei = Spitzenmesser { freiVorher - Geraet.ramFrei }
-    let messer = Task.detached {
-      while !Task.isCancelled {
-        spitze.messen()
-        grafik.messen()
-        frei.messen()
-        try? await Task.sleep(for: .milliseconds(50))
-      }
-    }
-    defer { messer.cancel() }
-    let puffer = Antwortpuffer()
-    let auftrag = Auftrag(
-      chat: UUID(), frage: Nachricht(rolle: .ich, text: frage),
-      anweisung: Anweisungstext.fertig([], eigene: "", fuer: betrieb.aktiv(stufe)?.modell ?? stufe.modell))
-    do {
-      let antwort = try await betrieb.dran("Vergleich \(technik.name)", stufe) {
-        laeuft = "\(technik.name), antwortet"
-      } _: { ki in
-        try await ki.antworten(auftrag) { _ in "" } ereignis: { puffer.annehmen($0) }
-      }
-      ergebnis.ladezeit = betrieb.ladezeit
-      if let messung = antwort.messung {
-        ergebnis.erstesWort = messung.bisErstesWort
-        ergebnis.tokenProSekunde = messung.tokenProSekunde
-        ergebnis.token = messung.token
-        betrieb.merken(messung, art: "Vergleich \(technik.name)", ende: antwort.ende)
-      }
-      // Eine Antwort, die nicht zu Ende ging, darf nicht wie eine fertige aussehen.
-      switch antwort.ende {
-      case .fertig: if antwort.messung == nil { ergebnis.fehler = "Abgebrochen" }
-      case .gestoppt: ergebnis.fehler = "Abgebrochen, die Antwort ist unvollständig"
-      case .abgeschnitten: ergebnis.fehler = "Abgeschnitten, die Antwort ist unvollständig"
-      }
-    } catch {
-      let grund = error is CancellationError ? "" : " \(error.localizedDescription)"
-      ergebnis.fehler = "Abgebrochen, die Antwort ist unvollständig.\(grund)"
-    }
-    ergebnis.waerme = Geraet.waerme
-    spitze.messen()
-    grafik.messen()
-    frei.messen()
-    ergebnis.ramSpitze = spitze.hoechster
-    ergebnis.grafik = grafik.hoechster
-    ergebnis.verbraucht = frei.hoechster
-    ergebnis.antwort = Reintext.kopieren(puffer.text)
-    return ergebnis
-  }
-
   // MARK: 20 Fragen
 
   /// Stellt jede Frage in einem frischen Chat, mit denselben Plugins und Regeln wie sonst auch.
-  func fragenStellen(_ stufe: Modell.Stufe, _ technik: Modell.Technik, _ auswahl: [Testfrage] = Testfrage.alle) {
+  func fragenStellen(_ stufe: Modell.Stufe, _ auswahl: [Testfrage] = Testfrage.alle) {
     guard laeuft == nil else { return }
-    let schluessel = Self.schluessel(stufe, technik)
+    let schluessel = Self.schluessel(stufe)
     antworten[schluessel] = []
     laeuft = "Bereitet vor"
     aufgabe = Task {
-      await mit(technik, stufe) {
+      await normal {
         for (nummer, frage) in auswahl.enumerated() where !Task.isCancelled {
           laeuft = "Frage \(nummer + 1) von \(auswahl.count)"
           antworten[schluessel]?.append(await stellen(frage, stufe).ergebnis)
-          sichern(fragen(stufe, technik), Self.fragenname(schluessel))
+          sichern(fragen(stufe), Self.fragenname(schluessel))
         }
       }
       laeuft = nil
@@ -418,7 +295,7 @@ final class Pruefstand {
       frage: frage.text,
       zeichen: Gedaechtnis.platzFuerWerkzeug(
         belegt: Gedaechtnis.schaetzung(vorspann: auftrag) + Gedaechtnis.schaetzung(nachricht),
-        kontext: modell.technik == .llama ? max(modell.kontext, 32_768) : modell.kontext),
+        kontext: max(modell.kontext, 32_768)),
       dateien: [], melden: { laufend.melden($0) }, bestaetigen: { _ in false },
       merker: Suchmerker())
     let benutzt = Merkliste()

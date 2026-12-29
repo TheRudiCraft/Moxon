@@ -6,7 +6,6 @@ Payload/
 .DS_Store
 DerivedData/
 Package.resolved
-Pruefung/Packages/
 
 # Gebaute TensorFold-Engine
 Pakete/tensorfold/bin/

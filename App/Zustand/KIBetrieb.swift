@@ -27,7 +27,7 @@ final class KIBetrieb {
     var errorDescription: String? {
       switch self {
       case .unterbrochen: "Beim letzten Start ist die KI abgestürzt."
-      case .zuWenigRam: "Dafür gibt iOS der App gerade zu wenig Speicher."
+      case .zuWenigRam: "Dafür gibt \(Geraetename.system) der App gerade zu wenig Speicher."
       case .nichtGeladen: "Die KI ist noch nicht geladen."
       case .kaputt: "Die KI konnte nicht starten."
       }
@@ -48,7 +48,8 @@ final class KIBetrieb {
     let werte: Antwortmessung
   }
 
-  private let ablagen: [Modell.Technik: [Modell.Stufe: Modelllager]]
+  /// Die Dateien von Schnell und Flaggschiff.
+  let lager: [Modell.Stufe: Modelllager]
   /// Die Bildteile für llama.cpp, eigene Dateien.
   private let bildablagen: [Modell.Stufe: Modelllager]
   /// Die QAT-Fassung von Schnell, nur für den Vergleich auf der Testseite.
@@ -132,7 +133,7 @@ final class KIBetrieb {
 
   /// Das Hilfsmodell für die normalen Chats. In Tests und beim Tempo-Vergleich rechnet es nicht mit.
   private func denkhilfe(_ modell: Modell) -> URL? {
-    let normal = [ablagen[.llama]?[.klein], ablagen[.llama]?[.mittel]].compactMap { $0 }
+    let normal = Array(lager.values)
     guard mtpBeimDenken, !vergleicht, messvorgabe == nil, mtpVorgabe == nil,
       let paar = mtpPaare.first(where: { paar in
         paar.modell.modell.kennung == modell.kennung && normal.contains { $0 === paar.modell }
@@ -161,7 +162,7 @@ final class KIBetrieb {
     if let familie = gerade?.tensorfold {
       return "\(name), TensorFold" + (familie == .qwen ? ", Experten \(experten2Bit ? 2 : 4) Bit" : "")
     }
-    guard let modell = gerade, modell.technik == .llama else { return name }
+    guard let modell = gerade else { return name }
     let anzahl = modell.rechnetMitKernen(von: ProcessInfo.processInfo.processorCount) ?? 4
     // Bei Auto steht dabei, was daraus wurde.
     let werk = rechenwerk == .auto && modell.rechnetAuf == .cpu ? "Auto (CPU)" : rechenwerk.name
@@ -174,40 +175,23 @@ final class KIBetrieb {
   /// Welche Datei gerade im RAM liegt.
   @ObservationIgnored private var geladeneDatei = ""
   @ObservationIgnored private var geladeneArt = ""
-  /// Womit jede Stufe rechnen soll, wenn man es auf der Testseite festgelegt hat.
-  private(set) var wahl: [Modell.Stufe: Modell.Technik]
   /// Für Tests: so groß und so genau soll der Gesprächsspeicher beim nächsten Laden sein.
   @ObservationIgnored var messvorgabe: Messvorgabe?
-  /// Die Dateien, die zur gewählten Technik gehören.
-  var lager: [Modell.Stufe: Modelllager] {
-    Dictionary(
-      uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
-        ablagen[technik(stufe)]?[stufe].map { (stufe, $0) }
-      })
-  }
   var alleLager: [Modelllager] {
-    ablagen.values.flatMap(\.values) + bildablagen.values + [vergleichslager] + versuchslager.filter { $0 !== vergleichslager }
+    Array(lager.values) + bildablagen.values + [vergleichslager] + versuchslager.filter { $0 !== vergleichslager }
       + mtpPaare.map(\.hilfe).enumerated().filter { stelle, hilfe in
         !mtpPaare.prefix(stelle).contains { $0.hilfe === hilfe }
       }.map(\.element)
   }
   /// Was für diese Stufe wirklich geladen wird.
   private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
-    if vergleicht && stufe == .klein && technik(stufe) == .llama { return vergleichslager }
+    if vergleicht && stufe == .klein { return vergleichslager }
     if stufe == .klein, let versuch { return versuch }
     return lager[stufe]
   }
   func bildlager(_ stufe: Modell.Stufe) -> Modelllager? { bildablagen[stufe] }
   /// Womit ein Chat dieser Stufe gerade rechnet: im Testchat das Versuchsmodell.
   func aktiv(_ stufe: Modell.Stufe) -> Modelllager? { stufe == .klein ? versuch ?? lager[stufe] : lager[stufe] }
-  func dateien(_ stufe: Modell.Stufe, _ technik: Modell.Technik) -> Modelllager? { ablagen[technik]?[stufe] }
-  /// llama.cpp, solange nichts anderes gewählt ist. Liegt nur das Modell für MLX auf dem iPhone,
-  /// rechnet bis zum Download der neuen Datei noch MLX weiter.
-  func technik(_ stufe: Modell.Stufe) -> Modell.Technik {
-    if let gewaehlt = wahl[stufe] { return gewaehlt }
-    if ablagen[.llama]?[stufe]?.stand == .bereit { return .llama }
-    return ablagen[.mlx]?[stufe]?.stand == .bereit ? .mlx : .llama
-  }
   private(set) var stand = Stand.aus
   /// Welche Stufe im RAM liegt oder gerade geladen wird.
   private(set) var geladen: Modell.Stufe?
@@ -242,30 +226,26 @@ final class KIBetrieb {
   private static let ladeMerker = "KI laden"
 
   init() {
-    // Versuchsmodelle, die es nicht mehr gibt, sollen keinen Platz belegen.
+    // Modelle, die es nicht mehr gibt, sollen keinen Platz belegen, auch nicht halb geladen.
     for name in (try? FileManager.default.contentsOfDirectory(atPath: Ordner.modelle.path)) ?? []
-    where Modell.entfernt.contains(where: { name.hasPrefix("klein-\($0)-") }) {
+    where Modell.entfernt.contains(where: { name.hasPrefix("klein-\($0)-") })
+      || Modell.entfernteOrdner.contains(where: { name == $0 || name == $0 + ".teil" })
+    {
       try? FileManager.default.removeItem(at: Ordner.modelle.appending(path: name))
     }
     // Ein Lager je Datei: Zwei für denselben Ordner würden sich beim Download in die Quere kommen.
     let qat = Modelllager(.kleinQAT)
     vergleichslager = qat
     versuchslager = Modell.versuche.map { $0.kennung == qat.modell.kennung ? qat : Modelllager($0) }
-    ablagen = Dictionary(
-      uniqueKeysWithValues: Modell.Technik.allCases.map { technik in
-        (technik, Dictionary(
-          uniqueKeysWithValues: Modell.Stufe.allCases.map { stufe in
-            (stufe, Modelllager(stufe.modell(technik)))
-          }))
-      })
+    lager = Dictionary(uniqueKeysWithValues: Modell.Stufe.allCases.map { ($0, Modelllager($0.modell)) })
     bildablagen = Dictionary(
       uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
-        stufe.modell(.llama).bildteil.map { (stufe, Modelllager($0)) }
+        stufe.modell.bildteil.map { (stufe, Modelllager($0)) }
       })
     var paare: [(modell: Modelllager, hilfe: Modelllager)] = []
     // Als eigene Konstante: ein Block darf hier noch nicht auf `self` zugreifen.
     let versuche = versuchslager
-    let gemma = [ablagen[.llama]?[.klein], ablagen[.llama]?[.mittel], qat]
+    let gemma = [lager[.klein], lager[.mittel], qat]
       + ["e4bqat", "e4bqatg"].map { zweck in versuche.first { $0.modell.zweck == zweck } }
     for lager in gemma.compactMap({ $0 }) {
       guard let hilfe = lager.modell.hilfsmodell else { continue }
@@ -274,11 +254,6 @@ final class KIBetrieb {
       paare.append((lager, schonDa ?? Modelllager(hilfe)))
     }
     mtpPaare = paare
-    wahl = Dictionary(
-      uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
-        UserDefaults.standard.string(forKey: "technik2.\(stufe.rawValue)").flatMap(Modell.Technik.init)
-          .map { (stufe, $0) }
-      })
     ki = KI.antrieb(fuer: .kleinLlama)
     if let abbruch = protokoll.letzterAbbruch {
       protokoll.schreiben("Beim letzten Mal wurde die App mittendrin beendet: \(abbruch)")
@@ -325,16 +300,6 @@ final class KIBetrieb {
       belegt = false
       vorladen()
     }
-  }
-
-  /// Wechselt die Technik einer Stufe. Das geladene Modell verlässt dafür den RAM.
-  /// Tests wählen mit `merken: false`, dann gilt nach einem Neustart wieder die alte Wahl.
-  func waehlen(_ neu: Modell.Technik?, fuer stufe: Modell.Stufe, merken: Bool = true) async {
-    guard neu != wahl[stufe] else { return }
-    await entladen()
-    wahl[stufe] = neu
-    if merken { UserDefaults.standard.set(neu?.rawValue, forKey: "technik2.\(stufe.rawValue)") }
-    vorladen()
   }
 
   /// Für den Testchat: Schnell rechnet mit einem Versuchsmodell, `nil` wieder mit dem normalen.
@@ -407,7 +372,7 @@ final class KIBetrieb {
     let grenze = Geraet.ramGrenze
     if Geraet.ramFrei > 0, grenze < modell.ramBedarf {
       protokoll.schreiben(
-        "\(stufe.name) nicht geladen: iOS erlaubt \(grenze.alsGroesse), nötig sind etwa \(modell.ramBedarf.alsGroesse)")
+        "\(stufe.name) nicht geladen: \(Geraetename.system) erlaubt \(grenze.alsGroesse), nötig sind etwa \(modell.ramBedarf.alsGroesse)")
       stand = .fehler(.zuWenigRam)
       return
     }

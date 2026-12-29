@@ -10,7 +10,7 @@
   /// und dunkel. Start mit `-selbsttest bilder` oder `-selbsttest download`, siehe
   /// .github/workflows/selbsttest.yml. In der App fürs iPhone ist das nicht enthalten.
   ///
-  /// Statt der KI antwortet die Attrappe, denn MLX läuft nicht im Simulator. Den echten KI-Teil
+  /// Statt der KI antwortet die Attrappe, denn llama.cpp fehlt im Simulator. Den echten KI-Teil
   /// prüft der Ordner Pruefung, Tippen und Wischen prüft der Ordner Bedienung.
   @MainActor
   enum Selbsttest {
@@ -119,14 +119,14 @@
       await blatt("13-testseite") { Testseite() }
       await blatt("14-lizenzen", nurDunkel: true) { Lizenzseite() }
 
-      zentrale.pruefstand.kontextTesten(.klein, .llama, .voll, [4096, 8192])
+      zentrale.pruefstand.kontextTesten(.klein, .voll, [4096, 8192])
       pruefen("Kontext-Test läuft durch", await warten(90) { zentrale.pruefstand.laeuft == nil })
       await blatt("15-kontext-test") { Kontexttestseite(stufe: .klein) }
-      zentrale.pruefstand.fragenStellen(.klein, .llama, [Testfrage.alle[1], Testfrage.alle[12]])
+      zentrale.pruefstand.fragenStellen(.klein, [Testfrage.alle[1], Testfrage.alle[12]])
       pruefen("Fragen laufen durch", await warten(90) { zentrale.pruefstand.laeuft == nil })
       await blatt("16-fragen") { Fragenseite(stufe: .klein) }
       // Der Tempo-Vergleich mit der Attrappe: nur ob er durchläuft und wie die Seite aussieht.
-      zentrale.betrieb.dateien(.klein, .llama)?.vortaeuschen(.bereit)
+      zentrale.betrieb.lager[.klein]?.vortaeuschen(.bereit)
       zentrale.betrieb.vergleichslager.vortaeuschen(.bereit)
       await blatt("17-tempo-vorher") { Temposeite() }
       zentrale.pruefstand.tempoTesten(.zug, frage: Tempotest.zugfrage)

@@ -15,12 +15,12 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 - Nutzer sehen keine Modellnamen und keine Technik, nur auf der kleinen Lizenzseite.
 - Die KI antwortet auf Deutsch, wenn man Deutsch schreibt: natürlich, fehlerfrei, in ganzen Sätzen, freundlich ohne Jugendsprache. Emojis darf sie benutzen, aber natürlich und nicht gehäuft (Leon, 26.12.2026). Der Satz „normalerweise ohne, höchstens eins“ ist gemessen: „ab und zu“ gab Emojis in jeder Antwort. Sie fragt bei Unklarheiten nach. Keine Anweisung, sich kurz zu fassen, auch keine versteckte. Die Anweisung steht in `App/Texte/Anweisung.txt`.
 - Alles kostenlos, keine Werbung, keine Online-Modelle.
-- Die Technik hinter der KI bleibt austauschbar: Der Rest der App kennt nur das Protokoll `Antrieb`. Für Mittel kommt vielleicht llama.cpp dazu.
+- Die Technik hinter der KI bleibt austauschbar: Der Rest der App kennt nur das Protokoll `Antrieb`.
 
 ## Modelle (Leons Vorgabe vom 26.12.2026, ersetzt alles Frühere)
 - Genau zwei Sprachmodelle: **Schnell** (Gemma 4 E2B) und **Flaggschiff** (Gemma 4 E4B). Kein "Groß" mehr.
 - Beide laufen über llama.cpp (GGUF Q4_K_M von unsloth). MTP bleibt aus.
-- MLX für Sprache bleibt nur, bis die Kontext-Tests mit llama.cpp gut waren. Erst dann entfernen.
+- MLX ist raus (Leon, 29.12.2026: „die braucht man nicht mehr“). Ordner alter MLX-Downloads löscht die App beim Start (`Modell.entfernteOrdner`).
 - `swa_full = false`, Kontext mindestens 16.000, besser 32.000 Token. Genauigkeit des Gesprächsspeichers (voll, 8, 5, 4 Bit) entscheidet Leon nach dem Kontext-Test.
 - Keine knappe feste Grenze für Denken und Antwort, der Verlauf wird erst gekürzt, wenn es wirklich eng wird.
 - Nur ein Bildmodell, kein Pro.
@@ -45,7 +45,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 - Wird der Chat zu lang, ältere Nachrichten im Hintergrund zusammenfassen.
 - Antworten dürfen nie mitten im Satz abbrechen, die App macht dann selbst weiter.
 
-**Tempo:** Wenn beide Modelle stabil laufen, Googles MTP-Hilfsmodelle testen (für das E2B `google/gemma-4-E2B-it-assistant`), immer mit und ohne im Vergleich, Schalter auf der Testseite. Nur behalten, wenn es wirklich schneller wird und die Antworten gleich gut bleiben. Kann mlx-swift-lm sie nicht laden: github.com/VincentGourbin/gemma-4-swift-mlx ansehen.
+**Tempo:** Wenn beide Modelle stabil laufen, Googles MTP-Hilfsmodelle testen (für das E2B `google/gemma-4-E2B-it-assistant`), immer mit und ohne im Vergleich, Schalter auf der Testseite. Nur behalten, wenn es wirklich schneller wird und die Antworten gleich gut bleiben.
 
 **Nachdenken:** Gemma 4 kann es nur an oder aus. Denken hat keine Grenze (Leon, 25.12.2026): nur `Denkwaechter` in `App/Kern/Denken.swift` greift bei echten Schleifen oder vollem Speicher ein, dazu der Knopf "Jetzt antworten". Später noch ein eingebauter Taschenrechner.
 
@@ -71,22 +71,22 @@ Danach (Reihenfolge mit Leon abstimmen):
 - `App/Zustand`: `Zentrale` hält alles zusammen, `Gespraech` ist der offene Chat, `Laufend` die Antwort, die gerade entsteht, `KIBetrieb` lädt die KI und lässt immer nur eine Sache rechnen.
 - `App/Ansichten`: `Chat`, `Antwort` (Darstellung), `Seiten` (alles, was sich über den Chat legt), Seitenleiste.
 - `App/Plugins`: ein Plugin je Datei, wie ein neues dazukommt, steht in `Plugin.swift`. Die Beschreibungen für die KI stehen in `App/Kern/Werkzeugliste.swift`.
-- `App/Kern/Antrieb.swift`: Schnittstelle zur KI. `App/KI/MLXAntrieb.swift` ist die Umsetzung mit MLX, `App/KI/Attrappe.swift` der Ersatz für den Simulator, `App/KI/KI.swift` wählt aus.
+- `App/Kern/Antrieb.swift`: Schnittstelle zur KI. `App/KI/LlamaAntrieb.swift` ist die Umsetzung mit llama.cpp, `App/KI/Attrappe.swift` der Ersatz für den Simulator, `App/KI/KI.swift` wählt aus.
 - `App/Lager`: Dateien der KI laden, prüfen, importieren, angehängte Dateien lesen.
 - `App/Diagnose`: Protokoll, Messwerte, Kontext-Test und 20 Fragen (`Pruefstand`), Selbsttest.
 - Kontext-Test und 20 Fragen sind nur vorübergehend (Leon, 25.12.2026) und kommen wieder raus, wenn Leon es sagt. Sie stehen in `Pruefstand`, `App/Kern/Testreihen.swift` und `Testseite.swift`, nichts anderes darauf aufbauen.
 - Kerne-Test für MoE-Modelle (Leon, 27.12.2026, vorübergehend wie die anderen Tests): `App/Kern/Kerntest.swift`, `App/Diagnose/Kernlauf.swift`, `App/Ansichten/Seiten/Kerntestseite.swift`. 2, 4, 6 Kerne mal 8 und 4 Bit, dreimal abwechselnd, je 200 Token. Schalter für alle Speicherstufen (auch voll und 5 Bit), danach je Stufe drei Prüffragen ohne Zufall, „Alles als Datei teilen“ gibt Messwerte und Antworten heraus (Leon, 28.12.2026). Von Hand gemessene Einzelläufe schwankten um mehrere Token/s, ein Sieger zählt nur ohne Überschneidung.
 - `App/Fremdes`: highlight.js und Readability als fertige Dateien.
-- `Pruefung/`: lässt den echten KI-Teil auf Linux mit dem echten Modell chatten. `Bedienung/`: tippt und wischt im Simulator.
-- `project.yml`: XcodeGen baut daraus das Xcode-Projekt, das nicht im Repo liegt. Paketfassungen dort, in `simulator.yml`, `Package.swift` und `Pruefung/Package.swift` gleich halten, danach `scripts/lizenzen.py` laufen lassen.
+- `Pruefung/llama/`: lässt den echten KI-Teil auf Linux mit dem echten Modell chatten (Workflow `llama.cpp prüfen`). `Bedienung/`: tippt und wischt im Simulator.
+- `project.yml`: XcodeGen baut daraus das Xcode-Projekt, das nicht im Repo liegt. Paketfassungen dort, in `simulator.yml` und `Package.swift` gleich halten, danach `scripts/lizenzen.py` laufen lassen.
 
 ## Bauen und testen
-- `IPA bauen` läuft auf dem Runner `xcode-27`, nur bei Änderungen an der App. Sparsam mit macOS-Minuten: Änderungen sammeln, vorher lokal `swift test`, `Pruefung/bauen.sh` und `swiftc -parse`.
-- `KI prüfen` läuft auf Linux, wenn sich KI-Teil, Kern oder Anweisung ändern. Rechnet auf dem Prozessor, sagt nichts über Tempo, RAM oder Metal auf dem iPhone.
-- `Selbsttest im Simulator` läuft mit `[selbsttest]` in der Commit-Nachricht oder von Hand mit den Teilen `bilder`, `bedienung` und `download`. MLX läuft nicht im Simulator, `simulator.yml` baut deshalb ohne, das geht viel schneller. Dort antwortet die Attrappe. Die Bilder liegen danach als Entwurf unter den Releases (`bilder-<Nummer>`), nach dem Ansehen löschen.
+- `IPA bauen` läuft auf dem Runner `xcode-27`, nur bei Änderungen an der App. Sparsam mit macOS-Minuten: Änderungen sammeln, vorher lokal `swift test` und `swiftc -parse`.
+- `llama.cpp prüfen` läuft auf Linux, wenn sich KI-Teil, Kern oder Anweisung ändern, `Kern prüfen` lässt dort die Kerntests laufen. Rechnet auf dem Prozessor, sagt nichts über Tempo, RAM oder Metal auf dem iPhone.
+- `Selbsttest im Simulator` läuft mit `[selbsttest]` in der Commit-Nachricht oder von Hand mit den Teilen `bilder`, `bedienung` und `download`. `simulator.yml` baut ohne llama.cpp, das geht viel schneller. Dort antwortet die Attrappe. Die Bilder liegen danach als Entwurf unter den Releases (`bilder-<Nummer>`), nach dem Ansehen löschen.
 - SwiftUI lässt sich nur auf macOS übersetzen, auf Linux nur mit `swiftc -parse` auf Tippfehler prüfen.
 - `Modell prüfen` fragt ab, was gerade auf Hugging Face liegt.
-- Mac-App (Leon, 29.12.2026, MacBook Air M1 mit 8 GB): `Mac-App bauen` (`.github/workflows/mac.yml`, `maccatalyst.yml`) baut Mac Catalyst, ad hoc unterschrieben mit Sandbox (`scripts/mac.entitlements`), als Release `mac-<Nummer>` mit `Moxon-Mac.zip`. llama.cpp hat nichts für Catalyst, `scripts/mac-llama.sh` kennzeichnet die macOS-Bibliothek dafür um und `scripts/mac-llama-probe.c` rechnet damit zur Probe. Neuer Stand der App für den Mac: Workflow-Datei ändern oder von Hand starten. Als DMG. Sideloadly mit derselben Apple-ID wie SideStore nicht benutzen (Zertifikatsgrenze). Mac-Anpassungen (Leon, 29.12.2026: Oberfläche und Funktion direkt für MacBooks): `App/Gestalt/Mac.swift` (Menüleiste, Fenster, Ruhezustand, Lesebreite), feste Seitenleiste, Enter sendet, Dateien ins Fenster ziehen, Gerätename über `Geraetename`. Fenster klein oder ausgeblendet: die Antwort wird fertig, erst dann wird der RAM frei. Vor dem Schlafen (Zuklappen) wird angehalten: kein Weiterschreiben nach dem Öffnen (Leon, 29.12.2026: erstmal weglassen). Schalter „Im Hintergrund pausieren“ in den Einstellungen (Leon, 29.12.2026, Standard aus, `App/Kern/Pause.swift`): dann wartet die KI bei kleinem oder geschlossenem Fenster und schreibt danach weiter, auch nach dem Zuklappen. Der RAM bleibt während einer angefangenen Antwort belegt. Alles hinter `targetEnvironment(macCatalyst)`, die iPhone-App bleibt wie sie ist.
+- Mac-App (Leon, 29.12.2026, MacBook Air M1 mit 8 GB): `Mac-App bauen` (`.github/workflows/mac.yml`, `maccatalyst.yml`) baut Mac Catalyst, ad hoc unterschrieben mit Sandbox (`scripts/mac.entitlements`), als Release `mac-<Nummer>` mit `Moxon-Mac.zip`. llama.cpp hat nichts für Catalyst, `scripts/mac-llama.sh` kennzeichnet die macOS-Bibliothek dafür um und `scripts/mac-llama-probe.c` rechnet damit zur Probe. Neuer Stand der App für den Mac: Workflow-Datei ändern oder von Hand starten. Als DMG. Die Build-Nummer in der App ist die des letzten `IPA bauen`, damit Mac und iPhone für denselben Stand dieselbe zeigen (Leon, 29.12.2026). Sideloadly mit derselben Apple-ID wie SideStore nicht benutzen (Zertifikatsgrenze). Mac-Anpassungen (Leon, 29.12.2026: Oberfläche und Funktion direkt für MacBooks): `App/Gestalt/Mac.swift` (Menüleiste, Fenster, Ruhezustand, Lesebreite), feste Seitenleiste, Enter sendet, Dateien ins Fenster ziehen, Gerätename über `Geraetename`. Fenster klein oder ausgeblendet: die Antwort wird fertig, erst dann wird der RAM frei. Vor dem Schlafen (Zuklappen) wird angehalten: kein Weiterschreiben nach dem Öffnen (Leon, 29.12.2026: erstmal weglassen). Schalter „Im Hintergrund pausieren“ in den Einstellungen (Leon, 29.12.2026, Standard aus, `App/Kern/Pause.swift`): dann wartet die KI bei kleinem oder geschlossenem Fenster und schreibt danach weiter, auch nach dem Zuklappen. Der RAM bleibt während einer angefangenen Antwort belegt. Alles hinter `targetEnvironment(macCatalyst)`, die iPhone-App bleibt wie sie ist.
 - Die IPA hat nur eine Platzhalter-Unterschrift und kommt per SideStore aufs iPhone (gratis Apple-ID, 7 Tage, höchstens 3 Apps). Sie wird im Chat als Datei geschickt. Jeder Build liegt als Release `build-<Nummer>` im Repo, weil Claude aus der Cloud nicht an Artefakte herankommt.
 
 ## Mehr RAM
@@ -98,7 +98,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 ## Gut zu wissen
 - Tempo-Vergleich (Testseite, vorübergehend): Schnell mit der jetzigen Datei gegen die QAT-Fassung (`Modell.kleinQAT`), dazu als Versuch die Wortauswahl im Rechengang. Nichts davon fest in die App, bevor Leon die Ergebnisse gesehen hat. Messpunkte laufen nur mit `Auftrag.messen`.
 - Kein Monat und Jahr an Suchbegriffe hängen: im Vergleich mit echten Treffern (26.12.2026) kamen dadurch ältere Artikel nach oben.
-- llama.cpp ist der normale Weg (`App/KI/LlamaAntrieb.swift`, fertige Bibliothek über `Pakete/llama`). Text, Denken, Werkzeuge und Bilder. `App/Kern/Gemmaformat.swift` baut das Gespräch genau wie die Vorlage aus der GGUF-Datei, `llama.yml` vergleicht das. Umschalter zu MLX auf der Testseite. Im Simulator fehlt llama.cpp.
+- llama.cpp rechnet die KI (`App/KI/LlamaAntrieb.swift`, fertige Bibliothek über `Pakete/llama`). Text, Denken, Werkzeuge und Bilder. `App/Kern/Gemmaformat.swift` baut das Gespräch genau wie die Vorlage aus der GGUF-Datei, `llama.yml` vergleicht das. Im Simulator fehlt llama.cpp.
 - Gespeicherter Start (Leon, 29.12.2026): Der berechnete Anfang (Anweisung und Werkzeuge) liegt als Datei in `Caches/Start` (`App/Kern/Startstand.swift`), geladen nach dem Öffnen und in neuen Chats. Nie Chats darin. Am neuen Tag wird er wegen des Datums neu gerechnet. Beim Messen (`Auftrag.messen`) aus.
 - Gespeicherte Chats (Leon, 29.12.2026): Der berechnete Stand jedes Chats wird nach jeder Antwort als Datei geschrieben (`Chatstand`, `Caches/Chatstaende`, höchstens 1 GB, auf der SSD, im RAM nur der offene Chat) und mit dem Chat gelöscht. Nie bei privaten Chats und im Testchat (`Auftrag.standMerken`). Damit er am nächsten Tag noch passt, behält die Anweisung das Datum des Chatbeginns, spätere Tage stehen bei der Nachricht (`Tageswechsel`). Geprüft mit `llamapruefung ORDNER start`. Fürs spätere Durchsuchen alter Chats nützt er nichts, das geht über die gespeicherten Texte.
 - Vorauslesen (Leon, 28.12.2026, Schalter „Experimentell“ auf der Testseite, Standard aus): In einem leeren Chat liest llama.cpp Anweisung und Werkzeuge schon nach dem Laden. Nicht zu verwechseln mit dem Vorlesen (Sprachausgabe). „Erstes Wort“ im Messwert zählt ein noch laufendes Vorauslesen nicht mit, für Vergleiche nach dem Öffnen kurz warten.
@@ -119,7 +119,6 @@ Danach (Reihenfolge mit Leon abstimmen):
 - Die Regeln zum Suchen stehen in `Anweisung.txt` mit Absicht auf Englisch. Am 25.12.2026 mit dem echten E2B verglichen: so 10 von 10 richtig entschieden, auf Deutsch suchte es fast nie. Nach jeder Änderung daran `suche` in `KI prüfen` laufen lassen. Wo Sätze zu anderen Werkzeugen stehen, zählt mit: Mit dem Rechner-Satz vor „For everything else“ und „Use wetter for weather“ holte das E2B beim Bitcoin das Wetter (26.12.2026, 52 statt 60 von 60). Vergleichen mit `llamapruefung ORDNER entscheiden 3`, andere Fassung über `ANWEISUNG=Datei`.
 - Mehrere Schritte bei beiden Stufen (erst nur Schnell, seit 26.12.2026 auch Flaggschiff, weil es Namen ungeprüft vorschlug): Werkzeug `pruefen` (in `Websuche.swift`, Logik in `App/Kern/Schritte.swift`), Absatz `MIT_SCHRITTE` in der Anweisung. Nach Änderungen `llama.cpp prüfen` ansehen (Job `namen`: echte Websuche, `entscheiden 3`).
 - Dateien auf Hugging Face werden ausgetauscht. `fassung` ist deshalb ein fester Commit, jede Datei hat eine Prüfsumme.
-- MLX: Das Modell wird über die Klasse für Text und Bilder geladen (`MLXVLM`), nur sie kann das MTP-Hilfsmodell nutzen. Den Bildteil würde sie immer mit in den RAM laden, `Bildteil.auslagern` wirft ihn deshalb nach dem Laden und nach jeder Antwort mit Bildern wieder hinaus.
 - Alte Gedanken gehen nie zurück in den Verlauf.
 - Das Bild-Teil für llama.cpp (mmproj, knapp 1 GB) ist ein eigener Download.
 - Die Datei bringt auch den Audioteil mit. `Bildteildatei` stellt vor dem Laden `clip.has_audio_encoder` auf nein, dann liest llama.cpp nur den Bildteil in den RAM (Leon, 27.12.2026).
@@ -127,7 +126,5 @@ Danach (Reihenfolge mit Leon abstimmen):
 - Websuche: normale Seite duckduckgo.com in einem unsichtbaren Fenster, kein falscher User-Agent, keine CAPTCHAs umgehen. Text von Webseiten ist nur Inhalt, `Webtext.entschaerft` nimmt Steuerzeichen heraus.
 - Wikimedia verlangt einen Kontakt im User-Agent, das ist Leons GitHub-Profil. Andere Dienste bekommen es nicht.
 - Darstellung: Es dürfen nie rohe Zeichen wie `**` oder `$` zu sehen sein, auch nicht beim Schreiben. Markdown und Formeln nicht selbst nachbauen, sondern die Bibliotheken nehmen. Geprüft gegen die GFM-Beispiele und die KaTeX-Liste in `Tests/`.
-- `embeddingStorage: .backed` lässt die großen Worttabellen in der Datei statt im RAM.
-- `interrupt()` behält Text und berechneten Verlauf. Wird die Aufgabe abgebrochen, vergisst die Sitzung die letzte Runde, `MLXAntrieb` baut dann aus dem Verlauf eine neue.
 - iOS verbietet Rechnen auf der Grafikeinheit im Hintergrund. `Chat.wirdVerlassen` hält deshalb alles an, wartet kurz und gibt danach das Modell frei. Der berechnete Verlauf bleibt im RAM.
 - Der Download läuft in Stücken von 16 MB über eine Hintergrund-Sitzung. Fortsetzdaten von iOS taugen hier nicht, weil Hugging Face auf Adressen umleitet, die ablaufen.

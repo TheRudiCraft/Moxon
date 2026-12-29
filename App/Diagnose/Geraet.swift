@@ -6,7 +6,7 @@ import Foundation
 import UIKit
 import os
 
-/// Messwerte vom iPhone selbst.
+/// Messwerte vom Gerät selbst.
 enum Geraet {
   /// RAM, den iOS der App anrechnet, jetzt und als Höchstwert seit dem Start.
   static func ram() -> (jetzt: Int64, spitze: Int64) {
@@ -52,28 +52,49 @@ enum Geraet {
 
   static var ramGesamt: Int64 { Int64(ProcessInfo.processInfo.physicalMemory) }
 
+  /// Am iPhone die Kennung wie "iPhone17,2", am Mac zum Beispiel "MacBook Air, Apple M1 (MacBookAir10,1)".
   static var typ: String {
     #if targetEnvironment(macCatalyst)
       // `uname` sagt am Mac nur „arm64“.
-      var laenge = 0
-      sysctlbyname("hw.model", nil, &laenge, nil, 0)
-      var modell = [UInt8](repeating: 0, count: max(laenge, 1))
-      sysctlbyname("hw.model", &modell, &laenge, nil, 0)
-      return String(decoding: modell.prefix { $0 != 0 }, as: UTF8.self)
+      let kennung = systemwert("hw.model")
+      let arten = [("MacBookAir", "MacBook Air"), ("MacBookPro", "MacBook Pro"), ("Macmini", "Mac mini"), ("iMac", "iMac")]
+      // Neuere Macs heißen nur noch "Mac16,12", daraus lässt sich die Bauart nicht ablesen.
+      let art = arten.first { kennung.hasPrefix($0.0) }?.1 ?? "Mac"
+      return "\(art), \(systemwert("machdep.cpu.brand_string")) (\(kennung))"
     #else
-    var info = utsname()
-    uname(&info)
-    return withUnsafeBytes(of: &info.machine) { puffer in
-      String(decoding: puffer.prefix { $0 != 0 }, as: UTF8.self)
-    }
+      var info = utsname()
+      uname(&info)
+      return withUnsafeBytes(of: &info.machine) { puffer in
+        String(decoding: puffer.prefix { $0 != 0 }, as: UTF8.self)
+      }
     #endif
   }
+
+  /// Name und Fassung des Systems, zum Beispiel "iOS 27.0".
+  @MainActor static var system: String {
+    #if targetEnvironment(macCatalyst)
+      // `UIDevice.systemVersion` nennt am Mac eine iOS-Fassung, nicht die von macOS.
+      "\(Geraetename.system) \(systemwert("kern.osproductversion"))"
+    #else
+      "\(Geraetename.system) \(UIDevice.current.systemVersion)"
+    #endif
+  }
+
+  #if targetEnvironment(macCatalyst)
+    private static func systemwert(_ name: String) -> String {
+      var laenge = 0
+      sysctlbyname(name, nil, &laenge, nil, 0)
+      var wert = [UInt8](repeating: 0, count: max(laenge, 1))
+      sysctlbyname(name, &wert, &laenge, nil, 0)
+      return String(decoding: wert.prefix { $0 != 0 }, as: UTF8.self)
+    }
+  #endif
 
   static var waerme: String {
     switch ProcessInfo.processInfo.thermalState {
     case .nominal: "normal"
     case .fair: "leicht warm"
-    case .serious: "heiß, iOS bremst"
+    case .serious: "heiß, \(Geraetename.system) bremst"
     case .critical: "zu heiß"
     @unknown default: "unbekannt"
     }

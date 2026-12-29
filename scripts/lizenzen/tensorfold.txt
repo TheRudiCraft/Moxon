@@ -11,7 +11,7 @@ MIT notice in LICENSES/MIT.txt. Third-party code and its licenses are listed in
 THIRD_PARTY_NOTICES.md.
 
 TensorFold liest Modelle im Format von MLX und mlx-lm, seine Rechenprogramme rechnen wie
-deren Kerne. MLX und mlx-lm: MIT License, Copyright © 2023 Apple Inc.
+deren Kerne. MLX und mlx-lm: MIT License, Copyright © 2023 Apple Inc., Wortlaut wie im nächsten Absatz.
 
 Älterer Code von TensorFold:
 

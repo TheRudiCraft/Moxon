@@ -6,7 +6,7 @@
   import Dispatch
   import Foundation
 
-  /// MLX läuft nicht im Simulator. Damit sich dort trotzdem alles drumherum testen lässt,
+  /// llama.cpp fehlt im Simulator. Damit sich dort trotzdem alles drumherum testen lässt,
   /// antwortet hier diese Attrappe mit festen Texten. Plugins ruft sie wirklich auf. In der App
   /// fürs iPhone ist sie nicht enthalten.
   actor Attrappe: Antrieb {

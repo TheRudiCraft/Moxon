@@ -202,11 +202,13 @@ enum Gesamttest {
     return warm.isEmpty ? gueltig : warm
   }
 
-  /// So meldet `Geraet.waerme` die Stufen von iOS, von kühl bis zu heiß. Ab der dritten bremst iOS.
-  private static let waermestufen = ["normal", "leicht warm", "heiß, iOS bremst", "zu heiß"]
+  /// So beginnen die Stufen, die `Geraet.waerme` meldet, von kühl bis zu heiß. Ab der dritten wird
+  /// gebremst, dahinter steht dann, von welchem System.
+  private static let waermestufen = ["normal", "leicht warm", "heiß", "zu heiß"]
 
   private static func heisseste(_ laeufe: [Lauf]) -> Int? {
-    laeufe.flatMap { [$0.waermeStart, $0.waermeEnde] }.compactMap(waermestufen.firstIndex).max()
+    laeufe.flatMap { [$0.waermeStart, $0.waermeEnde] }
+      .compactMap { waerme in waermestufen.firstIndex { waerme.hasPrefix($0) } }.max()
   }
 
   /// Was der ganze Test an Akku gebraucht hat. Einzelne Läufe sind dafür zu kurz, iOS meldet den
@@ -297,7 +299,7 @@ enum Gesamttest {
 
   static func bericht(_ laeufe: [Lauf]) -> String {
     var bericht = [
-      "Zusammenfassung (Token/s im Mittel, richtig, Sekunden bis zum ersten Wort, Läufe, davon warm, heißeste Stufe, hat iOS gebremst):"
+      "Zusammenfassung (Token/s im Mittel, richtig, Sekunden bis zum ersten Wort, Läufe, davon warm, heißeste Stufe, wurde gebremst):"
     ]
     bericht += zeilen(laeufe).map {
       "\($0.titel): \($0.tempo.map(zahl) ?? "-"), \($0.richtig) von \($0.geprueft), "

@@ -8,21 +8,10 @@ enum KI {
     #if targetEnvironment(simulator)
       Attrappe()
     #else
-      switch modell.technik {
-      case .tensorfold:
-        #if canImport(CTensorFold)
-          return TensorFoldAntrieb()
-        #else
-          return MLXAntrieb()
-        #endif
-      case .mlx: return MLXAntrieb()
-      case .llama:
-        #if canImport(llama)
-          return LlamaAntrieb()
-        #else
-          return MLXAntrieb()
-        #endif
-      }
+      #if canImport(CTensorFold)
+        if modell.technik == .tensorfold { return TensorFoldAntrieb() }
+      #endif
+      return LlamaAntrieb()
     #endif
   }
 }

@@ -116,7 +116,7 @@ struct Gesamttestseite: View {
         Tabellenansicht(tabelle: Self.tabelle(Gesamttest.zeilen(stand.laeufe, neuesteZuerst: true)))
           .messeBreite().padding(.bottom, 12)
         Text(
-          "Oben steht, was zuletzt gemessen wurde. Token je Sekunde auf dem warmen \(Geraetename.name), höher ist schneller. Richtig: geprüfte Antworten. Wärme: die heißeste Stufe dabei. Bremst: Der Haken heißt, iOS hat mindestens einmal gebremst. Speicher: \(Set(stand.laeufe.map(\.schritt.genauigkeit)).map(\.name).sorted().joined(separator: ", ")). Alles je Lauf steht in der Datei."
+          "Oben steht, was zuletzt gemessen wurde. Token je Sekunde auf dem warmen \(Geraetename.name), höher ist schneller. Richtig: geprüfte Antworten. Wärme: die heißeste Stufe dabei. Bremst: Der Haken heißt, \(Geraetename.system) hat mindestens einmal gebremst. Speicher: \(Set(stand.laeufe.map(\.schritt.genauigkeit)).map(\.name).sorted().joined(separator: ", ")). Alles je Lauf steht in der Datei."
         )
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
           .padding(.bottom, 12)
@@ -134,7 +134,7 @@ struct Gesamttestseite: View {
 
   private func teilen(_ stand: Gesamttest.Stand) {
     let betrieb = zentrale.betrieb
-    let kopf = "\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), iOS \(UIDevice.current.systemVersion), "
+    let kopf = "\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), \(Geraet.system), "
       + "Rechnet auf \(betrieb.rechenwerk.name), Kerne \(betrieb.kerne == 0 ? "Auto" : String(betrieb.kerne)), "
       + "Stromsparmodus \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "an" : "aus"), "
       + Date().formatted(date: .numeric, time: .shortened)

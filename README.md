@@ -43,7 +43,7 @@ Also good to know:
 - Chat with streaming answers, stop, edit, regenerate, copy, share, read aloud
 - Markdown, tables, highlighted code and math formulas
 - Optional thinking mode with visible reasoning
-- Two levels: Small (Gemma 4 E2B) and Medium (Gemma 4 E4B), both 4-bit via MLX
+- Two levels: Schnell (Gemma 4 E2B) and Flaggschiff (Gemma 4 E4B), both GGUF Q4_K_M via llama.cpp
 - Photos, text files and PDFs as input, voice input
 - Plugins: web search, Wikipedia, weather, places, calendar, reminders, files
 - Saved chats, private chat, custom instructions
@@ -81,7 +81,7 @@ Code comments and project notes are written in German.
 ## License
 
 - **App:** [GPL-3.0](LICENSE) with [additional terms](LICENSE-ADDITIONAL-TERMS.md) under section 7: keep the attribution, do not misrepresent the origin, mark modified versions, and do not use the name or logo "Moxon" for them.
-- **Third-party components** (llama.cpp, MLX, libraries, fonts) keep their own licenses, see [Fremdlizenzen.txt](App/Texte/Fremdlizenzen.txt).
+- **Third-party components** (llama.cpp, libraries, fonts) keep their own licenses, see [Fremdlizenzen.txt](App/Texte/Fremdlizenzen.txt).
 - **Gemma 4** is licensed by Google under Apache 2.0. The model files are not part of this repository; the app downloads them.
 - **Own models (planned)** will not be under the GPL and will not live in this repository. Their license will be narrower: use only inside the official Moxon app. The app also works without them, with the public models.
 
@@ -138,7 +138,7 @@ Außerdem:
 - Chat mit laufender Ausgabe, Stoppen, Bearbeiten, neu erzeugen, Kopieren, Teilen, Vorlesen
 - Markdown, Tabellen, Code mit Farben und mathematische Formeln
 - Denkmodus zum Einschalten, mit sichtbaren Gedanken
-- Zwei Stufen: Klein (Gemma 4 E2B) und Mittel (Gemma 4 E4B), beide in 4 Bit über MLX
+- Zwei Stufen: Schnell (Gemma 4 E2B) und Flaggschiff (Gemma 4 E4B), beide als GGUF Q4_K_M über llama.cpp
 - Fotos, Textdateien und PDFs als Eingabe, Spracheingabe
 - Plugins: Websuche, Wikipedia, Wetter, Orte, Kalender, Erinnerungen, Dateien
 - Gespeicherte Chats, privater Chat, eigene Anweisungen
@@ -176,7 +176,7 @@ Kommentare im Code und Projektnotizen sind auf Deutsch.
 ## Lizenz
 
 - **App:** [GPL-3.0](LICENSE) mit [Zusätzen](LICENSE-ADDITIONAL-TERMS.md) nach Abschnitt 7: Urheberangabe erhalten, Herkunft nicht falsch darstellen, veränderte Versionen kennzeichnen und Name und Logo „Moxon“ dafür nicht benutzen.
-- **Fremde Bestandteile** (llama.cpp, MLX, Bibliotheken, Schriften) behalten ihre eigenen Lizenzen, siehe [Fremdlizenzen.txt](App/Texte/Fremdlizenzen.txt).
+- **Fremde Bestandteile** (llama.cpp, Bibliotheken, Schriften) behalten ihre eigenen Lizenzen, siehe [Fremdlizenzen.txt](App/Texte/Fremdlizenzen.txt).
 - **Gemma 4** steht bei Google unter Apache 2.0. Die Modelldateien sind nicht Teil dieses Repositorys, die App lädt sie herunter.
 - **Eigene Modelle (geplant)** stehen nicht unter der GPL und liegen nicht in diesem Repository. Ihre Lizenz ist enger: Nutzung nur in der offiziellen Moxon-App. Die App funktioniert auch ohne sie, mit den öffentlichen Modellen.
 

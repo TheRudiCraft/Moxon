@@ -4,9 +4,6 @@
 
 /// Rechnet aus, wie viel vom bisherigen Chat noch in den Gesprächsspeicher passt.
 enum Gedaechtnis {
-  /// Nur ein Notanker für MLX, falls die KI kein Ende findet. llama.cpp kennt keine feste Grenze,
-  /// dort darf die Antwort den ganzen freien Platz nutzen.
-  static let laengsteAntwort = 16384
   /// So viel Platz bleibt vor jeder Frage frei, für Gedanken und Antwort.
   static let reserve = 2560
   /// So viel Platz braucht ein Bild, in Token.

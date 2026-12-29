@@ -47,7 +47,7 @@ struct Pluginseite: View {
       Abschnitt(
         titel: "Ersatz für die Websuche",
         fuss:
-          "Nur nötig, wenn die Suche öfter ausfällt. Einen kostenlosen Schlüssel gibt es auf tavily.com. Er liegt im Schlüsselbund von iOS."
+          "Nur nötig, wenn die Suche öfter ausfällt. Einen kostenlosen Schlüssel gibt es auf tavily.com. Er liegt im Schlüsselbund von \(Geraetename.system)."
       ) {
         SecureField("Eigener Tavily-Schlüssel", text: $schluessel, prompt: Text("Eigener Tavily-Schlüssel"))
           .textInputAutocapitalization(.never)

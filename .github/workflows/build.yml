@@ -43,8 +43,6 @@ jobs:
       - name: Projekt erzeugen
         run: |
           xcodebuild -version
-          # Übersetzt die Rechenprogramme von MLX für die Grafikeinheit, fehlt manchmal in Xcode.
-          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           sed -n 's/^\(APP_[A-Z_]*\) = /\1=/p' Config/App.xcconfig >> "$GITHUB_ENV"
           brew install --quiet xcodegen
           xcodegen generate
@@ -94,7 +92,6 @@ jobs:
           for art in Camera Microphone SpeechRecognition LocationWhenInUse CalendarsFullAccess RemindersFullAccess; do
             plutil -extract "NS${art}UsageDescription" raw "$APP/Info.plist" >/dev/null
           done
-          test -n "$(find "$APP" -name default.metallib)"
           du -sh "$APP"
           # Das Modell gehört nicht in die IPA.
           test -z "$(find Payload -name '*.safetensors' -o -size +300M)"

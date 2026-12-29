@@ -36,14 +36,17 @@ final class Zentrale {
   init() {
     pruefstand = Pruefstand(betrieb: betrieb, plugins: plugins)
     Protokoll.gemeinsam.laufzeitMitschreiben()
-    Protokoll.gemeinsam.schreiben(
-      "Start, Fassung \(AppInfo.fassung), \(Geraet.typ), iOS \(UIDevice.current.systemVersion), "
-        + "iOS erlaubt \(Geraet.ramGrenze.alsGroesse) RAM, Freigabe im Profil: \(Geraet.mehrRamImProfil ? "ja" : "nein")")
+    // Am Mac gibt es keine RAM-Grenze für die App und kein Profil.
+    let ram = Geraet.ramFrei > 0
+      ? "iOS erlaubt \(Geraet.ramGrenze.alsGroesse) RAM, Freigabe im Profil: \(Geraet.mehrRamImProfil ? "ja" : "nein")"
+      : "RAM eingebaut \(Geraet.ramGesamt.alsGroesse)"
+    Protokoll.gemeinsam.schreiben("Start, Fassung \(AppInfo.fassung), \(Geraet.typ), \(Geraet.system), \(ram)")
     NotificationCenter.default.addObserver(
       forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
     ) { _ in
       Protokoll.gemeinsam.schreiben(
-        "Speicherwarnung von iOS, belegt \(Geraet.ram().jetzt.alsGroesse), frei \(Geraet.ramFrei.alsGroesse)")
+        "Speicherwarnung von \(Geraetename.system), belegt \(Geraet.ram().jetzt.alsGroesse)"
+          + (Geraet.ramFrei > 0 ? ", frei \(Geraet.ramFrei.alsGroesse)" : ""))
     }
     chats = archiv.laden()
     ordner = archiv.ladeOrdner()

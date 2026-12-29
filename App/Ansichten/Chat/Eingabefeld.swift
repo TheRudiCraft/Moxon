@@ -31,7 +31,7 @@ struct Eingabefeld: View {
       } else if case .fehler(let fehler) = zentrale.betrieb.stand, !gespraech.antwortet {
         Startfehler(fehler: fehler)
       }
-      if zentrale.betrieb.technik(gespraech.chat.stufe) == .llama, gespraech.versuch == nil,
+      if gespraech.versuch == nil,
         gespraech.anhaenge.contains(where: { $0.art == .bild }),
         let teil = zentrale.betrieb.bildlager(gespraech.chat.stufe), teil.stand != .bereit
       {

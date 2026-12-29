@@ -16,21 +16,11 @@ settings:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
 
-# Fassungen fest, damit jeder Build gleich ist. Dieselben stehen in Pruefung/Package.swift.
+# Fassungen fest, damit jeder Build gleich ist. Dieselben stehen in Package.swift.
 packages:
-  # llama.cpp zum Vergleich mit MLX.
+  # llama.cpp rechnet die KI.
   llama:
     path: Pakete/llama
-  mlx-swift:
-    url: https://github.com/ml-explore/mlx-swift.git
-    exactVersion: 0.33.1
-  mlx-swift-lm:
-    url: https://github.com/ml-explore/mlx-swift-lm.git
-    # Nach 3.33.0: lässt die großen Worttabellen von Gemma 4 auf dem Flash-Speicher statt im RAM.
-    revision: e1862000dc1abe22317b907bf56ca84e1d23ee01
-  swift-transformers:
-    url: https://github.com/huggingface/swift-transformers.git
-    exactVersion: 1.4.0
   # Liest Markdown wie GitHub.
   swift-cmark:
     url: https://github.com/swiftlang/swift-cmark.git
@@ -48,14 +38,6 @@ targets:
       - App
     dependencies:
       - package: llama
-      - package: mlx-swift
-        product: MLX
-      - package: mlx-swift-lm
-        product: MLXVLM
-      - package: mlx-swift-lm
-        product: MLXLMCommon
-      - package: swift-transformers
-        product: Tokenizers
       - package: swift-cmark
         product: cmark-gfm
       - package: swift-cmark

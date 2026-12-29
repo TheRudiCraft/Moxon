@@ -20,7 +20,7 @@ extension Pruefstand {
     tempolaeufe[name] = []
     aufgabe = Task {
       UIApplication.shared.isIdleTimerDisabled = true
-      await mit(.llama, .klein) {
+      await normal {
         do {
           switch art {
           case .zug: try await zugLaeufe(name, einstellung, frage)

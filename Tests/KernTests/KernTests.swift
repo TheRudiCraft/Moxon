@@ -8,7 +8,9 @@ import XCTest
 
 final class StueckplanTests: XCTestCase {
   func testStueckeDeckenAlleDateienLueckenlosAb() {
-    let dateien = Modell.klein.dateien
+    // Das Versuchsmodell mit den vielen Dateien.
+    let modell = Modell.versuche.first { $0.tensorfold != nil }!
+    let dateien = modell.dateien
     let plan = Stueckplan(dateien: dateien.map(\.bytes))
     for nummer in dateien.indices {
       var naechstes: Int64 = 0
@@ -19,7 +21,7 @@ final class StueckplanTests: XCTestCase {
       }
       XCTAssertEqual(naechstes, dateien[nummer].bytes)
     }
-    XCTAssertEqual(plan.gesamt, Modell.klein.bytes)
+    XCTAssertEqual(plan.gesamt, modell.bytes)
   }
 
   func testBereiche() {
@@ -92,11 +94,11 @@ final class GedaechtnisTests: XCTestCase {
 
   func testKurzerVerlaufBleibtGanz() {
     let verlauf = (1...20).flatMap { [ich("Frage \($0)"), ki("Antwort \($0)")] }
-    XCTAssertEqual(Gedaechtnis.behalten(auftrag("x", verlauf), kontext: Modell.klein.kontext), verlauf)
+    XCTAssertEqual(Gedaechtnis.behalten(auftrag("x", verlauf), kontext: 8192), verlauf)
   }
 
   func testNachDemKuerzenIstNichtSofortWiederVoll() {
-    let kontext = Modell.klein.kontext
+    let kontext = 8192
     let anweisung = String(repeating: "x", count: 1100)
     let verlauf = (1...200).flatMap { _ in [ich("Wort"), ki(String(repeating: "Wort ", count: 60))] }
     let rest = Gedaechtnis.behalten(auftrag("Wort", verlauf, anweisung: anweisung), kontext: kontext)
@@ -224,8 +226,7 @@ final class SonstigeTests: XCTestCase {
     XCTAssertEqual(gedanken, "für 270 km")
   }
 
-  func testTensorFoldModelleSindNichtZurWahlFuerDieStufen() {
-    XCTAssertEqual(Modell.Technik.allCases, [.llama, .mlx])
+  func testTensorFoldDateien() {
     let neu = Modell.versuche.filter { $0.tensorfold != nil }
     XCTAssertEqual(neu.count, 1)
     for modell in neu {
@@ -245,19 +246,19 @@ final class SonstigeTests: XCTestCase {
 
   /// Jede Datei braucht ihren eigenen Ordner und ihren eigenen Download-Namen.
   func testKeineZweiDownloadsUnterEinemNamen() {
-    let stufen = Modell.Stufe.allCases.flatMap { stufe in Modell.Technik.allCases.map { stufe.modell($0) } }
+    let stufen = Modell.Stufe.allCases.map(\.modell)
     let alle = stufen + stufen.compactMap(\.bildteil) + [Modell.kleinQAT] + Modell.versuche
     // Die QAT-Fassung steht zweimal in der Liste, die App hat für sie nur ein Lager.
     let einmal = Dictionary((alle + alle.compactMap(\.hilfsmodell)).map { ($0.kennung, $0) }) { a, _ in a }.values
     XCTAssertEqual(einmal.filter { $0.zweck == "mtp" }.count, 4)
     let namen = Dictionary(grouping: einmal, by: \.lagerzusatz)
     XCTAssertEqual(namen.filter { $0.value.count > 1 }.mapValues { $0.map(\.name).sorted() }, [:])
-    // So heißt der erste Download seit der ersten Fassung der App, ein laufender ginge sonst verloren.
-    XCTAssertEqual(Modell.klein.lagerzusatz, "")
+    // Unter diesem Namen laufen die Downloads auf Leons iPhone, ein laufender ginge sonst verloren.
+    XCTAssertEqual(stufen.map(\.lagerzusatz), [".llama", ".llama.mittel"])
   }
 
   func testAngabenZumModell() {
-    let alle = Modell.Stufe.allCases.flatMap { stufe in Modell.Technik.allCases.map { stufe.modell($0) } }
+    let alle = Modell.Stufe.allCases.map(\.modell)
     for modell in alle + alle.compactMap(\.bildteil) {
     XCTAssertEqual(Set(modell.dateien.map(\.name)).count, modell.dateien.count)
     for datei in modell.dateien {
@@ -266,9 +267,12 @@ final class SonstigeTests: XCTestCase {
       XCTAssertEqual(datei.sha256.count, 64)
     }
     }
-    XCTAssertEqual(Set((alle + alle.compactMap(\.bildteil)).map(\.kennung)).count, 6)
+    XCTAssertEqual(Set((alle + alle.compactMap(\.bildteil)).map(\.kennung)).count, 4)
     // Hängt an diesem Ordnernamen: das schon geladene Modell auf Leons iPhone.
-    XCTAssertEqual(Modell.klein.kennung, "klein-238767527555")
+    XCTAssertEqual(alle.map(\.kennung), ["klein-0314792d7f1f", "mittel-bfc15c382204"])
+    // Beim Aufräumen der alten Ordner darf kein benutzter dabei sein.
+    let benutzt = (alle + alle.compactMap(\.bildteil) + Modell.versuche).map(\.kennung)
+    XCTAssertEqual(Set(benutzt).intersection(Modell.entfernteOrdner), [])
   }
 }
 
@@ -446,6 +450,8 @@ final class GesamttestTests: XCTestCase {
     XCTAssertFalse(zeile("normal", "leicht warm").bremst)
     XCTAssertEqual(zeile("leicht warm", "heiß, iOS bremst").waerme, "heiß")
     XCTAssertTrue(zeile("leicht warm", "heiß, iOS bremst").bremst)
+    XCTAssertEqual(zeile("heiß, macOS bremst", "leicht warm").waerme, "heiß")
+    XCTAssertEqual(zeile("heiß, macOS bremst", "zu heiß").waerme, "zu heiß")
     XCTAssertEqual(zeile("", "").waerme, "-")
   }
 

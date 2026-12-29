@@ -21,7 +21,7 @@ enum Bildbeschreiber {
         }
       }
       if #available(iOS 26, *) {
-        return "da, kann in dieser iOS-Version aber keine Bilder"
+        return "da, kann in dieser \(Geraetename.system)-Version aber keine Bilder"
       }
     #endif
     return "gibt es hier nicht"

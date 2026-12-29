@@ -33,7 +33,7 @@ struct Temposeite: View {
   }
 
   private func lager(_ variante: Tempotest.Variante) -> Modelllager? {
-    variante == .qat ? zentrale.betrieb.vergleichslager : zentrale.betrieb.dateien(.klein, .llama)
+    variante == .qat ? zentrale.betrieb.vergleichslager : zentrale.betrieb.lager[.klein]
   }
 
   var body: some View {
@@ -101,7 +101,7 @@ struct Temposeite: View {
       if !bloecke.isEmpty {
         ToolbarItem(placement: .topBarTrailing) {
           Kopierknopf(name: "Ergebnis kopieren") {
-            (["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), iOS \(UIDevice.current.systemVersion)"]
+            (["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), \(Geraet.system)"]
               + bloecke.map { "# \($0.titel)\n" + Tempotest.bericht($0.laeufe) })
               .joined(separator: "\n\n")
           }

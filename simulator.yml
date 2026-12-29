@@ -1,5 +1,5 @@
-# Die App für den Simulator, ohne MLX. Das läuft dort ohnehin nicht, statt der KI antwortet die
-# Attrappe. So baut der Selbsttest in wenigen Minuten: xcodegen generate --spec simulator.yml
+# Die App für den Simulator, ohne llama.cpp. Statt der KI antwortet die Attrappe. So baut der
+# Selbsttest in wenigen Minuten: xcodegen generate --spec simulator.yml
 include:
   - project.yml
 packages:REPLACE:
@@ -11,12 +11,6 @@ packages:REPLACE:
     exactVersion: 0.6.0
 targets:
   App:
-    sources:REPLACE:
-      - path: App
-        excludes:
-          - KI/MLXAntrieb.swift
-          - KI/Tokenlader.swift
-          - KI/Bildteil.swift
     dependencies:REPLACE:
       - package: swift-cmark
         product: cmark-gfm
