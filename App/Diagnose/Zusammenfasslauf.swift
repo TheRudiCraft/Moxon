@@ -25,6 +25,7 @@ extension Pruefstand {
     switch kandidat {
     case .flaggschiff: "Flaggschiff"
     case .schnell: "Schnell"
+    case .schnellQ3: "Schnell Q3"
     case .schnellQ2: "Schnell Q2"
     case .schnellQAT: "Schnell QAT unsloth"
     case .schnellQATGoogle: "Schnell QAT Google"

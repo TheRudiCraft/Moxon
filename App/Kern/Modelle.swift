@@ -225,6 +225,7 @@ struct Modell: Identifiable, Equatable, Sendable {
     mittelQ3,
     kleinQ5,
     // Weitere Fassungen von Schnell für den Zusammenfass-Test (Leon, 30.12.2026).
+    kleinQ3,
     kleinQ2,
     kleinQAT,
     kleinQATGoogle,
@@ -304,6 +305,17 @@ struct Modell: Identifiable, Equatable, Sendable {
         name: "SmolLM2-360M-Instruct-Q4_K_M.gguf", bytes: 270_590_560,
         sha256: "16c7f1667fea34bacad196a57b548effcb37614db4ab5677a20c8c7b823b9e63"),
       temperatur: 0.2, topP: 0.9, topK: 50, moe: false, ram: 700_000_000, chatml: .init()),
+    // Von Leon wieder gewünscht (30.12.2026). Format wie in der Vorlage, ohne Denken mit leerem Gedanken.
+    versuch(
+      "zflfm3", "LFM3 1.7B", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM3-1.7B-GGUF", "cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
+      Datei(
+        name: "LFM3-1.7B-Q4_K_M.gguf", bytes: 1_099_627_808,
+        sha256: "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4"),
+      temperatur: 0.1, topK: 50, moe: false, ram: 2_000_000_000,
+      chatml: .init(
+        anfangszeichen: true, kannDenken: true, denkenVorgeschrieben: true, denkAnfang: "<think>",
+        leererGedanke: "<think></think>", vorFrueherer: "<think></think>")),
     // Mit der Engine TensorFold (Leon, 27.12.2026): die Experten bleiben in den Dateien.
     tensorfold(
       .qwen, "tfqwen35", "Qwen4 35B (TensorFold, 3B aktiv)", "Alibaba",
@@ -490,6 +502,12 @@ struct Modell: Identifiable, Equatable, Sendable {
     modell.zweck = "q5"
     return modell
   }()
+
+  static let kleinQ3 = fassungVonSchnell(
+    "e2bq3", "Gemma 4 E2B Q3", kleinLlama.ablage, kleinLlama.fassung,
+    Datei(
+      name: "gemma-4-E2B-it-Q3_K_M.gguf", bytes: 2_536_786_016,
+      sha256: "086e2f5ba85057f8f19712e3160a644728f74f323c9feeac4cd73fab11b43085"))
 
   static let kleinQ2 = fassungVonSchnell(
     "e2bq2", "Gemma 4 E2B Q2", kleinLlama.ablage, kleinLlama.fassung,

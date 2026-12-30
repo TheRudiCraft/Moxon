@@ -363,6 +363,10 @@ final class KerntestTests: XCTestCase {
     XCTAssertEqual(
       Zusammenfasstest.alteStaende("Termin 14. März, 18 Gäste, 450 €, Schokotorte."),
       ["14. März", "18 Gäste", "450 €", "Schokotorte"])
+    // Ein abgebrochener Lauf steht mit seinem Text in der Datei.
+    let abgebrochen = Zusammenfasstest.Ergebnis(
+      kandidat: .lfm3, name: "Probe", zusammenfassung: "immer im Kreis", fehler: "nicht fertig")
+    XCTAssertTrue(Zusammenfasstest.datei(kopf: "Kopf", [abgebrochen]).contains("Probe, abgebrochen =====\nimmer im Kreis"))
     // Die Stücke für Apple sind klein genug und zusammen das ganze Gespräch.
     let stuecke = Zusammenfasstest.stuecke(hoechstens: 4500)
     XCTAssertGreaterThan(stuecke.count, 2)

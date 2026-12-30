@@ -8,8 +8,8 @@ import Foundation
 /// Fakten, darunter Dinge, die sich später ändern. Vorübergehend, wie die anderen Tests.
 enum Zusammenfasstest {
   enum Kandidat: String, CaseIterable, Codable, Sendable, Identifiable {
-    case flaggschiff, schnell, schnellQ2, schnellQAT, schnellQATGoogle, apple, qwen2B, lfm, smollm, lfm350, lfm700,
-      smollm360
+    case flaggschiff, schnell, schnellQ3, schnellQ2, schnellQAT, schnellQATGoogle, apple, qwen2B, lfm, smollm, lfm350, lfm700,
+      smollm360, lfm3
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum Zusammenfasstest {
     var zweck: String? {
       switch self {
       case .flaggschiff, .schnell, .apple: nil
+      case .schnellQ3: "e2bq3"
       case .schnellQ2: "e2bq2"
       case .schnellQAT: "e2bqat"
       case .schnellQATGoogle: "e2bqatg"
@@ -26,6 +27,7 @@ enum Zusammenfasstest {
       case .lfm350: "zflfm350"
       case .lfm700: "zflfm700"
       case .smollm360: "zfsmol360"
+      case .lfm3: "zflfm3"
       }
     }
   }
@@ -159,6 +161,10 @@ enum Zusammenfasstest {
         "",
         ergebnis.zusammenfassung,
       ]
+    }
+    // Wer nicht fertig wurde: Am Text sieht man, ob er sich im Kreis gedreht hat.
+    for ergebnis in ergebnisse where ergebnis.fehler != nil && !ergebnis.zusammenfassung.isEmpty {
+      teile += ["", "===== \(ergebnis.name), abgebrochen =====", ergebnis.zusammenfassung]
     }
     return teile.joined(separator: "\n")
   }
