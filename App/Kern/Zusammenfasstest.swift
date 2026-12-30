@@ -8,14 +8,14 @@ import Foundation
 /// Fakten, darunter Dinge, die sich später ändern. Vorübergehend, wie die anderen Tests.
 enum Zusammenfasstest {
   enum Kandidat: String, CaseIterable, Codable, Sendable, Identifiable {
-    case flaggschiff, schnell, schnellQ3, schnellQ2, schnellQAT, schnellQATGoogle, apple, qwen2B, smollm, lfm3
+    case flaggschiffImChat, schnellImChat, flaggschiff, schnell, schnellQ3, schnellQ2, schnellQAT, schnellQATGoogle, apple, qwen2B, smollm, lfm3
 
     var id: String { rawValue }
 
     /// Bei den Testmodellen der Zusatz in `Modell.versuche`, sonst `nil`.
     var zweck: String? {
       switch self {
-      case .flaggschiff, .schnell, .apple: nil
+      case .flaggschiffImChat, .schnellImChat, .flaggschiff, .schnell, .apple: nil
       case .schnellQ3: "e2bq3"
       case .schnellQ2: "e2bq2"
       case .schnellQAT: "e2bqat"
@@ -25,10 +25,26 @@ enum Zusammenfasstest {
       case .lfm3: "zflfm3"
       }
     }
+
+    /// Die KI hat den Chat schon im Speicher und fasst ihn als nächste Antwort zusammen. So
+    /// soll es später in der App laufen.
+    var imChat: Bool { self == .flaggschiffImChat || self == .schnellImChat }
   }
 
+  /// Was in beiden Wegen gleich verlangt wird.
+  private static let regeln =
+    "Fang mit dem aktuellen Stand und den offenen Punkten an. Halte Namen, Zahlen, Daten, Uhrzeiten, Dateinamen, Entscheidungen und Wünsche genau fest. Wurde etwas später geändert, nenne nur den neuen Stand. Erfinde nichts. Schreib auf Deutsch in Stichpunkten, höchstens 300 Wörter."
+
+  /// Die letzte Frage vor dem Zusammenfassen „direkt aus dem Chat“. Ihre Antwort bringt den
+  /// ganzen Chat in den Speicher, wie im Alltag.
+  static let dank = "Danke, das hilft mir sehr."
+
+  /// Die Bitte im laufenden Chat.
+  static let bitte =
+    "Fasse jetzt unser ganzes Gespräch bis hierher zusammen. Mit der Zusammenfassung sollst du später weiterhelfen können, ohne das Gespräch noch zu kennen. " + regeln + " Benutze kein Werkzeug und schreib nur die Zusammenfassung."
+
   static let anweisung =
-    "Fasse das folgende Gespräch zwischen einem Nutzer und einem Assistenten zusammen. Mit deiner Zusammenfassung soll der Assistent später weiterhelfen können, ohne das Gespräch zu kennen. Halte Namen, Zahlen, Daten, Uhrzeiten, Dateinamen, Entscheidungen, Wünsche und offene Punkte genau fest. Wurde etwas später geändert, nenne nur den neuen Stand. Erfinde nichts. Schreib auf Deutsch in Stichpunkten, höchstens 300 Wörter."
+    "Fasse das folgende Gespräch zwischen einem Nutzer und einem Assistenten zusammen. Mit deiner Zusammenfassung soll der Assistent später weiterhelfen können, ohne das Gespräch zu kennen. " + regeln
 
   /// Höchstens so viele Token je Zusammenfassung.
   static let token = 1200
@@ -122,8 +138,11 @@ enum Zusammenfasstest {
     let kandidat: Kandidat
     let name: String
     var zusammenfassung = ""
-    /// Sekunden mit Laden.
+    /// Sekunden mit Laden, „direkt aus dem Chat“ nur fürs Zusammenfassen.
     var sekunden = 0.0
+    /// Nur „direkt aus dem Chat“: neu gelesene und aus dem Speicher genommene Token.
+    var gelesen: Int? = nil
+    var wiederverwendet: Int? = nil
     var ladezeit: Double? = nil
     var tokenProSekunde: Double? = nil
     /// In wie vielen Stücken gelesen wurde.
@@ -139,7 +158,7 @@ enum Zusammenfasstest {
   }
 
   static func datei(kopf: String, _ ergebnisse: [Ergebnis]) -> String {
-    var teile = [kopf, "", "Fakten gefunden, Sekunden mit Laden, Wörter:"]
+    var teile = [kopf, "", "Fakten gefunden, Sekunden, Wörter. Sekunden mit Laden, „direkt aus dem Chat“ nur fürs Zusammenfassen:"]
     teile += ergebnisse.map {
       if let fehler = $0.fehler { return "\($0.name): Fehler, \(fehler)" }
       return "\($0.name): \($0.gefunden) von \(fakten.count), \(zahl($0.sekunden)) s, \($0.woerter) Wörter"
@@ -147,10 +166,11 @@ enum Zusammenfasstest {
     for ergebnis in ergebnisse where ergebnis.fehler == nil {
       let fehlt = fehlend(ergebnis.zusammenfassung)
       let alt = alteStaende(ergebnis.zusammenfassung)
+      let gelesen = ergebnis.gelesen.map { "\($0) Token neu gelesen, \(ergebnis.wiederverwendet ?? 0) aus dem Speicher" }
       teile += [
         "",
         "===== \(ergebnis.name) =====",
-        "Laden \(ergebnis.ladezeit.map(zahl) ?? "-") s, \(ergebnis.tokenProSekunde.map(zahl) ?? "-") Token/s, in \(ergebnis.stuecke) Stücken",
+        "\(gelesen ?? "Laden \(ergebnis.ladezeit.map(zahl) ?? "-") s, in \(ergebnis.stuecke) Stücken"), \(ergebnis.tokenProSekunde.map(zahl) ?? "-") Token/s",
         "Fehlt: " + (fehlt.isEmpty ? "nichts" : fehlt.joined(separator: ", ")),
         "Alte Stände erwähnt: " + (alt.isEmpty ? "keine" : alt.joined(separator: ", ")),
         "",

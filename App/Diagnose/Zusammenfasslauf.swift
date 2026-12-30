@@ -14,8 +14,8 @@ extension Pruefstand {
   /// Das Lager zu einem Kandidaten. `nil` bei Apples Modell, das gehört zum Gerät.
   func zusammenfassLager(_ kandidat: Zusammenfasstest.Kandidat) -> Modelllager? {
     switch kandidat {
-    case .flaggschiff: betrieb.lager[.mittel]
-    case .schnell: betrieb.lager[.klein]
+    case .flaggschiff, .flaggschiffImChat: betrieb.lager[.mittel]
+    case .schnell, .schnellImChat: betrieb.lager[.klein]
     case .apple: nil
     default: betrieb.versuchslager.first { $0.modell.zweck == kandidat.zweck }
     }
@@ -23,6 +23,8 @@ extension Pruefstand {
 
   func zusammenfassName(_ kandidat: Zusammenfasstest.Kandidat) -> String {
     switch kandidat {
+    case .flaggschiffImChat: "Flaggschiff, direkt aus dem Chat"
+    case .schnellImChat: "Schnell, direkt aus dem Chat"
     case .flaggschiff: "Flaggschiff"
     case .schnell: "Schnell"
     case .schnellQ3: "Schnell Q3"
@@ -78,7 +80,9 @@ extension Pruefstand {
     let was = "Zusammenfassen: \(ergebnis.name)"
     laeuft = was
     do {
-      if kandidat == .apple {
+      if kandidat.imChat {
+        try await zusammenfassenImChat(kandidat, &ergebnis)
+      } else if kandidat == .apple {
         let stuecke = Zusammenfasstest.stuecke(hoechstens: 4500)
         let beginn = ContinuousClock.now
         var bisher: String? = nil
@@ -123,6 +127,47 @@ extension Pruefstand {
     Protokoll.gemeinsam.schreiben(
       "\(was): \(ergebnis.fehler ?? "\(ergebnis.gefunden) von \(Zusammenfasstest.fakten.count) Fakten, \(Int(ergebnis.sekunden)) s")")
     return ergebnis
+  }
+
+  /// Wie im Alltag: Erst antwortet die KI ganz normal im Chat, dann soll sie ihn in der
+  /// nächsten Antwort zusammenfassen. Gemessen wird nur das Zusammenfassen.
+  private func zusammenfassenImChat(
+    _ kandidat: Zusammenfasstest.Kandidat, _ ergebnis: inout Zusammenfasstest.Ergebnis
+  ) async throws {
+    let stufe: Modell.Stufe = kandidat == .flaggschiffImChat ? .mittel : .klein
+    await betrieb.versuchen(nil)
+    await betrieb.entladen(alles: true)
+    let werkzeuge = plugins.werkzeuge(dateien: [])
+    var erster = Auftrag(
+      chat: UUID(), frage: Nachricht(rolle: .ich, text: Zusammenfasstest.dank),
+      anweisung: Anweisungstext.fertig(werkzeuge, eigene: "", fuer: betrieb.aktiv(stufe)?.modell ?? stufe.modell),
+      werkzeuge: werkzeuge, aufrufe: Schritte.aufrufe)
+    erster.verlauf = Zusammenfasstest.verlauf.map { Nachricht(rolle: $0.ich ? .ich : .ki, text: $0.text) }
+    erster.hoechstens = Zusammenfasstest.token
+    let frage = erster
+    let (vorher, gesammelt) = (Textsammler(), Textsammler())
+    let was = "Zusammenfassen: \(ergebnis.name)"
+    let (antwort, sekunden) = try await betrieb.dran("Zusammenfass-Test", stufe) {
+      laeuft = was + ", Chat in den Speicher"
+    } _: { ki in
+      await ki.verwerfen()
+      let ohne: @Sendable (Werkzeugaufruf) async -> String = { _ in "Jetzt kein Werkzeug, antworte direkt." }
+      _ = try await ki.antworten(frage, ausfuehren: ohne) { vorher.nehmen($0) }
+      try Task.checkCancellation()
+      var zweiter = frage
+      zweiter.verlauf += [frage.frage, Nachricht(rolle: .ki, text: vorher.text)]
+      zweiter.frage = Nachricht(rolle: .ich, text: Zusammenfasstest.bitte)
+      await MainActor.run { self.laeuft = was }
+      let beginn = ContinuousClock.now
+      let antwort = try await ki.antworten(zweiter, ausfuehren: ohne) { gesammelt.nehmen($0) }
+      return (antwort, beginn.duration(to: .now) / .seconds(1))
+    }
+    ergebnis.sekunden = sekunden
+    ergebnis.gelesen = antwort.messung?.gelesen
+    ergebnis.wiederverwendet = antwort.messung?.wiederverwendet
+    ergebnis.tokenProSekunde = antwort.messung?.tokenProSekunde
+    ergebnis.zusammenfassung = gesammelt.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if antwort.ende != .fertig { ergebnis.fehler = "Die Zusammenfassung ist nicht fertig geworden" }
   }
 
   /// Ein Stück mit Apples eingebautem Modell. Jedes Mal eine neue Sitzung, sein Gedächtnis ist klein.

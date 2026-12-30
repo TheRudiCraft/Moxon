@@ -20,7 +20,7 @@ struct Zusammenfassseite: View {
     let stand = zentrale.pruefstand
     Abschnittsseite(titel: "Zusammenfass-Test") {
       Text(
-        "Alle bekommen denselben langen Chat und sollen ihn zusammenfassen. Die App zählt, wie viele der \(Zusammenfasstest.fakten.count) Fakten dabei sind. Apples Modell liest in Stücken, weil es sich wenig merken kann."
+        "Alle bekommen denselben langen Chat und sollen ihn zusammenfassen. Die App zählt, wie viele der \(Zusammenfasstest.fakten.count) Fakten dabei sind. Apples Modell liest in Stücken, weil es sich wenig merken kann. „Direkt aus dem Chat“ heißt: Die KI hat den Chat schon im Speicher und wird nur ums Zusammenfassen gebeten, so wie später in der App."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
