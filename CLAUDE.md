@@ -19,7 +19,7 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 
 ## Modelle (Leons Vorgabe vom 26.12.2026, ersetzt alles Frühere)
 - Genau zwei Sprachmodelle: **Schnell** (Gemma 4 E2B) und **Flaggschiff** (Gemma 4 E4B). Kein "Groß" mehr.
-- Festgelegt (Leon, 30.12.2026): beide in Q4_K_M von unsloth, kein QAT, MTP nur beim Denken. Das Hilfsmodell lädt von selbst mit (`Modelllager.nachladen`) und wird mit der KI gelöscht. Andere Gemma-Fassungen kommen nicht zurück, auch nicht im Testchat, erst Leons nachtrainierte Modelle werden wieder verglichen. Beide laufen über llama.cpp.
+- **Endgültig** festgelegt (Leon, 30.12.2026, „zu 100 %“): beide in normalem Q4_K_M von unsloth, kein QAT, MTP nur beim Denken. Das ist kein offenes Thema mehr. Das Hilfsmodell lädt von selbst mit (`Modelllager.nachladen`) und wird mit der KI gelöscht. Andere Gemma-Fassungen kommen nicht zurück, auch nicht im Testchat, erst Leons nachtrainierte Modelle werden wieder verglichen. Beide laufen über llama.cpp.
 - MLX ist raus (Leon, 29.12.2026: „die braucht man nicht mehr“). Ordner alter MLX-Downloads löscht die App beim Start (`Modell.entfernteOrdner`).
 - `swa_full = false`, Kontext mindestens 16.000, besser 32.000 Token. Genauigkeit des Gesprächsspeichers (voll, 8, 5, 4 Bit) entscheidet Leon nach dem Kontext-Test.
 - Keine knappe feste Grenze für Denken und Antwort, der Verlauf wird erst gekürzt, wenn es wirklich eng wird.
