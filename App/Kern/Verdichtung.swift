@@ -8,13 +8,15 @@ import Foundation
 /// Die geladene KI schreibt die Zusammenfassung selbst, nach einer fertigen Antwort, nie mitten in
 /// einer. Danach steht sie in der Anweisung, und die Nachrichten bis dahin fallen aus dem Verlauf.
 enum Verdichtung {
-  /// Ab diesem Anteil des Gesprächsspeichers wird zusammengefasst.
+  /// Ab diesem Anteil des Standard-Gesprächsspeichers wird zusammengefasst.
   static let schwelle = 0.75
   /// Höchstens so viele Token für eine Zusammenfassung.
   static let token = 900
 
-  static func braucht(belegt: Int, kontext: Int) -> Bool {
-    Double(belegt) >= Double(kontext) * schwelle
+  /// `kontext` ist der Standard des Modells. Musste der Speicher für die letzte Antwort darüber
+  /// hinaus wachsen, wird immer zusammengefasst.
+  static func braucht(belegt: Int, kontext: Int, gewachsen: Bool = false) -> Bool {
+    gewachsen || Double(belegt) >= Double(kontext) * schwelle
   }
 
   /// Der Stand, auf dem die Zusammenfassung aufbaut: ihr Text und die Nachrichten danach. Gilt nur,

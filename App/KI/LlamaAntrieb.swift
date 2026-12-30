@@ -225,10 +225,15 @@
 
     private var platz: Int { lauf.map { Int(llama_n_ctx($0)) } ?? 0 }
 
-    /// Verdoppelt den Gesprächsspeicher, solange genug RAM frei ist. Der berechnete Inhalt zieht
-    /// mit um, nur wenn das nicht klappt, wird `bisher` neu gelesen.
-    private func vergroessern(bisher: [Eingabe], bis grenze: Int = Denkwaechter.modellgrenze) throws -> Bool {
-      let neu = min(platz * 2, grenze)
+    /// Vergrößert den Gesprächsspeicher in Schritten, solange genug RAM frei ist: um einen, oder
+    /// gleich um so viele, dass `bedarf` Token hineinpassen. Der berechnete Inhalt zieht mit um,
+    /// nur wenn das nicht klappt, wird `bisher` neu gelesen.
+    private func vergroessern(
+      bisher: [Eingabe], bedarf: Int = 0, bis grenze: Int = Denkwaechter.modellgrenze
+    ) throws -> Bool {
+      let schritt = Denkwaechter.wachsschritt
+      let schritte = max(1, (bedarf - platz + schritt - 1) / schritt)
+      let neu = min(platz + schritte * schritt, grenze)
       guard let daten, let modell, modell.waechst, neu > platz else { return false }
       let groesse = lauf.map { Int(llama_state_seq_get_size_ext($0, 0, 0)) } ?? 0
       let frei = Geraet.ramFrei
@@ -251,6 +256,22 @@
       }
       Protokoll.gemeinsam.schreiben("llama: Gesprächsspeicher jetzt \(platz) Token")
       return platz > alt
+    }
+
+    /// Zurück auf den Standard, wenn eine frühere Antwort mehr gebraucht hat und jetzt wieder alles
+    /// hineinpasst. Der berechnete Inhalt geht dabei verloren und wird neu gelesen.
+    private func verkleinern(auf groesse: Int) throws {
+      guard let daten, let modell, modell.waechst, platz > groesse else { return }
+      let alt = platz
+      entwurf?.abhaengen()
+      llama_free(lauf)
+      lauf =
+        Self.rahmen(daten, groesse: groesse, modell: modell) ?? Self.rahmen(daten, groesse: alt, modell: modell)
+      imSpeicher = []
+      zwischenstand = nil
+      guard lauf != nil else { throw Llamafehler.rechnen }
+      entwurfAnbinden()
+      Protokoll.gemeinsam.schreiben("llama: Gesprächsspeicher wieder \(platz) Token")
     }
 
     private func zustand(flags: llama_state_seq_flags, hoechstens: Int) -> [UInt8]? {
@@ -493,12 +514,18 @@
 
       // Erst wachsen, dann vergessen: Der Verlauf bleibt, bis es wirklich eng wird.
       let alles = auftrag.verlauf.reduce(Gedaechtnis.schaetzung(vorspann: auftrag)) { $0 + zaehlen($1) }
-      while !ohneVorsorge, alles + zaehlen(auftrag.frage) + Gedaechtnis.reserve > platz,
-        try vergroessern(bisher: imSpeicherAlsEingabe, bis: max(modell.kontext, 32_768))
+      let bedarf = alles + zaehlen(auftrag.frage) + Gedaechtnis.reserve
+      if bedarf <= modell.kontext { try verkleinern(auf: modell.kontext) }
+      // Was danach darüber liegt, ist für diese Antwort dazugekommen.
+      let standard = max(platz, modell.kontext)
+      while !ohneVorsorge, bedarf > platz,
+        try vergroessern(bisher: imSpeicherAlsEingabe, bedarf: bedarf, bis: modell.kontextBeiBedarf)
       {}
       var verlauf = Gedaechtnis.behalten(auftrag, kontext: platz) { zaehlen($0) }
       var (frage, marke) = try umsetzen(aufbauen(auftrag, verlauf: verlauf), &chunks)
-      while laenge(frage) > platz - 512, try vergroessern(bisher: imSpeicherAlsEingabe) {}
+      while laenge(frage) > platz - 512,
+        try vergroessern(bisher: imSpeicherAlsEingabe, bedarf: laenge(frage) + 512)
+      {}
       if laenge(frage) > platz - 512, !verlauf.isEmpty {
         verlauf = []
         (frage, marke) = try umsetzen(aufbauen(auftrag, verlauf: []), &chunks)
@@ -564,7 +591,9 @@
           // Die ersten vier Aufrufe gehen immer, weitere nur, solange im Gespräch Platz ist.
           var eng = false
           if aufrufe > Schritte.aufrufeImmer {
-            while imSpeicher.count + Schritte.platzJeSchritt > platz - 512, try vergroessern(bisher: bisher) {}
+            while imSpeicher.count + Schritte.platzJeSchritt > platz - 512,
+              try vergroessern(bisher: bisher, bedarf: imSpeicher.count + Schritte.platzJeSchritt + 512)
+            {}
             eng = imSpeicher.count + Schritte.platzJeSchritt > platz - 512
           }
           // Solange die Werkzeuge arbeiten, ist die Grafikeinheit frei.
@@ -588,7 +617,9 @@
           if aufrufe > auftrag.aufrufe + 2 { break }
           var passend = antwort
           var zusatz = try umsetzen((Gemmaformat.ergebnis(aufruf?.werkzeug ?? "unbekannt", passend), 0), &chunks).0
-          while imSpeicher.count + laenge(zusatz) > platz - 512, try vergroessern(bisher: bisher) {}
+          while imSpeicher.count + laenge(zusatz) > platz - 512,
+            try vergroessern(bisher: bisher, bedarf: imSpeicher.count + laenge(zusatz) + 512)
+          {}
           // Passt es auch dann nicht, lieber ein gekürztes Ergebnis als gar keine Antwort.
           while imSpeicher.count + laenge(zusatz) > platz - 768, passend.count > 1500 {
             passend = Webtext.abschneiden(passend, passend.count * 2 / 3)
@@ -671,7 +702,8 @@
         werte.geraet = Speicherbericht.gemeinsam.grafikbericht
         messung = werte
       }
-      return Antwortergebnis(ende: gesamt.ende, messung: messung, denkende: denkende)
+      return Antwortergebnis(
+        ende: gesamt.ende, messung: messung, denkende: denkende, gewachsen: platz > standard)
     }
 
     private func zusammenfassen(_ verlauf: [Nachricht]) throws -> [Nachricht] {

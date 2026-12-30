@@ -67,6 +67,9 @@ struct Modell: Identifiable, Equatable, Sendable {
 
   /// So groß wird der Gesprächsspeicher beim Laden. llama.cpp vergrößert ihn bei Bedarf.
   var kontext: Int
+  /// So weit wächst llama.cpp höchstens schon vor der Antwort, damit ein langer Verlauf hineinpasst,
+  /// etwa ein Chat aus Schnell, der im Flaggschiff weitergeht.
+  var kontextBeiBedarf: Int { technik == .llama ? max(kontext, 32_768) : kontext }
   /// Darf der Gesprächsspeicher wachsen? Nur der Kontext-Test hält ihn fest.
   var waechst = true
   /// Genauigkeit des Gesprächsspeichers, nur für llama.cpp.

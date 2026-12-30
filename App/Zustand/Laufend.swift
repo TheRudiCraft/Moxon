@@ -57,6 +57,8 @@ final class Laufend {
 
   @ObservationIgnored let puffer = Antwortpuffer()
   @ObservationIgnored var ende = Antwortende.fertig
+  /// Der Gesprächsspeicher musste für diese Antwort wachsen.
+  @ObservationIgnored var gewachsen = false
   @ObservationIgnored var vonHandGestoppt = false
   @ObservationIgnored var rechnet = false
   @ObservationIgnored private var gezeigt = 0

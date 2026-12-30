@@ -57,11 +57,7 @@ final class Gespraech: Identifiable {
   /// Das Versuchsmodell, falls dies der Testchat ist.
   var versuch: Modell? { chat.stufe == .klein ? zentrale.betrieb.versuch?.modell : nil }
 
-  /// So lang darf das Gespräch werden. llama.cpp vergrößert seinen Speicher bei Bedarf.
-  private var kontext: Int {
-    let modell = lager?.modell ?? chat.stufe.modell
-    return modell.technik == .llama ? max(modell.kontext, 32_768) : modell.kontext
-  }
+  private var modell: Modell { lager?.modell ?? chat.stufe.modell }
 
   // MARK: Vorauslesen
 
@@ -242,7 +238,7 @@ final class Gespraech: Identifiable {
   // MARK: Antworten
 
   private func passt(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Bool {
-    return Gedaechtnis.fragePasst(auftrag(frage, nach: verlauf), kontext: kontext)
+    return Gedaechtnis.fragePasst(auftrag(frage, nach: verlauf), kontext: modell.kontextBeiBedarf)
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
@@ -324,14 +320,14 @@ final class Gespraech: Identifiable {
       ergebnis.quellen = laufend.quellen
       if ergebnis.stand == .fertig, ergebnis.text.isEmpty { ergebnis.stand = .fehler("Da kam keine Antwort.") }
       if let fussnote = laufend.fussnote, !ergebnis.text.isEmpty { ergebnis.text += "\n\n" + fussnote }
-      abschliessen(ergebnis, frage: frage)
+      abschliessen(ergebnis, frage: frage, gewachsen: laufend.gewachsen)
     }
   }
 
   /// Einmal wahr für jede neue Nachricht, damit beim Zurückblättern nichts noch einmal hereinfliegt.
   func istFrisch(_ id: UUID) -> Bool { frisch.remove(id) != nil }
 
-  private func abschliessen(_ antwort: Nachricht, frage: Nachricht) {
+  private func abschliessen(_ antwort: Nachricht, frage: Nachricht, gewachsen: Bool) {
     frisch.insert(antwort.id)
     if let stelle = chat.nachrichten.lastIndex(where: { $0.id == antwort.id }) {
       chat.nachrichten[stelle] = antwort
@@ -340,15 +336,17 @@ final class Gespraech: Identifiable {
     laufend = nil
     aufgabe = nil
     sichern()
-    // Nach einer fertigen Antwort, nie mitten in einer: Ist der Speicher fast voll, fasst die KI den
-    // Chat zusammen, bevor die nächste Frage kommt.
+    // Nach einer fertigen Antwort, nie mitten in einer: Musste der Speicher wachsen oder ist er bei
+    // drei Vierteln des Standards, fasst die KI den Chat zusammen, bevor die nächste Frage kommt.
     if antwort.stand == .fertig, versuch == nil, !chat.privat {
       let verdichtet = Verdichtung.stand(
         chat.nachrichten, zusammenfassung: chat.zusammenfassung, bis: chat.zusammenfassungBis)
       let belegt = Verdichtung.belegt(
         verdichtet.offen, zusammenfassung: verdichtet.text,
         vorspann: Gedaechtnis.schaetzung(vorspann: auftrag(frage, nach: [])))
-      if Verdichtung.braucht(belegt: belegt, kontext: kontext) { zusammenfassen(bis: antwort.id) }
+      if Verdichtung.braucht(belegt: belegt, kontext: modell.kontext, gewachsen: gewachsen) {
+        zusammenfassen(bis: antwort.id)
+      }
     }
     zentrale.antwortFertig(self)
     if zentrale.gespraech === self, UIApplication.shared.applicationState == .active,
@@ -399,8 +397,9 @@ final class Gespraech: Identifiable {
           auftrag.hoechstens = Verdichtung.token
           let sammler = Textsammler()
           let ohne: @Sendable (Werkzeugaufruf) async -> String = { _ in "Jetzt kein Werkzeug, antworte direkt." }
-          _ = try await ki.antworten(auftrag, ausfuehren: ohne) { sammler.nehmen($0) }
-          return sammler.text
+          let ergebnis = try await ki.antworten(auftrag, ausfuehren: ohne) { sammler.nehmen($0) }
+          // Halb fertig, etwa beim Verlassen der App: lieber keine als eine mit Lücken.
+          return ergebnis.ende == .gestoppt ? "" : sammler.text
         }
         let zusammenfassung = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !zusammenfassung.isEmpty, chat.nachrichten.contains(where: { $0.id == bis }) {
@@ -418,7 +417,7 @@ final class Gespraech: Identifiable {
     // Passt ein Bild nicht in den Speicher, beschreibt es Apples Modell.
     let frage = try await bilderVorbereiten(frage, laufend)
     let auftrag = auftrag(frage, nach: verlauf)
-    let kontext = self.kontext
+    let kontext = modell.kontextBeiBedarf
     let lage = Pluginlage(
       frage: frage.text,
       gesagt: verlauf.filter { $0.rolle == .ich }.map(\.text).joined(separator: "\n"),
@@ -456,6 +455,7 @@ final class Gespraech: Identifiable {
       if let messung = ergebnis.messung { zentrale.betrieb.merken(
           messung, art: zentrale.betrieb.messart(chat.stufe) + denkart, ende: ergebnis.ende) }
       laufend.ende = ergebnis.ende
+      laufend.gewachsen = laufend.gewachsen || ergebnis.gewachsen
       if ergebnis.denkende == .kontextVoll {
         hinweis = "Der Platz wurde knapp, deshalb hat \(AppInfo.name) früher geantwortet."
       }

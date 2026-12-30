@@ -118,6 +118,8 @@ struct Antwortergebnis: Sendable {
   let messung: Antwortmessung?
   /// Nur, wenn nachgedacht wurde.
   var denkende: Denkende? = nil
+  /// Der Gesprächsspeicher musste für diese Antwort über den Standard hinaus wachsen.
+  var gewachsen = false
 }
 
 enum Antriebsfehler: LocalizedError {

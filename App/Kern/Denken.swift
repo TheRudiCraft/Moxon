@@ -29,6 +29,8 @@ struct Denkwaechter: Sendable {
 
   /// Weiter als das kann das Modell nicht lesen.
   static let modellgrenze = 131_072
+  /// In solchen Schritten wächst der Gesprächsspeicher (Leon, 30.12.2026).
+  static let wachsschritt = 4096
   /// So viel RAM muss frei bleiben, damit das Gespräch weiter wachsen darf.
   static let ramReserve: Int64 = 500_000_000
 

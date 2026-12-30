@@ -544,7 +544,12 @@ if was == "wachsen" {
         + "\(gewachsen)-mal gewachsen, \(ergebnis.ende)")
     sagen(String(puffer.text.suffix(300)))
     pruefen(!puffer.text.isEmpty && ergebnis.ende == .fertig, "Antwort ist fertig geworden")
-    if kontext < 2048 { pruefen(gewachsen > 0, "mitten in der Antwort gewachsen") }
+    if kontext < 2048 {
+      pruefen(gewachsen > 0, "mitten in der Antwort gewachsen")
+      pruefen(ergebnis.gewachsen, "das Nachwachsen steht im Ergebnis")
+    } else {
+      pruefen(!ergebnis.gewachsen, "ohne Nachwachsen steht nichts im Ergebnis")
+    }
     await ki.entladen()
     return puffer.gedanken + "\n---\n" + puffer.text
   }
