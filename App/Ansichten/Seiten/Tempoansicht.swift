@@ -5,7 +5,7 @@
 import SwiftUI
 import UIKit
 
-/// Schnell mit der jetzigen Datei gegen die QAT-Fassung, auf der versteckten Testseite.
+/// Das Flaggschiff in Q4 gegen Q3, auf der versteckten Testseite.
 struct Temposeite: View {
   @Environment(Zentrale.self) private var zentrale
   @State private var einstellung = Tempotest.Einstellung()
@@ -33,14 +33,14 @@ struct Temposeite: View {
   }
 
   private func lager(_ variante: Tempotest.Variante) -> Modelllager? {
-    variante == .qat ? zentrale.betrieb.vergleichslager : zentrale.betrieb.lager[.klein]
+    variante == .q3 ? zentrale.betrieb.vergleichslager : zentrale.betrieb.lager[.mittel]
   }
 
   var body: some View {
     let stand = zentrale.pruefstand
-    Abschnittsseite(titel: "Tempo-Vergleich") {
+    Abschnittsseite(titel: "Q4 gegen Q3") {
       Text(
-        "Vergleicht Schnell, wie es jetzt ist, mit der QAT-Datei, mit denselben Einstellungen. Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis \(Geraetename.der) wieder normal warm ist. Lass die Seite offen und lade \(Geraetename.den) dabei nicht, das Laden macht es warm."
+        "Vergleicht das Flaggschiff, wie es jetzt ist (Q4), mit derselben KI in 3 Bit (Q3), mit denselben Einstellungen. Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis \(Geraetename.der) wieder normal warm ist. Lass die Seite offen und lade \(Geraetename.den) dabei nicht, das Laden macht es warm."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
@@ -51,7 +51,7 @@ struct Temposeite: View {
       }
       Abschnitt(
         titel: "Zuschalten",
-        fuss: "Werkzeuge gilt für die Zug-Aufgabe, die 20 Fragen haben sie immer, der Kontext-Test nie. Beide Fassungen bekommen dieselben Treffer, die Zeit fürs Suchen zählt nicht mit. Mit Denken kommt das erste Wort erst nach den Gedanken."
+        fuss: "Werkzeuge gilt für die Zug-Aufgabe, die 20 Fragen und die Deutsch-Aufgaben haben sie immer, der Kontext-Test nie. Beide Fassungen bekommen dieselben Treffer, die Zeit fürs Suchen zählt nicht mit. Mit Denken kommt das erste Wort erst nach den Gedanken."
       ) {
         Toggle("Werkzeuge", isOn: $einstellung.werkzeuge).disabled(stand.laeuft != nil)
         Toggle("Denken", isOn: $einstellung.denken).disabled(stand.laeuft != nil)
@@ -82,7 +82,7 @@ struct Temposeite: View {
             .disabled(!fehlt.isEmpty)
             .padding(.bottom, 10)
         }
-        Text("Kontext-Test und 20 Fragen dauern viel länger als die Zug-Aufgabe.")
+        Text("Am wichtigsten sind die 20 Fragen und die Deutsch-Aufgaben. Der Kontext-Test dauert am längsten.")
           .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).padding(.bottom, 18)
       }
       if let laufend = stand.zeigt { LaufendeAntwort(laufend: laufend).padding(.bottom, 18) }
@@ -94,20 +94,27 @@ struct Temposeite: View {
           .pickerStyle(.segmented)
           .padding(.bottom, 18)
         }
+        if !bloecke.isEmpty {
+          Button("Alles als Datei teilen") { Teilblatt.datei("Q4-gegen-Q3.txt", gesamtbericht) }
+            .buttonStyle(Hauptknopf())
+            .padding(.bottom, 18)
+        }
         ForEach(bloecke) { block in ergebnis(block) }
       }
     }
     .toolbar {
       if !bloecke.isEmpty {
         ToolbarItem(placement: .topBarTrailing) {
-          Kopierknopf(name: "Ergebnis kopieren") {
-            (["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), \(Geraet.system)"]
-              + bloecke.map { "# \($0.titel)\n" + Tempotest.bericht($0.laeufe) })
-              .joined(separator: "\n\n")
-          }
+          Kopierknopf(name: "Ergebnis kopieren") { gesamtbericht }
         }
       }
     }
+  }
+
+  private var gesamtbericht: String {
+    (["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), \(Geraet.system)"]
+      + bloecke.map { "# \($0.titel)\n" + Tempotest.bericht($0.laeufe) })
+      .joined(separator: "\n\n")
   }
 
   @ViewBuilder

@@ -20,7 +20,8 @@ struct Testseite: View {
         Abschnitt(titel: "Tests", fuss: "Die Stufe wählst du im jeweiligen Test.") {
           Weiter(titel: "Gesamttest (alles auf einmal)") { Gesamttestseite() }
           Weiter(titel: "Kerne-Test (MoE)") { Kerntestseite() }
-          Weiter(titel: "Tempo-Vergleich (QAT)") { Temposeite() }
+          Weiter(titel: "Q4 gegen Q3 (Flaggschiff)") { Temposeite() }
+          Weiter(titel: "Zusammenfass-Test") { Zusammenfassseite() }
           Weiter(titel: "Kontext-Test") { Kontexttestseite(stufe: stufe) }
           Weiter(titel: "20 Fragen") { Fragenseite(stufe: stufe) }
           Weiter(titel: "Darstellung") { Darstellungsseite() }
@@ -367,7 +368,7 @@ private struct Modellabschnitt: View {
     let betrieb = zentrale.betrieb
     Abschnitt(
       titel: "Rechnen",
-      fuss: "Gilt für alle Chats, den normalen und den Testchat, und den Tempo-Vergleich. Bleibt auch "
+      fuss: "Gilt für alle Chats, den normalen und den Testchat, und den Vergleich Q4 gegen Q3. Bleibt auch "
         + "nach einem Neustart. Der Kontext-Test wählt seine Genauigkeit weiter selbst. Auto und Voll sind wie immer: Grafikeinheit mit 4 Kernen, bei MoE-Modellen der Prozessor mit allen Kernen. "
         + "Bei GPU müssen bei MoE auch die Experten in den RAM, große Modelle laden dann wohl nicht oder "
         + "die App stürzt ab."
@@ -441,7 +442,7 @@ private struct Modellabschnitt: View {
         if let lager = betrieb.lager[stufe] { Dateizeile(name: stufe.name, lager: lager) }
         if let lager = betrieb.bildlager(stufe) { Dateizeile(name: "\(stufe.name), Bildteil", lager: lager) }
       }
-      Dateizeile(name: "Schnell zum Vergleich (QAT)", lager: betrieb.vergleichslager)
+      Dateizeile(name: "Flaggschiff in Q3 zum Vergleich", lager: betrieb.vergleichslager)
     }
     Abschnitt(
       titel: "MTP-Test",

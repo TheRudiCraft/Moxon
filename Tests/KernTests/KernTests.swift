@@ -270,10 +270,10 @@ final class SonstigeTests: XCTestCase {
   /// Jede Datei braucht ihren eigenen Ordner und ihren eigenen Download-Namen.
   func testKeineZweiDownloadsUnterEinemNamen() {
     let stufen = Modell.Stufe.allCases.map(\.modell)
-    let alle = stufen + stufen.compactMap(\.bildteil) + [Modell.kleinQAT] + Modell.versuche
-    // Die QAT-Fassung steht zweimal in der Liste, die App hat für sie nur ein Lager.
+    let alle = stufen + stufen.compactMap(\.bildteil) + Modell.versuche
+    // Q4 und Q3 teilen sich ein Hilfsmodell, die App hat dafür nur ein Lager.
     let einmal = Dictionary((alle + alle.compactMap(\.hilfsmodell)).map { ($0.kennung, $0) }) { a, _ in a }.values
-    XCTAssertEqual(einmal.filter { $0.zweck == "mtp" }.count, 4)
+    XCTAssertEqual(einmal.filter { $0.zweck == "mtp" }.count, 2)
     let namen = Dictionary(grouping: einmal, by: \.lagerzusatz)
     XCTAssertEqual(namen.filter { $0.value.count > 1 }.mapValues { $0.map(\.name).sorted() }, [:])
     // Unter diesem Namen laufen die Downloads auf Leons iPhone, ein laufender ginge sonst verloren.
@@ -370,6 +370,23 @@ final class KerntestTests: XCTestCase {
     for stueck in ["Kopf", "[5 Bit, FALSCH]", "Um 10:17 Uhr", "Erste Antwort", "Zahlen merken", "2 Kerne, Voll, Runde 1"] {
       XCTAssertTrue(datei.contains(stueck), stueck)
     }
+  }
+
+  func testZusammenfassTest() {
+    // Das Gespräch selbst enthält jeden Fakt, sonst könnte ihn niemand finden.
+    let alles = Zusammenfasstest.gespraechstext(Zusammenfasstest.verlauf)
+    XCTAssertEqual(Zusammenfasstest.fehlend(alles), [])
+    // Eine leere oder falsche Zusammenfassung findet nichts.
+    XCTAssertEqual(Zusammenfasstest.fehlend("Es ging um eine Feier.").count, Zusammenfasstest.fakten.count)
+    XCTAssertEqual(Zusammenfasstest.alteStaende("Termin 21. März, 24 Gäste, Budget 600 €, Zitronenkuchen."), [])
+    XCTAssertEqual(
+      Zusammenfasstest.alteStaende("Termin 14. März, 18 Gäste, 450 €, Schokotorte."),
+      ["14. März", "18 Gäste", "450 €", "Schokotorte"])
+    // Die Stücke für Apple sind klein genug und zusammen das ganze Gespräch.
+    let stuecke = Zusammenfasstest.stuecke(hoechstens: 4500)
+    XCTAssertGreaterThan(stuecke.count, 2)
+    XCTAssertEqual(stuecke.joined(separator: "\n\n"), alles)
+    XCTAssertTrue(stuecke.allSatisfy { $0.count < 5500 })
   }
 
   func testSiegerNurOhneUeberschneidung() {

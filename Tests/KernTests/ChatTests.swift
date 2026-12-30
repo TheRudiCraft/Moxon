@@ -477,14 +477,14 @@ final class TempotestTests: XCTestCase {
     XCTAssertEqual(alles.name(.fragen), "tempo.fragen.denken", "die 20 Fragen haben immer Werkzeuge")
     XCTAssertEqual(alles.titel(.zug), "Zug-Aufgabe, mit Werkzeugen, mit Denken")
     let namen = Tempotest.Aufgabe.allCases.flatMap { a in Tempotest.Einstellung.alle(a).map { $0.name(a) } }
-    XCTAssertEqual(namen.count, 16)
+    XCTAssertEqual(namen.count, 20)
     XCTAssertEqual(Set(namen).count, namen.count)
   }
 
   func testAbwechselnd() {
     XCTAssertEqual(
       Tempotest.reihenfolge().map { "\($0.variante.rawValue)\($0.nummer)" },
-      ["jetzt1", "qat1", "qat2", "jetzt2", "jetzt3", "qat3"])
+      ["q41", "q31", "q32", "q42", "q43", "q33"])
   }
 
   func testMittlererWert() {
@@ -501,7 +501,7 @@ final class TempotestTests: XCTestCase {
   func testTabelle() {
     var laeufe: [Tempotest.Lauf] = []
     for (nummer, tempo) in [20.0, 22, 30].enumerated() {
-      var lauf = Tempotest.Lauf(variante: .jetzt, teil: "Mit Anzeige", nummer: nummer + 1)
+      var lauf = Tempotest.Lauf(variante: .q4, teil: "Mit Anzeige", nummer: nummer + 1)
       lauf[.tempo] = tempo
       lauf[.richtig] = nummer == 0 ? 0 : 1
       lauf.waermeStart = nummer == 2 ? "leicht warm" : "normal"
@@ -511,11 +511,11 @@ final class TempotestTests: XCTestCase {
     XCTAssertEqual(zeilen.first, .init(name: "Token pro s", werte: ["22,0", "-"]))
     XCTAssertTrue(zeilen.contains(.init(name: "Antwort richtig", werte: ["2 von 3", "-"])))
     XCTAssertEqual(zeilen.last, .init(name: "Warm gestartet", werte: ["1 von 3", "-"]))
-    XCTAssertTrue(Tempotest.bericht(laeufe).contains("Jetzt, Lauf 3, Gerät vorher leicht warm"))
+    XCTAssertTrue(Tempotest.bericht(laeufe).contains("Q4 (jetzt), Lauf 3, Gerät vorher leicht warm"))
   }
 
   func testZeitenJeToken() {
-    var lauf = Tempotest.Lauf(variante: .qat, teil: "8K", nummer: 1)
+    var lauf = Tempotest.Lauf(variante: .q3, teil: "8K", nummer: 1)
     var messung = Antwortmessung(bisErstesWort: 1, schreibdauer: 1, token: 10, gelesen: 0, wiederverwendet: 0)
     messung.zeiten = .init(rechnen: 0.3, wahl: 0.02, uebergabe: 0.001, token: 10, grafikwahl: 0)
     lauf.dazu(messung)

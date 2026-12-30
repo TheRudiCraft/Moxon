@@ -52,18 +52,18 @@ final class KIBetrieb {
   let lager: [Modell.Stufe: Modelllager]
   /// Die Bildteile für llama.cpp, eigene Dateien.
   private let bildablagen: [Modell.Stufe: Modelllager]
-  /// Die QAT-Fassung von Schnell, nur für den Vergleich auf der Testseite.
+  /// Das Flaggschiff in Q3, nur für den Vergleich auf der Testseite.
   let vergleichslager: Modelllager
-  /// Steht nur während eines Vergleichs: Schnell rechnet dann mit der QAT-Fassung.
+  /// Steht nur während eines Vergleichs: Das Flaggschiff rechnet dann in Q3.
   @ObservationIgnored var vergleicht = false
   /// Die Versuchsmodelle für den Testchat.
   let versuchslager: [Modelllager]
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
-  /// MTP-Test: die vier Gemma-Dateien, je mit dem Lager für Googles Hilfsmodell.
+  /// MTP-Test: die Gemma-Dateien, je mit dem Lager für Googles Hilfsmodell.
   let mtpPaare: [(modell: Modelllager, hilfe: Modelllager)]
-  /// Von der Testseite: Im Testchat dieser vier rechnet das Hilfsmodell mit.
+  /// Von der Testseite: Im Testchat dieser Dateien rechnet das Hilfsmodell mit.
   var mtp: Bool = UserDefaults.standard.object(forKey: "test.mtp") as? Bool ?? true {
     didSet { UserDefaults.standard.set(mtp, forKey: "test.mtp") }
   }
@@ -185,7 +185,7 @@ final class KIBetrieb {
   }
   /// Was für diese Stufe wirklich geladen wird.
   private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
-    if vergleicht && stufe == .klein { return vergleichslager }
+    if vergleicht && stufe == .mittel { return vergleichslager }
     if stufe == .klein, let versuch { return versuch }
     return lager[stufe]
   }
@@ -238,22 +238,18 @@ final class KIBetrieb {
       try? FileManager.default.removeItem(at: Ordner.modelle.appending(path: name))
     }
     // Ein Lager je Datei: Zwei für denselben Ordner würden sich beim Download in die Quere kommen.
-    let qat = Modelllager(.kleinQAT)
-    vergleichslager = qat
-    versuchslager = Modell.versuche.map { $0.kennung == qat.modell.kennung ? qat : Modelllager($0) }
+    let q3 = Modelllager(.mittelQ3)
+    vergleichslager = q3
+    versuchslager = Modell.versuche.map { $0.kennung == q3.modell.kennung ? q3 : Modelllager($0) }
     lager = Dictionary(uniqueKeysWithValues: Modell.Stufe.allCases.map { ($0, Modelllager($0.modell)) })
     bildablagen = Dictionary(
       uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
         stufe.modell.bildteil.map { (stufe, Modelllager($0)) }
       })
     var paare: [(modell: Modelllager, hilfe: Modelllager)] = []
-    // Als eigene Konstante: ein Block darf hier noch nicht auf `self` zugreifen.
-    let versuche = versuchslager
-    let gemma = [lager[.klein], lager[.mittel], qat]
-      + ["e4bqat", "e4bqatg"].map { zweck in versuche.first { $0.modell.zweck == zweck } }
-    for lager in gemma.compactMap({ $0 }) {
+    for lager in [lager[.klein], lager[.mittel], q3].compactMap({ $0 }) {
       guard let hilfe = lager.modell.hilfsmodell else { continue }
-      // Beide E4B-QAT-Dateien teilen sich ein Hilfsmodell, je Datei darf es nur ein Lager geben.
+      // Q4 und Q3 teilen sich ein Hilfsmodell, je Datei darf es nur ein Lager geben.
       let schonDa = paare.first { $0.hilfe.modell.kennung == hilfe.kennung }?.hilfe
       paare.append((lager, schonDa ?? Modelllager(hilfe)))
     }

@@ -21,6 +21,8 @@ final class Pruefstand {
   var kernpruefungen: [String: [Kerntest.Pruefung]] = [:]
   /// Stand des Gesamttests, siehe Gesamtlauf.swift.
   var gesamtstand: Gesamttest.Stand?
+  /// Ergebnisse des Zusammenfass-Tests, siehe Zusammenfasslauf.swift.
+  var zusammenfassungen: [Zusammenfasstest.Ergebnis] = []
   /// Ergebnisse je Stufe.
   private var kontexte: [String: [Kontexttest.Ergebnis]] = [:]
   private var antworten: [String: [Testfrage.Ergebnis]] = [:]
@@ -51,6 +53,7 @@ final class Pruefstand {
         tempolaeufe[name] = lesen(name) ?? []
       }
     }
+    zusammenfassungen = lesen("zusammenfasstest") ?? []
     nachAbsturz()
   }
 
@@ -383,7 +386,7 @@ final class Merkliste: @unchecked Sendable {
   }
 }
 
-/// Suchergebnisse, die sich beide Fassungen beim Tempo-Vergleich teilen.
+/// Suchergebnisse, die sich beide Fassungen beim Vergleich Q4 gegen Q3 teilen.
 final class Suchvorrat: @unchecked Sendable {
   private let sperre = NSLock()
   private var inhalt: [String: String] = [:]

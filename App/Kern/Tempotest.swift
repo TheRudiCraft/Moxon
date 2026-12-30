@@ -4,19 +4,19 @@
 
 import Foundation
 
-/// Vergleicht zwei Fassungen von Schnell unter denselben Bedingungen: Tempo, Speicher und
-/// Antworten. Jeder Lauf dreimal, gezeigt wird der mittlere Wert.
+/// Vergleicht das Flaggschiff mit seiner 3-Bit-Datei unter denselben Bedingungen: Tempo, Speicher
+/// und Antworten. Jeder Lauf dreimal, gezeigt wird der mittlere Wert.
 enum Tempotest {
   enum Variante: String, CaseIterable, Codable, Sendable, Identifiable {
-    case jetzt, qat
+    case q4, q3
 
     var id: String { rawValue }
-    var name: String { self == .jetzt ? "Jetzt" : "QAT" }
-    var modell: Modell { self == .jetzt ? .kleinLlama : .kleinQAT }
+    var name: String { self == .q4 ? "Q4 (jetzt)" : "Q3" }
+    var modell: Modell { self == .q4 ? .mittelLlama : .mittelQ3 }
   }
 
   enum Aufgabe: String, CaseIterable, Codable, Sendable, Identifiable {
-    case zug, kontext, fragen
+    case zug, kontext, fragen, deutsch
 
     var id: String { rawValue }
     var name: String {
@@ -24,6 +24,7 @@ enum Tempotest {
       case .zug: "Zug-Aufgabe"
       case .kontext: "Kontext-Test"
       case .fragen: "20 Fragen"
+      case .deutsch: "Deutsch-Aufgaben"
       }
     }
   }
@@ -36,8 +37,8 @@ enum Tempotest {
     var werkzeuge = false
     var denken = false
 
-    /// Die Werkzeuge lassen sich nur bei der Zug-Aufgabe zuschalten. Die 20 Fragen haben sie
-    /// immer, der Kontext-Test nie.
+    /// Die Werkzeuge lassen sich nur bei der Zug-Aufgabe zuschalten. Die 20 Fragen und die
+    /// Deutsch-Aufgaben haben sie immer, der Kontext-Test nie.
     func fuer(_ aufgabe: Aufgabe) -> Einstellung {
       var passend = self
       if aufgabe != .zug { passend.werkzeuge = false }
@@ -71,6 +72,17 @@ enum Tempotest {
   static let zugfrage =
     "Zwei Städte liegen 420 km auseinander. Um 8:00 Uhr fährt in A ein Zug los, mit 90 km/h Richtung B. Um 8:30 Uhr fährt in B ein Zug los, mit 120 km/h Richtung A. Um wie viel Uhr treffen sie sich und wie weit von A entfernt? Erklär den Rechenweg."
 
+  /// Zum Lesen: Hier sieht man, ob das Deutsch bei weniger Bits schlechter wird.
+  static let deutschfragen = [
+    "Irgendwie ist gerade alles doof.",
+    "Schreib mir eine Kündigung für mein Fitnessstudio.",
+    "Die Chinesische Mauer sieht man ja vom Mond aus. Schreib mir dazu zwei Sätze für mein Referat.",
+    "Erklär mir, warum der Himmel blau ist, so dass ein Kind es versteht.",
+    "Schreib eine kurze E-Mail an meine Vermieterin, weil die Heizung seit zwei Tagen kalt ist.",
+    "Schreib eine Python-Funktion, die prüft, ob ein Wort ein Palindrom ist, und erklär sie kurz.",
+    "Ein Schläger und ein Ball kosten zusammen 1,10 €. Der Schläger kostet 1 € mehr als der Ball. Was kostet der Ball?",
+  ]
+
   /// Nur für die mitgelieferte Frage: gegen 10:17 Uhr, rund 206 km von A.
   static func zugRichtig(_ antwort: String) -> Bool {
     // In Formeln steht das Komma oft als {,}.
@@ -81,7 +93,7 @@ enum Tempotest {
   /// Abwechselnd in beide Richtungen, damit keine Fassung immer auf dem wärmeren iPhone läuft.
   static func reihenfolge(laeufe: Int = laeufe) -> [(variante: Variante, nummer: Int)] {
     (1...laeufe).flatMap { nummer in
-      (nummer % 2 == 1 ? [Variante.jetzt, .qat] : [.qat, .jetzt]).map { (variante: $0, nummer: nummer) }
+      (nummer % 2 == 1 ? [Variante.q4, .q3] : [.q3, .q4]).map { (variante: $0, nummer: nummer) }
     }
   }
 

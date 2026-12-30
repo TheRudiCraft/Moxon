@@ -47,7 +47,7 @@ let hauptmodell: Modell =
 let vorlage = Anweisung.notrufsatz(
   try String(
     contentsOfFile: ProcessInfo.processInfo.environment["ANWEISUNG"] ?? "App/Texte/Anweisung.txt", encoding: .utf8),
-  woertlich: !mittelVerlangt && !CommandLine.arguments.contains { ["mittel", "mittelqat", "e4bqat", "e4b"].contains($0) })
+  woertlich: !mittelVerlangt && !CommandLine.arguments.contains { ["mittel", "e4b"].contains($0) })
 let anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date())
 let suche = Werkzeugliste.websuche
 /// Was in der App von Anfang an eingeschaltet ist.
@@ -436,8 +436,6 @@ if was == "mtp" {
   var modell: Modell
   switch CommandLine.arguments[3] {
   case "mittel": modell = .mittelLlama
-  case "qat": modell = .kleinQAT
-  case "mittelqat": modell = Modell.versuche.first { $0.zweck == "e4bqat" }!
   default: modell = .kleinLlama
   }
   let datei = ordner.appending(path: modell.hilfsmodell!.dateien[0].name)
@@ -946,7 +944,7 @@ if was == "freiraum" {
 
 if was == "fragen" {
   let wahl = CommandLine.arguments[3]
-  var modell = wahl == "mittel" ? Modell.mittelLlama : wahl == "qat" ? Modell.kleinQAT : Modell.kleinLlama
+  var modell = wahl == "mittel" ? Modell.mittelLlama : Modell.kleinLlama
   modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   sagen("== 20 Fragen, \(modell.name)")
   let ki = try await laden(modell)
@@ -992,7 +990,7 @@ if was == "fragen" {
 // Die Zug-Aufgabe mit den Zeiten je Token, einmal mit der gewohnten Wortauswahl und einmal mit
 // der Auswahl im Rechengang. Rechnet hier auf dem Prozessor, also nur die Wortauswahl zählt.
 if was == "tempo" {
-  var modell = CommandLine.arguments[3] == "qat" ? Modell.kleinQAT : Modell.kleinLlama
+  var modell = Modell.kleinLlama
   modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   sagen("== Tempo, \(modell.dateien[0].name)")
   let ki = try await laden(modell)
