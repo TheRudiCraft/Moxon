@@ -21,7 +21,15 @@ ERGEBNIS="$ORDNER/ergebnis.txt"
 [ "$(uname)" = Darwin ] && xattr -d com.apple.quarantine "$SD" 2>/dev/null
 chmod +x "$SD" || exit 1
 
+# BILDTEIL=q8 nimmt für LLaDA die normale 8-Bit-Datei statt der gepackten.
+BILDTEIL="${BILDTEIL:-nvfp4}"
+
 liste() {
+  [ "$1" = LLADA ] && [ "$BILDTEIL" = q8 ] && { roh LLADA | sed "s|^llada.gguf .*|llada-q8.gguf 6951851424 101d85567805858b12583a1b9647568c163aa843140cee68c31c2d4d893a434f https://huggingface.co/fszontagh/LLaDA-Image-Turbo-GGUF/resolve/73e2e2adecb76bcf1f89fc37a636912c551349a9/llada-image-turbo-q8_0.gguf|"; return; }
+  roh "$1"
+}
+
+roh() {
   case "$1" in
     FLUX) cat <<'LISTE'
 flux.gguf 2604311104 0b25d143c8469b342bc5af3bce92b783bf6b0636d285f7b2f75e38af63af9a15 https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF/resolve/a09d5bb51ac4000ccd9643d10e9db3ed14200508/flux-2-klein-4b-Q4_K_M.gguf
@@ -75,7 +83,8 @@ lauf() {
     args+=(--diffusion-model "$D/flux.gguf" --llm "$D/flux-text.gguf" --vae "$D/flux-vae.safetensors")
   else
     conn=llada-conn.safetensors; [ -n "$vorlage" ] && conn=llada-conn-edit.safetensors
-    args+=(--diffusion-model "$D/llada.gguf" --llm "$D/llada-text.gguf" --vae "$D/llada-vae.safetensors"
+    datei=llada.gguf; [ "$BILDTEIL" = q8 ] && datei=llada-q8.gguf
+    args+=(--diffusion-model "$D/$datei" --llm "$D/llada-text.gguf" --vae "$D/llada-vae.safetensors"
       --tokenizer "$D/llada-tokenizer.json" --embeddings-connectors "$D/$conn" --max-vram "${MAXVRAM:-4}")
   fi
   [ -n "$vorlage" ] && args+=(-r "$vorlage")
@@ -94,7 +103,7 @@ lauf() {
     ram="?"
     rss=$(awk -F': ' '/Maximum resident set size/ {printf "%.1f", $2/1048576}' "$log")
   fi
-  stand=ok; { [ $code -eq 0 ] && [ -s "$bild" ]; } || { stand="FEHLER $code"; tail -25 "$log"; }
+  stand=ok; { [ $code -eq 0 ] && [ -s "$bild" ]; } || { stand="FEHLER $code"; grep -vE "^[[:space:]]" "$log" | grep -vE "Command terminated" | tail -40; }
   echo "$modell $name: $stand, $sekunden s, Speicher $ram GB (mit eingeblendeten Dateien $rss GB)" | tee -a "$ERGEBNIS"
 }
 
