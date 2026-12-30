@@ -1,0 +1,27 @@
+# Moxon Code: Modellwahl (Stand 30.12.2026, erste Recherche, noch nichts gebaut)
+
+Ein Programm wie Claude Code auf dem Mac, mit eigenen Modellen. Rahmen aus `Desktop.md`. Messziel:
+läuft auf dem MacBook Air M1 mit 8 GB, ohne dass das System stark nachhakt (Leons Vorgabe).
+
+## Die großen Code-Modelle aus dem ersten Plan
+
+| Modell | Größe | Lizenz | 
+| --- | --- | --- |
+| North Mini Code (Cohere) | 30B, 3B aktiv | Apache 2.0 |
+| Laguna XS 2.1 (Poolside, Nachfolger von XS.2) | 33B, 3B aktiv | OpenMDW-1.1, kommerziell frei |
+
+Beide sind als Q4 rund 18 bis 20 GB groß, Poolside nennt 36 GB RAM. Für 8 GB taugen sie nicht: Liegen
+die Experten auf der SSD, müsste je Token rund 1,5 bis 2 GB gelesen werden (geschätzt aus 3 Milliarden
+aktiven Parametern, nicht gemessen). MiniCPM5 15B kam auf dem iPhone so nur auf 2,5 bis 3,8 Token/s.
+Sie passen als Angebot für Macs ab 32 GB.
+
+## Für 8 GB
+
+Kandidaten sind kleine dichte Modelle. Verglichen wird mit ausgeführten Aufgaben
+(Workflow `Codetest`, `Pruefung/code/aufgaben.py`): 9 in Python, 3 in Swift, je dreimal. Ergebnisse
+kommen hier dazu. Der Test misst kurze Aufgaben, nicht das Arbeiten in einem Projekt mit Werkzeugen.
+
+## Offen (entscheidet Leon)
+
+- Ob Moxon Code überhaupt auf 8 GB laufen soll oder erst ab 16 GB Sinn hat.
+- Ob es eine eigene App ist oder ein Modus in Moxon.
