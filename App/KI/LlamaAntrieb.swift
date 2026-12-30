@@ -360,8 +360,11 @@
 
     /// Nur zum Prüfen: Wie weit liegen die Rechenwerte nach dem Zurückladen eines Stands von den
     /// frisch gerechneten weg? Zum Vergleich dasselbe in kleineren Stücken gerechnet, das ist reine
-    /// Rundung. Gibt je den größten Abstand über alle Wörter und ob dasselbe Wort vorne liegt.
-    func standProbe(_ text: String) throws -> (rundung: Float, geladen: Float, gleichesWort: Bool, token: Int) {
+    /// Rundung. Gibt je den größten Abstand über alle Wörter, dasselbe für die Wahrscheinlichkeiten
+    /// (Anteil, der anders verteilt ist, 0 bis 1) und ob dasselbe Wort vorne liegt.
+    func standProbe(_ text: String) throws -> (
+      rundung: Float, geladen: Float, rundungAnteil: Float, geladenAnteil: Float, gleichesWort: Bool, token: Int
+    ) {
       let ids = zerlegen(text, besonders: true)
       let teil = ids.count - 20
       guard teil > 600, let woerter else { throw Llamafehler.rechnen }
@@ -371,6 +374,15 @@
       }
       func abstand(_ a: [Float], _ b: [Float]) -> Float { zip(a, b).map { abs($0 - $1) }.max() ?? .infinity }
       func vorne(_ a: [Float]) -> Int? { a.indices.max { a[$0] < a[$1] } }
+      func verteilung(_ a: [Float]) -> [Float] {
+        let hoechster = a.max() ?? 0
+        let roh = a.map { exp($0 - hoechster) }
+        let summe = roh.reduce(0, +)
+        return roh.map { $0 / summe }
+      }
+      func anteil(_ a: [Float], _ b: [Float]) -> Float {
+        zip(verteilung(a), verteilung(b)).reduce(0) { $0 + abs($1.0 - $1.1) } / 2
+      }
       defer { (zwischenstand, start) = (nil, nil) }
 
       vergessen()
@@ -392,7 +404,9 @@
       try rechnen(Array(ids[teil...]))
       let ausStand = try werte()
       vergessen()
-      return (abstand(frisch, gestueckelt), abstand(frisch, ausStand), vorne(frisch) == vorne(ausStand), ids.count)
+      return (
+        abstand(frisch, gestueckelt), abstand(frisch, ausStand), anteil(frisch, gestueckelt), anteil(frisch, ausStand),
+        vorne(frisch) == vorne(ausStand), ids.count)
     }
 
     /// Wozu eine Datei gehört. Mit der App-Version, weil sich mit ihr llama.cpp ändern kann.

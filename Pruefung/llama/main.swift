@@ -269,7 +269,10 @@ if was == "start" {
   let probe = try await ki.standProbe(system + "\n\n" + lang + " " + wissen)
   sagen("\(probe.token) Token, Abstand durch andere Stückelung \(probe.rundung), nach dem Zurückladen \(probe.geladen)")
   pruefen(probe.gleichesWort, "nach dem Zurückladen liegt dasselbe Wort vorne")
-  pruefen(probe.geladen <= max(probe.rundung * 4, 0.05), "Abweichung nur so groß wie Rundung")
+  // Die größten Abstände der Rohwerte treffen oft Wörter, die nie gewählt werden. Es zählt, wie
+  // viel Wahrscheinlichkeit sich verschiebt: höchstens 2 Prozent.
+  sagen("Anders verteilt: durch Stückelung \(probe.rundungAnteil), nach dem Zurückladen \(probe.geladenAnteil)")
+  pruefen(probe.geladenAnteil <= max(probe.rundungAnteil * 4, 0.02), "Wahrscheinlichkeiten fast gleich")
 
   sagen("\n== Frisch gerechnet")
   let (frisch, f) = try await fragen(ki, frage(wissen))
