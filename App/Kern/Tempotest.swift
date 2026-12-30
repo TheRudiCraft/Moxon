@@ -4,15 +4,32 @@
 
 import Foundation
 
-/// Vergleicht das Flaggschiff mit seiner 3-Bit-Datei unter denselben Bedingungen: Tempo, Speicher
-/// und Antworten. Jeder Lauf dreimal, gezeigt wird der mittlere Wert.
+/// Vergleicht eine Stufe mit ihrer Datei in anderer Genauigkeit unter denselben Bedingungen: Tempo,
+/// Speicher und Antworten. Jeder Lauf dreimal, gezeigt wird der mittlere Wert.
 enum Tempotest {
   enum Variante: String, CaseIterable, Codable, Sendable, Identifiable {
-    case q4, q3
+    case q4, q3, q5
 
     var id: String { rawValue }
-    var name: String { self == .q4 ? "Q4 (jetzt)" : "Q3" }
-    var modell: Modell { self == .q4 ? .mittelLlama : .mittelQ3 }
+    var name: String { self == .q4 ? "Q4 (jetzt)" : rawValue.uppercased() }
+  }
+
+  /// Welche Stufe verglichen wird: das Flaggschiff mit 3 Bit oder Schnell mit 5 Bit.
+  enum Paar: String, CaseIterable, Codable, Sendable, Identifiable {
+    case flaggschiff, schnell
+
+    var id: String { rawValue }
+    var stufe: Modell.Stufe { self == .flaggschiff ? .mittel : .klein }
+    var varianten: [Variante] { [.q4, self == .flaggschiff ? .q3 : .q5] }
+    var name: String { "\(stufe.name): Q4 gegen \(varianten[1].name)" }
+
+    func modell(_ variante: Variante) -> Modell {
+      switch variante {
+      case .q4: stufe.modell
+      case .q3: .mittelQ3
+      case .q5: .kleinQ5
+      }
+    }
   }
 
   enum Aufgabe: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -36,6 +53,7 @@ enum Tempotest {
     var aufGrafik = false
     var werkzeuge = false
     var denken = false
+    var paar = Paar.flaggschiff
 
     /// Die Werkzeuge lassen sich nur bei der Zug-Aufgabe zuschalten. Die 20 Fragen und die
     /// Deutsch-Aufgaben haben sie immer, der Kontext-Test nie.
@@ -48,22 +66,22 @@ enum Tempotest {
     /// Unter diesem Namen liegen die Ergebnisse, ohne Zusätze wie bei den früheren Messungen.
     func name(_ aufgabe: Aufgabe) -> String {
       let e = fuer(aufgabe)
-      return "tempo." + aufgabe.rawValue + (e.aufGrafik ? ".grafik" : "") + (e.werkzeuge ? ".werkzeuge" : "")
+      return "tempo." + (e.paar == .schnell ? "schnell." : "") + aufgabe.rawValue + (e.aufGrafik ? ".grafik" : "") + (e.werkzeuge ? ".werkzeuge" : "")
         + (e.denken ? ".denken" : "")
     }
 
     func titel(_ aufgabe: Aufgabe) -> String {
       let e = fuer(aufgabe)
-      return aufgabe.name + (e.werkzeuge ? ", mit Werkzeugen" : "") + (e.denken ? ", mit Denken" : "")
+      return "\(e.paar.stufe.name): " + aufgabe.name + (e.werkzeuge ? ", mit Werkzeugen" : "") + (e.denken ? ", mit Denken" : "")
         + (e.aufGrafik ? ", Auswahl auf der Grafikeinheit" : "")
     }
 
     /// Alle Kombinationen, die es für eine Aufgabe gibt.
-    static func alle(_ aufgabe: Aufgabe) -> [Einstellung] {
+    static func alle(_ aufgabe: Aufgabe, _ paar: Paar = .flaggschiff) -> [Einstellung] {
       let janein = [false, true]
       return janein.flatMap { grafik in
         (aufgabe == .zug ? janein : [false]).flatMap { werkzeuge in
-          janein.map { Einstellung(aufGrafik: grafik, werkzeuge: werkzeuge, denken: $0) }
+          janein.map { Einstellung(aufGrafik: grafik, werkzeuge: werkzeuge, denken: $0, paar: paar) }
         }
       }
     }
@@ -91,9 +109,9 @@ enum Tempotest {
   }
 
   /// Abwechselnd in beide Richtungen, damit keine Fassung immer auf dem wärmeren iPhone läuft.
-  static func reihenfolge(laeufe: Int = laeufe) -> [(variante: Variante, nummer: Int)] {
+  static func reihenfolge(_ paar: Paar = .flaggschiff, laeufe: Int = laeufe) -> [(variante: Variante, nummer: Int)] {
     (1...laeufe).flatMap { nummer in
-      (nummer % 2 == 1 ? [Variante.q4, .q3] : [.q3, .q4]).map { (variante: $0, nummer: nummer) }
+      (nummer % 2 == 1 ? paar.varianten : paar.varianten.reversed()).map { (variante: $0, nummer: nummer) }
     }
   }
 
@@ -208,16 +226,16 @@ enum Tempotest {
 
   struct Zeile: Equatable {
     let name: String
-    /// Je Fassung in der Reihenfolge von `Variante.allCases`.
+    /// Je Fassung in der Reihenfolge von `Paar.varianten`.
     let werte: [String]
   }
 
   /// Die Tabelle für einen Teil: je Wert der mittlere über alle Läufe ohne Fehler.
-  static func zeilen(_ laeufe: [Lauf], teil: String) -> [Zeile] {
+  static func zeilen(_ laeufe: [Lauf], teil: String, paar: Paar = .flaggschiff) -> [Zeile] {
     let passend = laeufe.filter { $0.teil == teil }
     var zeilen: [Zeile] = []
     for wert in Wert.allCases {
-      let spalten = Variante.allCases.map { variante -> String in
+      let spalten = paar.varianten.map { variante -> String in
         let zahlen = passend.filter { $0.variante == variante && $0.fehler == nil }.compactMap { $0[wert] }
         if wert.zaehlt { return zahlen.isEmpty ? "-" : "\(Int(zahlen.reduce(0, +))) von \(zahlen.count)" }
         return mitte(zahlen).map(wert.text) ?? "-"
@@ -227,7 +245,7 @@ enum Tempotest {
     zeilen.append(
       Zeile(
         name: "Warm gestartet",
-        werte: Variante.allCases.map { variante in
+        werte: paar.varianten.map { variante in
           let eigene = passend.filter { $0.variante == variante }
           return eigene.isEmpty ? "-" : "\(eigene.filter(\.warmGestartet).count) von \(eigene.count)"
         }))
@@ -235,11 +253,11 @@ enum Tempotest {
   }
 
   /// Alles zum Kopieren, mit jedem Einzelwert und jeder Antwort ungekürzt.
-  static func bericht(_ laeufe: [Lauf]) -> String {
+  static func bericht(_ laeufe: [Lauf], paar: Paar = .flaggschiff) -> String {
     var zeilen: [String] = []
     for teil in teile(laeufe) {
-      zeilen += ["", "== \(teil), mittlere Werte (\(Variante.allCases.map(\.name).joined(separator: " | ")))"]
-      zeilen += self.zeilen(laeufe, teil: teil).map { "\($0.name): \($0.werte.joined(separator: " | "))" }
+      zeilen += ["", "== \(teil), mittlere Werte (\(paar.varianten.map(\.name).joined(separator: " | ")))"]
+      zeilen += self.zeilen(laeufe, teil: teil, paar: paar).map { "\($0.name): \($0.werte.joined(separator: " | "))" }
       for lauf in laeufe where lauf.teil == teil {
         var kopf = "-- \(lauf.variante.name), Lauf \(lauf.nummer), Gerät vorher \(lauf.waermeStart), nachher \(lauf.waermeEnde)"
         if let fehler = lauf.fehler { kopf += ", FEHLER: \(fehler)" }

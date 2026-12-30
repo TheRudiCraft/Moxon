@@ -48,7 +48,7 @@ final class Pruefstand {
       antworten[schluessel] = lesen(Self.fragenname(schluessel)) ?? []
     }
     for aufgabe in Tempotest.Aufgabe.allCases {
-      for einstellung in Tempotest.Einstellung.alle(aufgabe) {
+      for einstellung in Tempotest.Paar.allCases.flatMap({ Tempotest.Einstellung.alle(aufgabe, $0) }) {
         let name = einstellung.name(aufgabe)
         tempolaeufe[name] = lesen(name) ?? []
       }

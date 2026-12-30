@@ -52,9 +52,9 @@ final class KIBetrieb {
   let lager: [Modell.Stufe: Modelllager]
   /// Die Bildteile für llama.cpp, eigene Dateien.
   private let bildablagen: [Modell.Stufe: Modelllager]
-  /// Das Flaggschiff in Q3, nur für den Vergleich auf der Testseite.
-  let vergleichslager: Modelllager
-  /// Steht nur während eines Vergleichs: Das Flaggschiff rechnet dann in Q3.
+  /// Die Stufen in anderer Genauigkeit, nur für den Vergleich auf der Testseite.
+  let vergleichslager: [Modell.Stufe: Modelllager]
+  /// Steht nur während eines Vergleichs: Dann rechnet die Stufe mit dieser anderen Datei.
   @ObservationIgnored var vergleicht = false
   /// Die Versuchsmodelle für den Testchat.
   let versuchslager: [Modelllager]
@@ -178,14 +178,15 @@ final class KIBetrieb {
   /// Für Tests: so groß und so genau soll der Gesprächsspeicher beim nächsten Laden sein.
   @ObservationIgnored var messvorgabe: Messvorgabe?
   var alleLager: [Modelllager] {
-    Array(lager.values) + bildablagen.values + [vergleichslager] + versuchslager.filter { $0 !== vergleichslager }
+    Array(lager.values) + bildablagen.values + vergleichslager.values
+      + versuchslager.filter { versuch in !vergleichslager.values.contains { $0 === versuch } }
       + mtpPaare.map(\.hilfe).enumerated().filter { stelle, hilfe in
         !mtpPaare.prefix(stelle).contains { $0.hilfe === hilfe }
       }.map(\.element)
   }
   /// Was für diese Stufe wirklich geladen wird.
   private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
-    if vergleicht && stufe == .mittel { return vergleichslager }
+    if vergleicht, let andere = vergleichslager[stufe] { return andere }
     if stufe == .klein, let versuch { return versuch }
     return lager[stufe]
   }
@@ -239,17 +240,20 @@ final class KIBetrieb {
     }
     // Ein Lager je Datei: Zwei für denselben Ordner würden sich beim Download in die Quere kommen.
     let q3 = Modelllager(.mittelQ3)
-    vergleichslager = q3
-    versuchslager = Modell.versuche.map { $0.kennung == q3.modell.kennung ? q3 : Modelllager($0) }
+    let q5 = Modelllager(.kleinQ5)
+    vergleichslager = [.klein: q5, .mittel: q3]
+    versuchslager = Modell.versuche.map { modell in
+      [q3, q5].first { $0.modell.kennung == modell.kennung } ?? Modelllager(modell)
+    }
     lager = Dictionary(uniqueKeysWithValues: Modell.Stufe.allCases.map { ($0, Modelllager($0.modell)) })
     bildablagen = Dictionary(
       uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
         stufe.modell.bildteil.map { (stufe, Modelllager($0)) }
       })
     var paare: [(modell: Modelllager, hilfe: Modelllager)] = []
-    for lager in [lager[.klein], lager[.mittel], q3].compactMap({ $0 }) {
+    for lager in [lager[.klein], lager[.mittel], q3, q5].compactMap({ $0 }) {
       guard let hilfe = lager.modell.hilfsmodell else { continue }
-      // Q4 und Q3 teilen sich ein Hilfsmodell, je Datei darf es nur ein Lager geben.
+      // Verschiedene Genauigkeiten teilen sich ein Hilfsmodell, je Datei darf es nur ein Lager geben.
       let schonDa = paare.first { $0.hilfe.modell.kennung == hilfe.kennung }?.hilfe
       paare.append((lager, schonDa ?? Modelllager(hilfe)))
     }

@@ -221,8 +221,9 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
   static let versuche: [Modell] = [
-    // Zum Vergleich mit dem Flaggschiff, siehe `mittelQ3`.
+    // Zum Vergleich mit Flaggschiff und Schnell, siehe `mittelQ3` und `kleinQ5`.
     mittelQ3,
+    kleinQ5,
     versuch(
       "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
       "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",
@@ -424,6 +425,32 @@ struct Modell: Identifiable, Equatable, Sendable {
       bildBedarf: mittelLlama.bildBedarf
     )
     modell.zweck = "q3"
+    return modell
+  }()
+
+  /// Schnell in 5 Bit, nur zum Vergleichen auf der Testseite.
+  static let kleinQ5: Modell = {
+    var modell = Modell(
+      stufe: .klein,
+      technik: .llama,
+      name: "Gemma 4 E2B Q5",
+      anbieter: "Google",
+      lizenz: "Apache License 2.0",
+      ablage: kleinLlama.ablage,
+      fassung: kleinLlama.fassung,
+      dateien: [
+        Datei(
+          name: "gemma-4-E2B-it-Q5_K_M.gguf", bytes: 3_356_037_216,
+          sha256: "90293b8cdaf9c973012bf4df8a1e92bde7d74ad66a4fe56cf905ccd563d660c5")
+      ],
+      kontext: kleinLlama.kontext,
+      temperatur: kleinLlama.temperatur,
+      topP: kleinLlama.topP,
+      topK: kleinLlama.topK,
+      ramBedarf: kleinLlama.ramBedarf,
+      bildBedarf: kleinLlama.bildBedarf
+    )
+    modell.zweck = "q5"
     return modell
   }()
 }

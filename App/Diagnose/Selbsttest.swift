@@ -127,7 +127,7 @@
       await blatt("16-fragen") { Fragenseite(stufe: .klein) }
       // Der Tempo-Vergleich mit der Attrappe: nur ob er durchläuft und wie die Seite aussieht.
       zentrale.betrieb.lager[.mittel]?.vortaeuschen(.bereit)
-      zentrale.betrieb.vergleichslager.vortaeuschen(.bereit)
+      zentrale.betrieb.vergleichslager[.mittel]?.vortaeuschen(.bereit)
       await blatt("17-tempo-vorher") { Temposeite() }
       zentrale.pruefstand.tempoTesten(.zug, frage: Tempotest.zugfrage)
       pruefen("Tempo-Vergleich läuft durch", await warten(300) { zentrale.pruefstand.laeuft == nil })

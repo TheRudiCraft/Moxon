@@ -475,7 +475,7 @@ final class TempotestTests: XCTestCase {
     let alles = Tempotest.Einstellung(werkzeuge: true, denken: true)
     XCTAssertEqual(alles.name(.zug), "tempo.zug.werkzeuge.denken")
     XCTAssertEqual(alles.name(.fragen), "tempo.fragen.denken", "die 20 Fragen haben immer Werkzeuge")
-    XCTAssertEqual(alles.titel(.zug), "Zug-Aufgabe, mit Werkzeugen, mit Denken")
+    XCTAssertEqual(alles.titel(.zug), "Flaggschiff: Zug-Aufgabe, mit Werkzeugen, mit Denken")
     let namen = Tempotest.Aufgabe.allCases.flatMap { a in Tempotest.Einstellung.alle(a).map { $0.name(a) } }
     XCTAssertEqual(namen.count, 20)
     XCTAssertEqual(Set(namen).count, namen.count)
@@ -485,6 +485,22 @@ final class TempotestTests: XCTestCase {
     XCTAssertEqual(
       Tempotest.reihenfolge().map { "\($0.variante.rawValue)\($0.nummer)" },
       ["q41", "q31", "q32", "q42", "q43", "q33"])
+  }
+
+  func testSchnellGegenQ5() {
+    let einstellung = Tempotest.Einstellung(paar: .schnell)
+    XCTAssertEqual(einstellung.name(.fragen), "tempo.schnell.fragen")
+    XCTAssertEqual(einstellung.paar.stufe, .klein)
+    XCTAssertEqual(einstellung.paar.name, "Schnell: Q4 gegen Q5")
+    XCTAssertEqual(
+      Tempotest.reihenfolge(.schnell, laeufe: 2).map { "\($0.variante.rawValue)\($0.nummer)" },
+      ["q41", "q51", "q52", "q42"])
+    XCTAssertEqual(Tempotest.Paar.schnell.modell(.q4).kennung, Modell.kleinLlama.kennung)
+    XCTAssertNotEqual(Modell.kleinQ5.kennung, Modell.kleinLlama.kennung)
+    XCTAssertTrue(Modell.kleinQ5.notrufWoertlich, "dieselbe Anweisung wie Schnell")
+    var lauf = Tempotest.Lauf(variante: .q5, teil: "20 Fragen", nummer: 1)
+    lauf[.tempo] = 18
+    XCTAssertEqual(Tempotest.zeilen([lauf], teil: "20 Fragen", paar: .schnell).first?.werte, ["-", "18,0"])
   }
 
   func testMittlererWert() {

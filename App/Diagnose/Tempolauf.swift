@@ -6,7 +6,7 @@ import Foundation
 import Metal
 import UIKit
 
-/// Führt den Vergleich Q4 gegen Q3 aus: beide Dateien des Flaggschiffs, abwechselnd, jeder Lauf dreimal.
+/// Führt den Vergleich zweier Genauigkeiten aus: beide Dateien einer Stufe, abwechselnd, jeder Lauf dreimal.
 extension Pruefstand {
   func tempo(_ aufgabe: Tempotest.Aufgabe, _ einstellung: Tempotest.Einstellung = .init()) -> [Tempotest.Lauf] {
     tempolaeufe[einstellung.name(aufgabe)] ?? []
@@ -67,9 +67,9 @@ extension Pruefstand {
 
   /// Lädt die Fassung frisch und lässt sie kurz warm laufen, ungemessen. Beim ersten Mal baut die
   /// Grafikeinheit sonst noch ihre Programme.
-  private func bereitmachen(_ variante: Tempotest.Variante, _ was: String) async throws {
-    betrieb.vergleicht = variante == .q3
-    _ = try await betrieb.dran("Tempo, lädt", .mittel) {
+  private func bereitmachen(_ variante: Tempotest.Variante, _ stufe: Modell.Stufe, _ was: String) async throws {
+    betrieb.vergleicht = variante != .q4
+    _ = try await betrieb.dran("Tempo, lädt", stufe) {
       laeuft = "\(was), läuft sich warm"
     } _: { ki in
       try await ki.nebenbei("Sag nur: Hallo", hoechstens: 8)
@@ -84,10 +84,11 @@ extension Pruefstand {
     // Beide Fassungen bekommen dieselben Treffer, auch wenn das Netz gerade anders antwortet.
     let vorrat = Suchvorrat()
     let werkzeuge = einstellung.werkzeuge ? plugins.werkzeuge(dateien: []) : []
-    for (variante, nummer) in Tempotest.reihenfolge() {
+    let stufe = einstellung.paar.stufe
+    for (variante, nummer) in Tempotest.reihenfolge(einstellung.paar) {
       let was = "\(variante.name), Lauf \(nummer) von \(Tempotest.laeufe)"
       try await kaltWerden()
-      try await bereitmachen(variante, was)
+      try await bereitmachen(variante, stufe, was)
       let ladezeit = betrieb.ladezeit
       // Mit und ohne Anzeige abwechselnd zuerst.
       for anzeige in nummer % 2 == 1 ? [true, false] : [false, true] {
@@ -96,7 +97,7 @@ extension Pruefstand {
         lauf.waermeStart = Geraet.waerme
         var auftrag = Auftrag(
           chat: UUID(), frage: Nachricht(rolle: .ich, text: frage),
-          anweisung: Anweisungstext.fertig(werkzeuge, eigene: "", fuer: variante.modell),
+          anweisung: Anweisungstext.fertig(werkzeuge, eigene: "", fuer: einstellung.paar.modell(variante)),
           werkzeuge: werkzeuge, aufrufe: Schritte.aufrufe)
         (auftrag.messen, auftrag.wahlAufGrafik) = (true, einstellung.aufGrafik)
         auftrag.denken = einstellung.denken
@@ -118,7 +119,7 @@ extension Pruefstand {
         defer { spitzen.aufgabe.cancel() }
         do {
           var beginn = ContinuousClock.now
-          let antwort = try await betrieb.dran("Tempo, Zug-Aufgabe", .mittel) {
+          let antwort = try await betrieb.dran("Tempo, Zug-Aufgabe", stufe) {
             beginn = .now
             laeuft = "\(was), \(anzeige ? "mit" : "ohne") Anzeige"
           } _: { ki in
@@ -171,9 +172,9 @@ extension Pruefstand {
 
   private func kontextLaeufe(_ name: String, _ einstellung: Tempotest.Einstellung) async throws {
     for groesse in Kontexttest.groessen {
-      for (variante, nummer) in Tempotest.reihenfolge() {
+      for (variante, nummer) in Tempotest.reihenfolge(einstellung.paar) {
         try await kaltWerden()
-        betrieb.vergleicht = variante == .q3
+        betrieb.vergleicht = variante != .q4
         betrieb.messvorgabe = .init(kontext: groesse, genauigkeit: betrieb.genauigkeit)
         var ergebnis = Kontexttest.Ergebnis(groesse: groesse)
         var lauf = Tempotest.Lauf(variante: variante, teil: ergebnis.name, nummer: nummer)
@@ -181,7 +182,7 @@ extension Pruefstand {
         let spitzen = messer()
         defer { spitzen.aufgabe.cancel() }
         var messung: Antwortmessung?
-        await messen(&ergebnis, .mittel) {
+        await messen(&ergebnis, einstellung.paar.stufe) {
           ($0.messen, $0.wahlAufGrafik, $0.denken) = (true, einstellung.aufGrafik, einstellung.denken)
         } gemessen: {
           messung = $0
@@ -219,20 +220,22 @@ extension Pruefstand {
     _ name: String, _ einstellung: Tempotest.Einstellung, _ fragen: [Testfrage], teil: String
   ) async throws {
     let vorrat = Suchvorrat()
-    for (variante, nummer) in Tempotest.reihenfolge() {
+    let stufe = einstellung.paar.stufe
+    for (variante, nummer) in Tempotest.reihenfolge(einstellung.paar) {
       let was = "\(variante.name), Lauf \(nummer) von \(Tempotest.laeufe)"
       try await kaltWerden()
-      try await bereitmachen(variante, was)
+      try await bereitmachen(variante, stufe, was)
       var lauf = Tempotest.Lauf(variante: variante, teil: teil, nummer: nummer)
       lauf[.laden] = betrieb.ladezeit
       lauf.waermeStart = Geraet.waerme
       let spitzen = messer()
       defer { spitzen.aufgabe.cancel() }
       var (token, schreibdauer, dauer, entschieden, aufrufe) = (0, 0.0, 0.0, 0, 0)
+      var ersteWoerter: [Double] = []
       for (stelle, frage) in fragen.enumerated() {
         laeuft = "\(was), Frage \(stelle + 1) von \(fragen.count)"
         let (ergebnis, messung) = await stellen(
-          frage, .mittel,
+          frage, stufe,
           einstellen: { ($0.messen, $0.wahlAufGrafik, $0.denken) = (true, einstellung.aufGrafik, einstellung.denken) },
           vorrat: vorrat)
         try Task.checkCancellation()
@@ -243,6 +246,8 @@ extension Pruefstand {
             schreibdauer += messung.schreibdauer
           }
           lauf.geraet = messung.geraet
+          // Nach einer Suche hängt das erste Wort am Netz, deshalb zählen nur Fragen ohne.
+          if ergebnis.aufrufe?.isEmpty != false { ersteWoerter.append(messung.bisErstesWort) }
           if let kv = messung.kv > 0 ? Double(messung.kv) : nil { lauf[.gespraech] = kv }
         }
         dauer += max(0, ergebnis.sekunden - ergebnis.suchzeit)
@@ -254,6 +259,7 @@ extension Pruefstand {
       }
       lauf[.tempo] = schreibdauer > 0 ? Double(token) / schreibdauer : nil
       lauf[.dauer] = dauer
+      lauf[.erstesWort] = Tempotest.mitte(ersteWoerter)
       // Nur bei den 20 Fragen geht es darum, ob richtig gesucht wurde.
       if fragen == Testfrage.alle { lauf[.entschieden] = Double(entschieden) }
       lauf[.aufrufe] = Double(aufrufe)

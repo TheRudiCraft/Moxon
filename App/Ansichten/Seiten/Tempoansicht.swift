@@ -5,7 +5,7 @@
 import SwiftUI
 import UIKit
 
-/// Das Flaggschiff in Q4 gegen Q3, auf der versteckten Testseite.
+/// Die Stufen in anderer Genauigkeit gegen die jetzige, auf der versteckten Testseite.
 struct Temposeite: View {
   @Environment(Zentrale.self) private var zentrale
   @State private var einstellung = Tempotest.Einstellung()
@@ -21,31 +21,40 @@ struct Temposeite: View {
   }
 
   private var bloecke: [Block] {
-    Tempotest.Aufgabe.allCases.flatMap { aufgabe in
-      Tempotest.Einstellung.alle(aufgabe).map {
-        Block(aufgabe: aufgabe, einstellung: $0, laeufe: zentrale.pruefstand.tempo(aufgabe, $0))
+    Tempotest.Paar.allCases.flatMap { paar in
+      Tempotest.Aufgabe.allCases.flatMap { aufgabe in
+        Tempotest.Einstellung.alle(aufgabe, paar).map {
+          Block(aufgabe: aufgabe, einstellung: $0, laeufe: zentrale.pruefstand.tempo(aufgabe, $0))
+        }
       }
     }.filter { !$0.laeufe.isEmpty }
   }
 
   private var fehlt: [Tempotest.Variante] {
-    Tempotest.Variante.allCases.filter { lager($0)?.stand != .bereit }
+    einstellung.paar.varianten.filter { lager($0)?.stand != .bereit }
   }
 
   private func lager(_ variante: Tempotest.Variante) -> Modelllager? {
-    variante == .q3 ? zentrale.betrieb.vergleichslager : zentrale.betrieb.lager[.mittel]
+    let stufe = einstellung.paar.stufe
+    return variante == .q4 ? zentrale.betrieb.lager[stufe] : zentrale.betrieb.vergleichslager[stufe]
   }
 
   var body: some View {
     let stand = zentrale.pruefstand
-    Abschnittsseite(titel: "Q4 gegen Q3") {
+    Abschnittsseite(titel: "Q-Stufen vergleichen") {
       Text(
-        "Vergleicht das Flaggschiff, wie es jetzt ist (Q4), mit derselben KI in 3 Bit (Q3), mit denselben Einstellungen. Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis \(Geraetename.der) wieder normal warm ist. Lass die Seite offen und lade \(Geraetename.den) dabei nicht, das Laden macht es warm."
+        "Vergleicht eine KI, wie sie jetzt ist (Q4), mit derselben in anderer Genauigkeit: das Flaggschiff mit 3 Bit (Q3), Schnell mit 5 Bit (Q5). Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis \(Geraetename.der) wieder normal warm ist. Lass die Seite offen und lade \(Geraetename.den) dabei nicht, das Laden macht es warm."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
+      Picker("Was vergleichen", selection: $einstellung.paar) {
+        ForEach(Tempotest.Paar.allCases) { Text($0.name).tag($0) }
+      }
+      .pickerStyle(.segmented)
+      .disabled(stand.laeuft != nil)
+      .padding(.bottom, 18)
       Abschnitt(titel: "Dateien") {
-        ForEach(Tempotest.Variante.allCases) { variante in
+        ForEach(einstellung.paar.varianten) { variante in
           if let lager = lager(variante) { Dateizeile(name: variante.name, lager: lager) }
         }
       }
@@ -95,7 +104,7 @@ struct Temposeite: View {
           .padding(.bottom, 18)
         }
         if !bloecke.isEmpty {
-          Button("Alles als Datei teilen") { Teilblatt.datei("Q4-gegen-Q3.txt", gesamtbericht) }
+          Button("Alles als Datei teilen") { Teilblatt.datei("Vergleich-Q-Stufen.txt", gesamtbericht) }
             .buttonStyle(Hauptknopf())
             .padding(.bottom, 18)
         }
@@ -113,7 +122,7 @@ struct Temposeite: View {
 
   private var gesamtbericht: String {
     (["\(AppInfo.name) \(AppInfo.fassung), \(Geraet.typ), \(Geraet.system)"]
-      + bloecke.map { "# \($0.titel)\n" + Tempotest.bericht($0.laeufe) })
+      + bloecke.map { "# \($0.titel)\n" + Tempotest.bericht($0.laeufe, paar: $0.einstellung.paar) })
       .joined(separator: "\n\n")
   }
 
@@ -122,11 +131,11 @@ struct Temposeite: View {
     Text(block.titel).font(Gestalt.Schrift.abschnitt).padding(.bottom, 8)
     ForEach(Tempotest.teile(block.laeufe), id: \.self) { teil in
       Text(teil).font(Gestalt.Schrift.betont).padding(.bottom, 6)
-      Tabellenansicht(tabelle: Self.tabelle(block.laeufe, teil)).messeBreite().padding(.bottom, 12)
+      Tabellenansicht(tabelle: Self.tabelle(block.laeufe, teil, block.einstellung.paar)).messeBreite().padding(.bottom, 12)
       ForEach(Array(block.laeufe.filter { $0.teil == teil && $0.fehler != nil }.enumerated()), id: \.offset) { _, l in
         Text("\(l.variante.name), Lauf \(l.nummer): \(l.fehler ?? "")").foregroundStyle(Gestalt.Farbe.warnung)
       }
-      antworten(block.laeufe.filter { $0.teil == teil && $0.nummer == lauf })
+      antworten(block.laeufe.filter { $0.teil == teil && $0.nummer == lauf }, block.einstellung.paar)
     }
     if let geraet = block.laeufe.last(where: { !$0.geraet.isEmpty })?.geraet {
       Text(geraet).font(.caption2.monospaced()).foregroundStyle(Gestalt.Farbe.nebentext).textSelection(.enabled)
@@ -135,8 +144,8 @@ struct Temposeite: View {
   }
 
   /// Die Antworten beider Fassungen nebeneinander, Frage für Frage.
-  private func antworten(_ laeufe: [Tempotest.Lauf]) -> some View {
-    let spalten = Tempotest.Variante.allCases.map { variante in
+  private func antworten(_ laeufe: [Tempotest.Lauf], _ paar: Tempotest.Paar) -> some View {
+    let spalten = paar.varianten.map { variante in
       laeufe.first { $0.variante == variante }?.antworten ?? []
     }
     let anzahl = spalten.map(\.count).max() ?? 0
@@ -146,7 +155,7 @@ struct Temposeite: View {
           Text(frage).font(Gestalt.Schrift.winzig)
         }
         HStack(alignment: .top, spacing: 10) {
-          ForEach(Array(Tempotest.Variante.allCases.enumerated()), id: \.element) { nummer, variante in
+          ForEach(Array(paar.varianten.enumerated()), id: \.element) { nummer, variante in
             VStack(alignment: .leading, spacing: 4) {
               Text(variante.name).font(Gestalt.Schrift.betont)
               Text(spalten[nummer].indices.contains(stelle) ? spalten[nummer][stelle].text : "-")
@@ -160,11 +169,13 @@ struct Temposeite: View {
     .padding(.bottom, 24)
   }
 
-  private static func tabelle(_ laeufe: [Tempotest.Lauf], _ teil: String) -> Textaufbau.Tabelle {
+  private static func tabelle(_ laeufe: [Tempotest.Lauf], _ teil: String, _ paar: Tempotest.Paar)
+    -> Textaufbau.Tabelle
+  {
     Textaufbau.Tabelle(
-      kopf: [[]] + Tempotest.Variante.allCases.map { [Textaufbau.Lauf(text: $0.name)] },
-      seiten: [.links] + Tempotest.Variante.allCases.map { _ in .rechts },
-      zeilen: Tempotest.zeilen(laeufe, teil: teil).map { zeile in
+      kopf: [[]] + paar.varianten.map { [Textaufbau.Lauf(text: $0.name)] },
+      seiten: [.links] + paar.varianten.map { _ in .rechts },
+      zeilen: Tempotest.zeilen(laeufe, teil: teil, paar: paar).map { zeile in
         ([zeile.name] + zeile.werte).map { [Textaufbau.Lauf(text: $0)] }
       })
   }
