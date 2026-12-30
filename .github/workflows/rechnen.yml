@@ -1,11 +1,11 @@
-name: Code schreiben
+name: Rechner nehmen
 
-# Vorübergehend (Leon, 30.12.2026): Schreibt die KI Code, wenn man darum bittet? Mit und ohne
-# zusätzlichen Satz in der Anweisung.
+# Vorübergehend (30.12.2026): Nimmt das Schnell-Modell den Rechner, mit dem Datum vor oder hinter
+# den Werkzeugen?
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/code.yml"]
+    paths: [".github/workflows/rechnen.yml"]
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [schnell, flaggschiff, bienenelfe]
+        modell: [schnell, flaggschiff]
     name: ${{ matrix.modell }}
     steps:
       - uses: actions/checkout@v4
@@ -34,40 +34,6 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
             -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
           cmake --build /tmp/llama/bau -j 4 >/dev/null
-
-      # Dritte Runde (Leon gefällt: erst anbieten, dann liefern): kommt nach „ja“ wirklich Code?
-      # Hier eingesetzt statt im Prüfprogramm, damit nicht alle anderen Prüfungen noch einmal starten.
-      - name: Dritte Fassung einsetzen
-        run: |
-          python3 - <<'PY'
-          p = 'Pruefung/llama/main.swift'
-          t = open(p).read()
-          anfang = t.index('  let zusatz = "Bittet dich')
-          ende = t.index('\n', anfang)
-          satz = ('Um Code, Programme, Spiele und Websites darf man dich immer bitten, den Code schreibst du selbst. '
-                  'Behaupte nie, das gehe über deine Rolle hinaus, brauche einen Server oder sei im Chat nicht möglich.')
-          t = t[:anfang] + '  let zusatz = "' + satz + '"' + t[ende:]
-          anfang = t.index('  for (name, text) in [("wie jetzt", vorlage), ("mit Zusatz"')
-          ende = t.index('  exit(0)\n}\n\n// MARK: MoE', anfang)
-          runden = r"""  for (name, text) in [("wie jetzt", vorlage), ("Fassung 3", ergaenzt)] {
-              let system = Anweisung.ausfuellen(
-                text, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge, notrufWoertlich: hauptmodell.notrufWoertlich)
-              var verlauf: [Nachricht] = []
-              for (runde, frage) in [bitte, "ja, mach bitte"].enumerated() {
-                var a = auftrag(frage, verlauf: verlauf, anweisung: system)
-                a.werkzeuge = werkzeuge
-                (a.denken, a.denkstufe) = (true, versuch ? .mittel : nil)
-                let (p, e) = try await fragen(ki, a, zeigen: false)
-                sagen("\n== \(name), Runde \(runde + 1): \(p.text.count) Zeichen, mit Code: \(p.text.contains("```")), \(e.ende)")
-                sagen("Antwort: \(p.text.prefix(900))")
-                if p.text.contains("```") { sagen("Ende: \(p.text.suffix(500))") }
-                verlauf += [a.frage, Nachricht(rolle: .ki, text: p.text)]
-              }
-            }
-          """
-          t = t[:anfang] + runden + t[ende:]
-          open(p, 'w').write(t)
-          PY
 
       - name: Prüfung bauen
         run: |
@@ -103,9 +69,9 @@ jobs:
           curl -sSfL --retry 3 -o "/tmp/m/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
           echo "$summe  /tmp/m/$datei" | sha256sum -c
 
-      - name: Um Code bitten
+      - name: Rechenfragen
         timeout-minutes: 90
         env:
           STUFE: ${{ matrix.modell == 'flaggschiff' && 'mittel' || '' }}
           VERSUCH: ${{ matrix.modell == 'bienenelfe' && 'bienenelfe' || '' }}
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m code
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m rechnen

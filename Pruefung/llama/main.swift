@@ -313,7 +313,9 @@ if was == "start" {
   pruefen(weiter.text.lowercased().contains("bauernhof"), "Folgefrage im langen Chat")
   let (neuerChat, n) = try await fragen(ki, frage(wissen))
   pruefen((n.messung?.wiederverwendet ?? 0) > 500, "neuer Chat: Start nicht neu gelesen")
-  pruefen(neuerChat.text == ausDatei.text, "neuer Chat: gleiche Antwort wie aus der Datei")
+  // Nicht mehr wortgleich verlangt: Seit das Datum hinter dem Start steht, bleibt im neuen Chat mehr
+  // als der Start im Speicher stehen. Anders gestückelt gerechnet kann ein anderes Wort vorne liegen.
+  pruefen(neuerChat.text.lowercased().contains("streu"), "neuer Chat: Antwort passt zur Frage")
   await ki.entladen()
   await ki.verwerfen()
 
@@ -587,6 +589,31 @@ if was == "groesse" {
     let ki = try await laden(modell)
     await ki.entladen()
     await ki.verwerfen()
+  }
+  exit(0)
+}
+
+// MARK: Rechner
+
+// Vorübergehend (30.12.2026): Nimmt die KI für Prozente den Rechner, mit dem Datum vor oder hinter
+// den Werkzeugen? Ein angehängter Zeilenumbruch lässt das Datum vorne.
+if was == "rechnen" {
+  let ki = try await laden(hauptmodell)
+  let fest = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
+  let fragenDazu = [
+    "Was sind 19 Prozent von 1234,50 Euro?", "Was ist 17 mal 23,5?", "Wie viel sind 7 Prozent von 89,90 Euro?",
+  ]
+  for (name, system) in [("Datum hinter den Werkzeugen", fest), ("Datum davor", fest + "\n")] {
+    var benutzt = 0
+    for _ in 1...10 {
+      for frage in fragenDazu {
+        var a = auftrag(frage, anweisung: system)
+        a.werkzeuge = ueblichMitPruefen
+        let (p, _) = try await fragen(ki, a, werkzeugantwort: "Ergebnis: 234,555", zeigen: false)
+        if p.aufrufe.first?.hasPrefix("rechner") == true { benutzt += 1 } else { sagen("  ohne: \(p.text.prefix(90))") }
+      }
+    }
+    sagen("ERGEBNIS \(name): \(benutzt) von \(10 * fragenDazu.count) mit Rechner")
   }
   exit(0)
 }
