@@ -35,6 +35,30 @@ jobs:
             -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
           cmake --build /tmp/llama/bau -j 4 >/dev/null
 
+      # Zweite Runde: ein deutlicherer Satz, mit und ohne Denken. Hier eingesetzt statt im
+      # Prüfprogramm, damit nicht alle anderen Prüfungen noch einmal starten.
+      - name: Zweite Fassung einsetzen
+        run: |
+          python3 - <<'PY'
+          p = 'Pruefung/llama/main.swift'
+          t = open(p).read()
+          anfang = t.index('  let zusatz = "Bittet dich')
+          ende = t.index('\n', anfang)
+          satz = ('Bittet dich jemand um ein Programm, ein Spiel oder eine Website, dann steht in genau dieser '
+                  'Antwort der ganze Code in einem Codeblock, als eine einzige Datei, die man speichern und '
+                  'öffnen kann. Frag nicht erst, kündige nichts nur an und rede nicht von Hosting oder Servern.')
+          t = t[:anfang] + '  let zusatz = "' + satz + '"' + t[ende:]
+          for alt, neu in [
+              ('[("wie jetzt", vorlage), ("mit Zusatz", ergaenzt)]',
+               '[("Fassung 2", ergaenzt), ("Fassung 2 mit Denken", ergaenzt)]'),
+              ('(a.denken, a.denkstufe) = (versuch, versuch ? .mittel : nil)',
+               '(a.denken, a.denkstufe) = (versuch || name.hasSuffix("Denken"), versuch ? .mittel : nil)'),
+          ]:
+              assert t.count(alt) == 1, alt
+              t = t.replace(alt, neu)
+          open(p, 'w').write(t)
+          PY
+
       - name: Prüfung bauen
         run: |
           mkdir /tmp/modul
