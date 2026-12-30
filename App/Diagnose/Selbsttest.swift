@@ -22,6 +22,8 @@
       guard UserDefaults.standard.string(forKey: "bedienung") != nil else { return }
       UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
       try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "Chats"))
+      // Auch Teilstände der KI, sonst zeigt Flaggschiff "Pausiert" statt des leeren Zustands.
+      try? FileManager.default.removeItem(at: Ordner.modelle)
     }
 
     static func startenFallsGewuenscht(_ zentrale: Zentrale) {
