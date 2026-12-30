@@ -1,4 +1,4 @@
-# Plan: andere Chats ansehen und Erinnerungen (noch nicht gebaut)
+# Plan: andere Chats ansehen und Erinnerungen (gebaut am 30.12.2026, die Chats als ein Werkzeug statt zwei)
 
 Beides passt in das, was schon da ist: Werkzeuge, die die KI selbst aufruft (`App/Plugins`,
 `App/Kern/Werkzeugliste.swift`). Der Antrieb muss dafür nicht geändert werden.

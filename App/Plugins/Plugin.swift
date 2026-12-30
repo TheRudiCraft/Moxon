@@ -52,6 +52,8 @@ struct Pluginlage: @unchecked Sendable {
   var merker: Suchmerker? = nil
   /// Nur in normalen Chats darf etwas gemerkt oder vergessen werden.
   var darfMerken = false
+  /// Die anderen gespeicherten Chats, für „Frühere Chats“.
+  var fruehere: [Unterhaltung] = []
 }
 
 extension Werkzeugergebnis {
@@ -71,7 +73,7 @@ final class Pluginverwaltung {
 
   init(merkliste: Merkspeicher) {
     alle = [
-      Websuche(), Wikipedia(), Wetter(), Rechnen(), Orte(), Kalender(), Erinnerungen(), Dateien(), Merken(merkliste),
+      Websuche(), Wikipedia(), Wetter(), Rechnen(), Orte(), Kalender(), Erinnerungen(), Dateien(), Merken(merkliste), Fruehere(),
     ]
     let ablage = UserDefaults.standard
     an = Set(
@@ -102,11 +104,12 @@ final class Pluginverwaltung {
 
   /// Was die KI in diesem Chat aufrufen darf.
   /// Merken geht nur, wenn `merken` gesetzt ist, also in normalen Chats, nie in Tests.
-  func werkzeuge(dateien: [Anhang], merken: Bool = false) -> [Werkzeug] {
+  func werkzeuge(dateien: [Anhang], merken: Bool = false, fruehere: Bool = false) -> [Werkzeug] {
     // Nachlesen lohnt sich nur, wenn eine Datei nicht schon ganz im Chat steht.
     let nachlesen = dateien.contains { ($0.zeichen ?? 0) > ($0.auszug?.count ?? 0) }
     return alle.filter {
       istAn($0) && ($0.kennung != Dateien.kennung || nachlesen) && ($0.kennung != Merken.kennung || merken)
+        && ($0.kennung != Fruehere.kennung || fruehere)
     }.flatMap(\.werkzeuge)
   }
 

@@ -1,7 +1,7 @@
 name: Gedächtnis
 
 # Vorübergehend (30.12.2026): Merkt sich die KI Dauerhaftes, und verschieben die zwei neuen Werkzeuge
-# die Entscheidungen beim Rechnen und Suchen? Jede Messung mit und ohne.
+# die Entscheidungen beim Rechnen und Suchen? Jede Messung mit und ohne Gedächtnis und frühere Chats.
 on:
   push:
     branches: ["claude/**"]

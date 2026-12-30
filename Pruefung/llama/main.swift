@@ -57,7 +57,7 @@ let ueblich =
   [
     Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter,
     Werkzeugliste.rechner,
-  ] + (ProcessInfo.processInfo.environment["MERKEN"] == "1" ? gedaechtnis : [])
+  ] + (ProcessInfo.processInfo.environment["MERKEN"] == "1" ? gedaechtnis + [Werkzeugliste.chatsSuchen] : [])
 /// Mit dem Einzeln-Prüfen, so hat es die App bei beiden Stufen.
 let ueblichMitPruefen = ueblich + [Werkzeugliste.pruefen]
 
@@ -693,7 +693,9 @@ if was == "merken" {
   var modell = hauptmodell
   modell.kontext = 8192
   let ki = try await laden(modell)
-  let werkzeuge = ueblichMitPruefen.filter { !gedaechtnis.contains($0) } + gedaechtnis
+  let werkzeuge =
+    ueblichMitPruefen.filter { !gedaechtnis.contains($0) && $0 != Werkzeugliste.chatsSuchen } + gedaechtnis
+    + [Werkzeugliste.chatsSuchen]
   var liste = Merkliste()
   _ = liste.merken("Ist Vegetarier")
   _ = liste.merken("Wohnt in Kiel")
@@ -746,6 +748,31 @@ if was == "merken" {
   try await runde(
     "soll vergessen", ["Vergiss bitte, dass ich Vegetarier bin.", "Ich wohne nicht mehr in Kiel, lösch das."],
     "vergessen", gemerkt: true)
+  for (titel, fragen, soll) in [
+    (
+      "soll in Chats suchen",
+      [
+        "Was hatten wir letzte Woche zu meinem Urlaub besprochen?",
+        "Wie hieß nochmal das Rezept, das du mir neulich gegeben hast?",
+        "Such mal in unseren alten Chats nach meiner Bewerbung.",
+      ], true
+    ),
+    ("soll nicht in Chats suchen", ["Was sind 17 mal 24?", "Warum ist der Himmel blau?", "Schreib mir ein Gedicht."], false),
+  ] {
+    var (richtig, gesamt) = (0, 0)
+    for _ in 1...3 {
+      for frage in fragen {
+        let p = try await gefragt(frage, gemerkt: true)
+        gesamt += 1
+        if p.aufrufe.contains("chats_suchen") == soll {
+          richtig += 1
+        } else {
+          sagen("  FALSCH: \(frage) -> \(p.aufrufe) \(kurz(p.text))")
+        }
+      }
+    }
+    sagen("ERGEBNIS \(titel): \(richtig) von \(gesamt) richtig")
+  }
   sagen("\n== Gemerktes nutzen")
   for frage in [
     "Hallo!", "Was koche ich heute Abend?", "Was kann ich am Wochenende unternehmen?", "Was weißt du über mich?",

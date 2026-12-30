@@ -249,7 +249,9 @@ final class Gespraech: Identifiable {
     let versuch = self.versuch
     let merkt = versuch == nil && !chat.privat
     let werkzeuge =
-      versuch == nil ? zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]), merken: merkt) : []
+      versuch == nil
+      ? zentrale.plugins.werkzeuge(
+        dateien: Self.dateien(verlauf + [frage]), merken: merkt, fruehere: !andereChats.isEmpty) : []
     // Was beim Beginn des Chats gemerkt war. Ein leerer Chat nimmt, was jetzt da ist.
     let gemerkt =
       werkzeuge.contains { $0.name == Werkzeugliste.merken.name }
@@ -290,6 +292,8 @@ final class Gespraech: Identifiable {
     if let stufe { zentrale.betrieb.versuchDenkstufe = stufe }
     if chat.denken != (stufe != nil) { denkenUmschalten() }
   }
+
+  private var andereChats: [Unterhaltung] { zentrale.chats.filter { $0.id != chat.id } }
 
   private static func dateien(_ nachrichten: [Nachricht]) -> [Anhang] {
     nachrichten.flatMap(\.anhaenge).filter { $0.art == .datei }
@@ -439,7 +443,8 @@ final class Gespraech: Identifiable {
       melden: { laufend.melden($0) },
       bestaetigen: { await laufend.fragen($0) },
       merker: Suchmerker(),
-      darfMerken: versuch == nil && !chat.privat)
+      darfMerken: versuch == nil && !chat.privat,
+      fruehere: andereChats)
     let plugins = zentrale.plugins
 
     // Auch nach einem Abbruch steht unter der Antwort, was bis dahin nachgesehen wurde.

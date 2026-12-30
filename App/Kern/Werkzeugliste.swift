@@ -88,6 +88,10 @@ enum Werkzeugliste {
     name: "vergessen", erklaerung: "Löscht etwas Gemerktes, wenn die Person das will oder es nicht mehr stimmt.",
     angaben: [.init(name: "nummer", art: .zahl, erklaerung: "Nummer aus der Liste")])
 
+  static let chatsSuchen = Werkzeug(
+    name: "chats_suchen", erklaerung: "Sucht in früheren Chats mit dieser Person.",
+    angaben: [.init(name: "begriff", erklaerung: "Stichwörter, zum Beispiel: Urlaub Italien")])
+
   static let datei = Werkzeug(
     name: "datei_lesen",
     erklaerung: "Liest weitere Stellen aus einer angehängten Datei, von der im Chat nur der Anfang steht.",

@@ -30,6 +30,7 @@ enum Anweisung {
       ("MIT_WEBSUCHE", namen.contains("websuche")), ("MIT_WETTER", namen.contains("wetter")),
       ("MIT_RECHNER", namen.contains("rechner")), ("OHNE_RECHNER", !namen.contains("rechner")),
       ("MIT_SCHRITTE", namen.contains("pruefen")), ("MIT_MERKEN", namen.contains("merken")),
+      ("MIT_RUECKBLICK", namen.contains("chats_suchen")),
     ] {
       text = abschnitt(text, marke, gilt)
     }
