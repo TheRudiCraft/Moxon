@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [zfqwen2b, zflfm, zfsmollm, zflfm350, zflfm700, zfsmol360]
+        modell: [zflfm3]
         genauigkeit: [acht]
     name: ${{ matrix.modell }} ${{ matrix.genauigkeit }}
     steps:
