@@ -24,6 +24,8 @@ final class Gespraech: Identifiable {
   /// Werden gerade vorbereitet, zum Beispiel ein großes PDF.
   private(set) var laedtAnhang = 0
   var hinweis: String?
+  /// Die KI fasst gerade den Chat zusammen. Bis dahin lässt sich nichts senden.
+  private(set) var fasstZusammen = false
   /// Diese eigene Nachricht wird gerade bearbeitet.
   private(set) var bearbeitet: UUID?
   /// Der Testchat gehört zum Versuchsmodell, alle anderen Chats zum normalen.
@@ -45,7 +47,7 @@ final class Gespraech: Identifiable {
   var antwortet: Bool { laufend != nil }
   var istUnbenutzt: Bool { chat.nachrichten.isEmpty && anhaenge.isEmpty && eingabe.isEmpty }
   var kannSenden: Bool {
-    !antwortet && laedtAnhang == 0 && lager?.stand == .bereit
+    !antwortet && !fasstZusammen && laedtAnhang == 0 && lager?.stand == .bereit
       && (!eingabe.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !anhaenge.isEmpty)
   }
 
@@ -244,16 +246,20 @@ final class Gespraech: Identifiable {
   }
 
   private func auftrag(_ frage: Nachricht, nach verlauf: [Nachricht]) -> Auftrag {
-    let (verlauf, frage, beginn) = Tageswechsel.vermerken(verlauf, frage: frage)
+    // Was schon zusammengefasst ist, steht in der Anweisung und nicht mehr im Verlauf.
+    let verdichtet = Verdichtung.stand(verlauf, zusammenfassung: chat.zusammenfassung, bis: chat.zusammenfassungBis)
+    let (verlauf, frage, beginn) = Tageswechsel.vermerken(verdichtet.offen, frage: frage)
     // Die Versuchsmodelle bekommen weder Werkzeuge noch Bilder.
     let versuch = self.versuch
     let werkzeuge = versuch == nil ? zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage])) : []
     let bild = versuch == nil ? zentrale.betrieb.bildlager(chat.stufe) : nil
     var auftrag = Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
-      anweisung: Anweisungstext.fertig(
-        werkzeuge, eigene: zentrale.einstellungen.anweisungen,
-        fuer: zentrale.betrieb.aktiv(chat.stufe)?.modell ?? chat.stufe.modell, heute: beginn),
+      anweisung: Verdichtung.anweisung(
+        Anweisungstext.fertig(
+          werkzeuge, eigene: zentrale.einstellungen.anweisungen,
+          fuer: zentrale.betrieb.aktiv(chat.stufe)?.modell ?? chat.stufe.modell, heute: beginn),
+        zusammenfassung: verdichtet.text),
       // Manche Versuchsmodelle denken immer, andere gar nicht.
       denken: versuch?.chatml?.denktImmer == true || chat.denken && versuch?.chatml?.kannDenken != false,
       denkstufe: zentrale.betrieb.versuchDenkstufe, werkzeuge: werkzeuge, anhaenge: zentrale.archiv.anhaenge,
@@ -334,6 +340,16 @@ final class Gespraech: Identifiable {
     laufend = nil
     aufgabe = nil
     sichern()
+    // Nach einer fertigen Antwort, nie mitten in einer: Ist der Speicher fast voll, fasst die KI den
+    // Chat zusammen, bevor die nächste Frage kommt.
+    if antwort.stand == .fertig, versuch == nil, !chat.privat {
+      let verdichtet = Verdichtung.stand(
+        chat.nachrichten, zusammenfassung: chat.zusammenfassung, bis: chat.zusammenfassungBis)
+      let belegt = Verdichtung.belegt(
+        verdichtet.offen, zusammenfassung: verdichtet.text,
+        vorspann: Gedaechtnis.schaetzung(vorspann: auftrag(frage, nach: [])))
+      if Verdichtung.braucht(belegt: belegt, kontext: kontext) { zusammenfassen(bis: antwort.id) }
+    }
     zentrale.antwortFertig(self)
     if zentrale.gespraech === self, UIApplication.shared.applicationState == .active,
       zentrale.einstellungen.haptik, antwort.stand == .fertig
@@ -351,6 +367,50 @@ final class Gespraech: Identifiable {
     zentrale.betrieb.sparenNachAntwort {
       let offen: Gespraech = zentrale.testchat ?? zentrale.gespraech
       return offen.antwortet || !offen.eingabe.isEmpty || !offen.anhaenge.isEmpty || offen.laedtAnhang > 0
+    }
+  }
+
+  /// Lässt die geladene KI den Chat zusammenfassen. Die Zusammenfassung landet im Chat, die Nachrichten
+  /// bis `bis` fallen danach aus dem Verlauf. Gezeigt wird nur ein kurzer Hinweis.
+  private func zusammenfassen(bis: UUID) {
+    guard !fasstZusammen else { return }
+    fasstZusammen = true
+    hinweis = "Das Gespräch wird kurz zusammengefasst, danach geht es weiter."
+    let betrieb = zentrale.betrieb
+    let stufe = chat.stufe
+    let id = chat.id
+    let verdichtet = Verdichtung.stand(
+      chat.nachrichten, zusammenfassung: chat.zusammenfassung, bis: chat.zusammenfassungBis)
+    let anweisung = Verdichtung.anweisung(
+      Anweisungstext.fertig(
+        [], eigene: zentrale.einstellungen.anweisungen,
+        fuer: betrieb.aktiv(stufe)?.modell ?? stufe.modell),
+      zusammenfassung: verdichtet.text)
+    let bitte = Nachricht(rolle: .ich, text: Verdichtung.bitte(bisher: verdichtet.text))
+    Task {
+      defer {
+        fasstZusammen = false
+        hinweis = nil
+      }
+      do {
+        let text: String = try await betrieb.dran("Chat zusammenfassen", stufe) {
+        } _: { ki in
+          var auftrag = Auftrag(chat: id, verlauf: verdichtet.offen, frage: bitte, anweisung: anweisung)
+          auftrag.hoechstens = Verdichtung.token
+          let sammler = Textsammler()
+          let ohne: @Sendable (Werkzeugaufruf) async -> String = { _ in "Jetzt kein Werkzeug, antworte direkt." }
+          _ = try await ki.antworten(auftrag, ausfuehren: ohne) { sammler.nehmen($0) }
+          return sammler.text
+        }
+        let zusammenfassung = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !zusammenfassung.isEmpty, chat.nachrichten.contains(where: { $0.id == bis }) {
+          chat.zusammenfassung = zusammenfassung
+          chat.zusammenfassungBis = bis
+          sichern()
+        }
+      } catch {
+        Protokoll.gemeinsam.schreiben("Zusammenfassen hat nicht geklappt: \(error)")
+      }
     }
   }
 

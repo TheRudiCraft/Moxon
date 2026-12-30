@@ -19,12 +19,17 @@ struct Unterhaltung: Identifiable, Equatable, Sendable, Codable {
   var stufe = Modell.Stufe.klein
   var denken = false
   var nachrichten: [Nachricht] = []
+  /// Zusammenfassung der älteren Nachrichten, bis einschließlich `zusammenfassungBis`. Fehlt sie,
+  /// steht im Verlauf alles.
+  var zusammenfassung: String?
+  var zusammenfassungBis: UUID?
 
   /// Privater Chat. Wird nie gespeichert, deshalb steht das auch nicht in der Datei.
   var privat = false
 
   enum CodingKeys: String, CodingKey {
     case id, titel, titelVonHand, erstellt, geaendert, angeheftet, ordner, stufe, denken, nachrichten
+    case zusammenfassung, zusammenfassungBis
   }
 
   init(stufe: Modell.Stufe = .klein, denken: Bool = false, privat: Bool = false) {
@@ -45,6 +50,8 @@ struct Unterhaltung: Identifiable, Equatable, Sendable, Codable {
     stufe = (try? werte.decode(Modell.Stufe.self, forKey: .stufe)) ?? .klein
     denken = (try? werte.decode(Bool.self, forKey: .denken)) ?? false
     nachrichten = try werte.decode([Nachricht].self, forKey: .nachrichten)
+    zusammenfassung = try? werte.decode(String.self, forKey: .zusammenfassung)
+    zusammenfassungBis = try? werte.decode(UUID.self, forKey: .zusammenfassungBis)
     // Beendet iOS die App mitten in einer Antwort, bleibt sie sonst für immer auf "läuft".
     for stelle in nachrichten.indices where nachrichten[stelle].stand == .laeuft {
       nachrichten[stelle].stand =
@@ -57,6 +64,13 @@ struct Unterhaltung: Identifiable, Equatable, Sendable, Codable {
   /// Alles ab dieser Nachricht fällt weg, zum Bearbeiten und neu Antworten.
   mutating func kuerzen(ab id: UUID) {
     guard let stelle = nachrichten.firstIndex(where: { $0.id == id }) else { return }
+    // Liegt die Zusammenfassung auf dem, was jetzt wegfällt, stimmt sie nicht mehr.
+    if let bis = zusammenfassungBis, let bisStelle = nachrichten.firstIndex(where: { $0.id == bis }),
+      stelle <= bisStelle
+    {
+      zusammenfassung = nil
+      zusammenfassungBis = nil
+    }
     nachrichten.removeSubrange(stelle...)
   }
 }
