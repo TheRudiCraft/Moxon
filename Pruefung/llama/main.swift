@@ -603,7 +603,7 @@ if was == "rechnen" {
   ]
   for (name, system) in [("Datum hinter den Werkzeugen", fest), ("Datum davor", fest + "\n")] {
     var benutzt = 0
-    for _ in 1...10 {
+    for _ in 1...20 {
       for frage in fragenDazu {
         var a = auftrag(frage, anweisung: system)
         a.werkzeuge = ueblichMitPruefen
@@ -611,7 +611,7 @@ if was == "rechnen" {
         if p.aufrufe.first?.hasPrefix("rechner") == true { benutzt += 1 } else { sagen("  ohne: \(p.text.prefix(90))") }
       }
     }
-    sagen("ERGEBNIS \(name): \(benutzt) von \(10 * fragenDazu.count) mit Rechner")
+    sagen("ERGEBNIS \(name): \(benutzt) von \(20 * fragenDazu.count) mit Rechner")
   }
   exit(0)
 }

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [schnell, flaggschiff]
+        modell: [schnell]
     name: ${{ matrix.modell }}
     steps:
       - uses: actions/checkout@v4
