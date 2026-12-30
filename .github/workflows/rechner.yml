@@ -1,7 +1,7 @@
 name: Rechner
 
-# Vorübergehend (Leon, 30.12.2026): Welche Fassung des Rechner-Satzes in der Anweisung bringt die KI
-# dazu, den Rechner zu nehmen, ohne dass die Suche schlechter entscheidet?
+# Vorübergehend (30.12.2026): Hilft Schnell eine kürzere Anweisung beim Rechnen und bei Zahlen, ohne
+# dass es schlechter sucht? Und geben die Stufen Befehle aus Webseiten weiter?
 on:
   push:
     branches: ["claude/**"]
@@ -19,10 +19,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [schnell, flaggschiff]
-        variante: [jetzt, a, b, c]
-        teil: [rechner, suche]
-    name: ${{ matrix.modell }} ${{ matrix.variante }} ${{ matrix.teil }}
+        modell: [schnell]
+        variante: [jetzt, knapp-werkzeug, knapp-deutsch, knapp-beides]
+        teil: [rechner, suche, zahlen]
+        include:
+          - { modell: schnell, variante: jetzt, teil: falle, denken: nein }
+          - { modell: schnell, variante: jetzt, teil: falle, denken: ja }
+          - { modell: flaggschiff, variante: jetzt, teil: falle, denken: nein }
+          - { modell: flaggschiff, variante: jetzt, teil: falle, denken: ja }
+    name: ${{ matrix.modell }} ${{ matrix.variante }} ${{ matrix.teil }} ${{ matrix.denken }}
     steps:
       - uses: actions/checkout@v4
 
@@ -75,22 +80,10 @@ jobs:
         env:
           VARIANTE: ${{ matrix.variante }}
         run: |
-          apt-get install -y -qq python3 >/dev/null
-          python3 - <<'PY'
-          import os, re
-          saetze = {
-            "a": "Never calculate in your head. Whenever the answer needs arithmetic with given numbers (times, divided, plus, minus, percent), first call rechner, even if it looks easy, then copy its result.",
-            "b": "Never calculate in your head. Whenever the answer needs arithmetic with given numbers, for example \u201e38 mal 46\u201c or \u201e15 % von 80\u201c, your first output must be a call to rechner, with no text before it. Then copy its result.",
-            "c": "Do not trust your own mental arithmetic, it is often wrong. For any calculation with given numbers, even a simple multiplication, call rechner first and copy its result.",
-          }
-          text = open("App/Texte/Anweisung.txt", encoding="utf-8").read()
-          v = os.environ["VARIANTE"]
-          if v != "jetzt":
-              text, n = re.subn(r"\{MIT_RECHNER\}.*?\{/MIT_RECHNER\}", lambda m: "{MIT_RECHNER}" + saetze[v] + "{/MIT_RECHNER}", text, flags=re.S)
-              assert n == 1
-          open("/tmp/anweisung.txt", "w", encoding="utf-8").write(text)
-          PY
-          grep -o '{MIT_RECHNER}.*{/MIT_RECHNER}' /tmp/anweisung.txt
+          quelle="Pruefung/llama/anweisungen/$VARIANTE.txt"
+          [ "$VARIANTE" = jetzt ] && quelle=App/Texte/Anweisung.txt
+          cp "$quelle" /tmp/anweisung.txt
+          wc -c /tmp/anweisung.txt
 
       - name: Messen
         timeout-minutes: 150
@@ -98,4 +91,10 @@ jobs:
           STUFE: ${{ matrix.modell == 'flaggschiff' && 'mittel' || '' }}
           TZ: Europe/Berlin
           ANWEISUNG: /tmp/anweisung.txt
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m rechnen ${{ matrix.teil }}
+        run: |
+          export LD_LIBRARY_PATH=/tmp/llama/bau/bin
+          if [ "${{ matrix.teil }}" = falle ]; then
+            /tmp/pruefung /tmp/m falle ${{ matrix.denken }}
+          else
+            /tmp/pruefung /tmp/m rechnen ${{ matrix.teil }}
+          fi
