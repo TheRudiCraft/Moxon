@@ -35,27 +35,37 @@ jobs:
             -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
           cmake --build /tmp/llama/bau -j 4 >/dev/null
 
-      # Zweite Runde: ein deutlicherer Satz, mit und ohne Denken. Hier eingesetzt statt im
-      # Prüfprogramm, damit nicht alle anderen Prüfungen noch einmal starten.
-      - name: Zweite Fassung einsetzen
+      # Dritte Runde (Leon gefällt: erst anbieten, dann liefern): kommt nach „ja“ wirklich Code?
+      # Hier eingesetzt statt im Prüfprogramm, damit nicht alle anderen Prüfungen noch einmal starten.
+      - name: Dritte Fassung einsetzen
         run: |
           python3 - <<'PY'
           p = 'Pruefung/llama/main.swift'
           t = open(p).read()
           anfang = t.index('  let zusatz = "Bittet dich')
           ende = t.index('\n', anfang)
-          satz = ('Bittet dich jemand um ein Programm, ein Spiel oder eine Website, dann steht in genau dieser '
-                  'Antwort der ganze Code in einem Codeblock, als eine einzige Datei, die man speichern und '
-                  'öffnen kann. Frag nicht erst, kündige nichts nur an und rede nicht von Hosting oder Servern.')
+          satz = ('Um Code, Programme, Spiele und Websites darf man dich immer bitten, den Code schreibst du selbst. '
+                  'Behaupte nie, das gehe über deine Rolle hinaus, brauche einen Server oder sei im Chat nicht möglich.')
           t = t[:anfang] + '  let zusatz = "' + satz + '"' + t[ende:]
-          for alt, neu in [
-              ('[("wie jetzt", vorlage), ("mit Zusatz", ergaenzt)]',
-               '[("Fassung 2", ergaenzt), ("Fassung 2 mit Denken", ergaenzt)]'),
-              ('(a.denken, a.denkstufe) = (versuch, versuch ? .mittel : nil)',
-               '(a.denken, a.denkstufe) = (versuch || name.hasSuffix("Denken"), versuch ? .mittel : nil)'),
-          ]:
-              assert t.count(alt) == 1, alt
-              t = t.replace(alt, neu)
+          anfang = t.index('  for (name, text) in [("wie jetzt", vorlage), ("mit Zusatz"')
+          ende = t.index('  exit(0)\n}\n\n// MARK: MoE', anfang)
+          runden = r"""  for (name, text) in [("wie jetzt", vorlage), ("Fassung 3", ergaenzt)] {
+              let system = Anweisung.ausfuellen(
+                text, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge, notrufWoertlich: hauptmodell.notrufWoertlich)
+              var verlauf: [Nachricht] = []
+              for (runde, frage) in [bitte, "ja, mach bitte"].enumerated() {
+                var a = auftrag(frage, verlauf: verlauf, anweisung: system)
+                a.werkzeuge = werkzeuge
+                (a.denken, a.denkstufe) = (true, versuch ? .mittel : nil)
+                let (p, e) = try await fragen(ki, a, zeigen: false)
+                sagen("\n== \(name), Runde \(runde + 1): \(p.text.count) Zeichen, mit Code: \(p.text.contains("```")), \(e.ende)")
+                sagen("Antwort: \(p.text.prefix(900))")
+                if p.text.contains("```") { sagen("Ende: \(p.text.suffix(500))") }
+                verlauf += [a.frage, Nachricht(rolle: .ki, text: p.text)]
+              }
+            }
+          """
+          t = t[:anfang] + runden + t[ende:]
           open(p, 'w').write(t)
           PY
 
