@@ -120,6 +120,10 @@
         try? await Task.sleep(for: .seconds(0.8))
       }
       await blatt("13-testseite") { Testseite() }
+      for satz in ["Ist Vegetarier", "Wohnt in Kiel", "Hat eine Katze namens Minka, die morgens immer um Futter bettelt"] {
+        _ = zentrale.merkliste.merken(satz)
+      }
+      await blatt("13b-gedaechtnis") { Gedaechtnisseite() }
       await blatt("14-lizenzen", nurDunkel: true) { Lizenzseite() }
 
       zentrale.pruefstand.kontextTesten(.klein, .voll, [4096, 8192])
