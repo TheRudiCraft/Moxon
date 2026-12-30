@@ -163,6 +163,7 @@ jobs:
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b fragen klein
 
       - name: Gesprächsspeicher wächst mitten in der Antwort
+        if: always()
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b wachsen klein
 
       - name: 20 Fragen mit dem E4B
