@@ -9,6 +9,13 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 - Nur "läuft" oder "behoben" sagen, wenn es belegt ist. Klar sagen, was nur Leon am iPhone testen kann.
 - Namen sucht Leon selbst aus.
 
+### Schreibregeln für Meldungen an Leon (Leon, 30.12.2026)
+- Testschritte nur so schreiben, wie sie im Code nachgesehen sind: richtiges Modell, genaue Eingabe, genaue Meldung, die Leon sehen soll. Nichts raten.
+- Bei jeder Funktion sagen, wo ihre Grenzen sind und was dabei verloren gehen kann.
+- Kurz heißt nicht, Wichtiges weglassen.
+- Vor dem Senden einmal gegen die Fakten prüfen: Stimmt jeder Satz, und fehlt etwas, das Leon betrifft?
+- Technische Kleinigkeiten wie 4096 statt 4000 entscheidet der Agent selbst. 4096 bleibt.
+
 ## Regeln für die App
 - App-Name, Bundle-ID und Version stehen nur in `Config/App.xcconfig`, Modellnamen nur in `App/Kern/Modelle.swift`. Die Bundle-ID bleibt neutral, ohne App-Namen.
 - Immer nur ein Modell im RAM.
