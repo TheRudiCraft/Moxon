@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: 2026 TheRudiCraft
+# SPDX-License-Identifier: GPL-3.0-only
+# Additional terms: LICENSE-ADDITIONAL-TERMS.md
+name: Bildtest
+
+# Vorübergehend: Vergleich der Bildmodelle FLUX.2 klein 4B und LLaDA-Image Turbo (Leon, 30.12.2026).
+# "probe" prüft auf Linux, dass scripts/bildtest.sh mit beiden Modellen ein Bild erzeugt.
+# "mac" baut das Programm für Apple-Chips und legt es samt Skript als Release ab.
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - ".github/workflows/bildtest.yml"
+      - "scripts/bildtest.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bildtest-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Feste Fassung von stable-diffusion.cpp (MIT).
+  SD_COMMIT: 400a53052b71177602590abfb33f8a39829d7d0a
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        modell: [FLUX, LLADA]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Platz schaffen
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get install -y -qq time >/dev/null
+          df -h . ; free -g
+      - name: Programm bauen
+        run: |
+          git init -q sd && cd sd
+          git fetch -q --depth 1 https://github.com/leejet/stable-diffusion.cpp "$SD_COMMIT"
+          git checkout -q FETCH_HEAD && git submodule update -q --init --depth 1
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF > /dev/null
+          cmake --build build -j"$(nproc)" --target sd-cli > build.log 2>&1 || { tail -40 build.log; exit 1; }
+      - name: Ein Bild erzeugen
+        run: |
+          SD="$PWD/sd/build/bin/sd-cli" ORDNER="$PWD/test" GROESSE=256 KURZ=1 bash scripts/bildtest.sh ${{ matrix.modell }}
+      - name: Protokoll zeigen
+        if: always()
+        run: grep -hE "ERROR|WARN|Using|buffer size|completed|taking" test/bilder/*.log | head -60 || true
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Programm für Apple-Chips bauen
+        run: |
+          git init -q sd && cd sd
+          git fetch -q --depth 1 https://github.com/leejet/stable-diffusion.cpp "$SD_COMMIT"
+          git checkout -q FETCH_HEAD && git submodule update -q --init --depth 1
+          # GGML_NATIVE aus: Der Build-Mac darf neuer sein als der M1.
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DSD_METAL=ON -DGGML_NATIVE=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 > /dev/null
+          cmake --build build -j"$(sysctl -n hw.ncpu)" --target sd-cli > build.log 2>&1 || { tail -40 build.log; exit 1; }
+          ./build/bin/sd-cli --help > /dev/null
+          otool -L build/bin/sd-cli
+      - name: Verpacken und ablegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir Moxon-Bildtest
+          cp sd/build/bin/sd-cli scripts/bildtest.sh Moxon-Bildtest/
+          cp sd/LICENSE Moxon-Bildtest/LICENSE-stable-diffusion.cpp
+          zip -qr Moxon-Bildtest.zip Moxon-Bildtest
+          gh release create "bildtest-$GITHUB_RUN_NUMBER" Moxon-Bildtest.zip --prerelease --target "$GITHUB_SHA" \
+            --title "Bildtest $GITHUB_RUN_NUMBER" --notes "Vorübergehend: Vergleich der Bildmodelle auf dem Mac."
