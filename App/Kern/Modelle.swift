@@ -216,6 +216,7 @@ struct Modell: Identifiable, Equatable, Sendable {
     "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
     "ling3", "gptoss", "tfminicpm15", "dory", "atlantic",
     "bienenelfe_iq4", "marcomini", "gigachat", "villanova", "qat", "e4bqat", "e4bqatg", "qwen35mini", "qwen3mini",
+    "zflfm", "zflfm350", "zflfm700", "zfsmol360",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
@@ -265,14 +266,6 @@ struct Modell: Identifiable, Equatable, Sendable {
       temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 2_000_000_000,
       chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
     versuch(
-      "zflfm", "LFM2.5 1.2B", "Liquid AI", "LFM Open License 1.0",
-      "LiquidAI/LFM2.5-1.2B-Instruct-GGUF", "8ed288026e23958ad9dfa92d53ed773a8eee7125",
-      Datei(
-        name: "LFM2.5-1.2B-Instruct-Q4_K_M.gguf", bytes: 730_895_168,
-        sha256: "b1b3de114215d9507409a662a501a631095a479a419584e8a2ded6304b19b4f5"),
-      temperatur: 0.1, topP: 1.0, topK: 50, moe: false, ram: 1_500_000_000,
-      chatml: .init(anfangszeichen: true)),
-    versuch(
       "zfsmollm", "SmolLM3 3B", "Hugging Face", "Apache License 2.0",
       "unsloth/SmolLM3-3B-GGUF", "a7bc17204c8a326d6bd6e466e076959eddae2025",
       Datei(
@@ -280,31 +273,6 @@ struct Modell: Identifiable, Equatable, Sendable {
         sha256: "4de907d2d388a5508fb7cb443a06effe14cce3518b0a78d3bdd9e74d9edce989"),
       temperatur: 0.6, topP: 0.95, topK: 64, moe: false, ram: 2_500_000_000,
       chatml: .init(kannDenken: true, leererGedanke: "<think>\n\n</think>\n")),
-    // Die winzigen mit Millionen statt Milliarden Parametern, ebenfalls zum Zusammenfassen
-    // (Leon, 30.12.2026).
-    versuch(
-      "zflfm350", "LFM2.5 350M", "Liquid AI", "LFM Open License 1.0",
-      "LiquidAI/LFM2.5-350M-GGUF", "657e078c94084481950a2d555a941481f715536b",
-      Datei(
-        name: "LFM2.5-350M-Q4_K_M.gguf", bytes: 229_312_224,
-        sha256: "7e6f72643caafc9a68256686638c4d7916f2cec76d1df478d4c3ddcd95a6aed4"),
-      temperatur: 0.1, topP: 1.0, topK: 50, moe: false, ram: 700_000_000,
-      chatml: .init(anfangszeichen: true)),
-    versuch(
-      "zflfm700", "LFM2 700M", "Liquid AI", "LFM Open License 1.0",
-      "LiquidAI/LFM2-700M-GGUF", "fd39e80d7a5ac61494ffff577e61bbbfddbd0d02",
-      Datei(
-        name: "LFM2-700M-Q4_K_M.gguf", bytes: 468_624_320,
-        sha256: "684e8406dc13321452b3f6aeca432776e2a6a7e1ad6c23f7887b8fe3efbe2efa"),
-      temperatur: 0.3, topP: 1.0, topK: 50, moe: false, ram: 1_000_000_000,
-      chatml: .init(anfangszeichen: true)),
-    versuch(
-      "zfsmol360", "SmolLM2 360M", "Hugging Face", "Apache License 2.0",
-      "unsloth/SmolLM2-360M-Instruct-GGUF", "391ed11137586e383b1be0fab9acf01d282c2e11",
-      Datei(
-        name: "SmolLM2-360M-Instruct-Q4_K_M.gguf", bytes: 270_590_560,
-        sha256: "16c7f1667fea34bacad196a57b548effcb37614db4ab5677a20c8c7b823b9e63"),
-      temperatur: 0.2, topP: 0.9, topK: 50, moe: false, ram: 700_000_000, chatml: .init()),
     // Von Leon wieder gewünscht (30.12.2026). Format wie in der Vorlage, ohne Denken mit leerem Gedanken.
     versuch(
       "zflfm3", "LFM3 1.7B", "Liquid AI", "LFM Open License 1.0",
