@@ -15,7 +15,7 @@ on:
       - "App/Kern/Gedaechtnis.swift"
       - "App/Kern/Webtext.swift"
       - "App/Kern/Werkzeugliste.swift"
-      - "App/Kern/Merkliste.swift"
+      - "App/Kern/Notizliste.swift"
       - "App/Kern/Rechner.swift"
       - "App/Kern/Testreihen.swift"
       - "App/Kern/Tempotest.swift"
@@ -62,7 +62,7 @@ jobs:
           printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
           kern=""
           for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
-            Webtext Werkzeugliste Merkliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
+            Webtext Werkzeugliste Notizliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
             kern="$kern App/Kern/$f.swift"
           done
           swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
@@ -109,7 +109,7 @@ jobs:
           printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
           kern=""
           for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
-            Webtext Werkzeugliste Merkliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
+            Webtext Werkzeugliste Notizliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
             kern="$kern App/Kern/$f.swift"
           done
           swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
@@ -196,7 +196,7 @@ jobs:
           printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
           kern=""
           for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
-            Webtext Werkzeugliste Merkliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
+            Webtext Werkzeugliste Notizliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
             kern="$kern App/Kern/$f.swift"
           done
           swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
@@ -260,7 +260,7 @@ jobs:
           printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
           kern=""
           for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
-            Webtext Werkzeugliste Merkliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
+            Webtext Werkzeugliste Notizliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
             kern="$kern App/Kern/$f.swift"
           done
           swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \

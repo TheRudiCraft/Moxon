@@ -6,9 +6,9 @@ import XCTest
 
 @testable import Kern
 
-final class MerklisteTests: XCTestCase {
+final class NotizlisteTests: XCTestCase {
   func testMerkenNummeriertUndVergisst() {
-    var liste = Merkliste()
+    var liste = Notizliste()
     guard case .gemerkt(let eins) = liste.merken("Heißt Leon") else { return XCTFail() }
     guard case .gemerkt(let zwei) = liste.merken("Mag Kaffee") else { return XCTFail() }
     XCTAssertEqual([eins.id, zwei.id], [1, 2])
@@ -20,21 +20,21 @@ final class MerklisteTests: XCTestCase {
   }
 
   func testDoppeltesLeeresUndVolles() {
-    var liste = Merkliste()
+    var liste = Notizliste()
     _ = liste.merken("Mag Kaffee.")
     guard case .schonBekannt = liste.merken("  mag KAFFEE ") else { return XCTFail() }
     XCTAssertEqual(liste.merken(" \n "), .leer)
     for i in 0..<20 { _ = liste.merken("\(i) " + String(repeating: "x", count: 190)) }
     XCTAssertEqual(liste.merken(String(repeating: "y", count: 200)), .voll)
-    XCTAssertLessThanOrEqual(liste.eintraege.reduce(0) { $0 + $1.text.count }, Merkliste.hoechstensZeichen)
+    XCTAssertLessThanOrEqual(liste.eintraege.reduce(0) { $0 + $1.text.count }, Notizliste.hoechstensZeichen)
   }
 
   func testEineZeileOhneSteuerzeichen() {
-    XCTAssertEqual(Merkliste.gesaeubert("a\nb\u{0007}  c"), "a b c")
+    XCTAssertEqual(Notizliste.gesaeubert("a\nb\u{0007}  c"), "a b c")
   }
 
   func testAbsatzNurMitBekanntenUndVorhandenen() {
-    var liste = Merkliste()
+    var liste = Notizliste()
     _ = liste.merken("A")
     _ = liste.merken("B")
     _ = liste.merken("C")
@@ -47,10 +47,10 @@ final class MerklisteTests: XCTestCase {
   func testDateiHinUndZurueck() throws {
     let datei = URL.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: datei) }
-    var liste = Merkliste()
+    var liste = Notizliste()
     _ = liste.merken("Wohnt in Kiel")
     try liste.sichern(datei)
-    XCTAssertEqual(Merkliste.laden(datei), liste)
-    XCTAssertEqual(Merkliste.laden(URL(filePath: "/gibtsnicht")), Merkliste())
+    XCTAssertEqual(Notizliste.laden(datei), liste)
+    XCTAssertEqual(Notizliste.laden(URL(filePath: "/gibtsnicht")), Notizliste())
   }
 }

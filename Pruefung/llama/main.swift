@@ -696,7 +696,7 @@ if was == "merken" {
   let werkzeuge =
     ueblichMitPruefen.filter { !gedaechtnis.contains($0) && $0 != Werkzeugliste.chatsSuchen } + gedaechtnis
     + [Werkzeugliste.chatsSuchen]
-  var liste = Merkliste()
+  var liste = Notizliste()
   _ = liste.merken("Ist Vegetarier")
   _ = liste.merken("Wohnt in Kiel")
   _ = liste.merken("Hat eine Katze namens Minka")

@@ -6,7 +6,7 @@ import Foundation
 
 /// Was die KI sich über die Person gemerkt hat. Bleibt als kleine Datei auf dem Gerät. Die Einträge
 /// stehen am Ende der Anweisung, deshalb gibt es eine feste Obergrenze.
-struct Merkliste: Codable, Equatable, Sendable {
+struct Notizliste: Codable, Equatable, Sendable {
   struct Eintrag: Codable, Equatable, Sendable, Identifiable {
     /// Bleibt für immer dieselbe, so nennt die KI den Eintrag beim Vergessen.
     let id: Int
@@ -30,12 +30,12 @@ struct Merkliste: Codable, Equatable, Sendable {
   }
 
   mutating func merken(_ roh: String, am datum: Date = Date()) -> Ergebnis {
-    let text = Merkliste.gesaeubert(roh)
+    let text = Notizliste.gesaeubert(roh)
     guard !text.isEmpty else { return .leer }
-    if let da = eintraege.first(where: { Merkliste.vergleichsform($0.text) == Merkliste.vergleichsform(text) }) {
+    if let da = eintraege.first(where: { Notizliste.vergleichsform($0.text) == Notizliste.vergleichsform(text) }) {
       return .schonBekannt(da)
     }
-    guard eintraege.reduce(0, { $0 + $1.text.count }) + text.count <= Merkliste.hoechstensZeichen else { return .voll }
+    guard eintraege.reduce(0, { $0 + $1.text.count }) + text.count <= Notizliste.hoechstensZeichen else { return .voll }
     let neu = Eintrag(id: naechste, text: text, datum: datum)
     naechste += 1
     eintraege.append(neu)
@@ -76,9 +76,9 @@ struct Merkliste: Codable, Equatable, Sendable {
 
   // MARK: Datei
 
-  static func laden(_ datei: URL) -> Merkliste {
-    guard let inhalt = try? Data(contentsOf: datei) else { return Merkliste() }
-    return (try? JSONDecoder().decode(Merkliste.self, from: inhalt)) ?? Merkliste()
+  static func laden(_ datei: URL) -> Notizliste {
+    guard let inhalt = try? Data(contentsOf: datei) else { return Notizliste() }
+    return (try? JSONDecoder().decode(Notizliste.self, from: inhalt)) ?? Notizliste()
   }
 
   func sichern(_ datei: URL) throws {
