@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// Grundrechenarten, Prozent und Klammern, fest in Swift gerechnet. Der Text der KI wird nur
+/// Grundrechenarten, Potenzen, Prozent und Klammern, fest in Swift gerechnet. Der Text der KI wird nur
 /// gelesen, nie als Code ausgeführt.
 enum Rechner {
   enum Fehler: Error, Equatable {
@@ -14,7 +14,7 @@ enum Rechner {
 
     var text: String {
       switch self {
-      case .unverstaendlich: "Die Rechnung war nicht zu verstehen. Erlaubt sind Zahlen, + - * /, % und Klammern."
+      case .unverstaendlich: "Die Rechnung war nicht zu verstehen. Erlaubt sind Zahlen, + - * /, ^, % und Klammern."
       case .durchNull: "Durch null kann man nicht teilen."
       case .zuGross: "Die Zahlen sind zu groß."
       }
@@ -77,7 +77,7 @@ enum Rechner {
     // So schreibt die KI Rechnungen auch manchmal.
     for (wort, ersatz) in [
       ("geteilt durch", "/"), ("prozent", "%"), ("plus", "+"), ("minus", "-"), ("mal", "*"), ("von", "*"),
-      ("euro", ""), ("€", ""), ("$", ""), ("×", "*"), ("·", "*"), ("÷", "/"), ("−", "-"), ("–", "-"), ("x", "*"),
+      ("**", "^"), ("hoch", "^"), ("²", "^2"), ("³", "^3"), ("euro", ""), ("€", ""), ("$", ""), ("×", "*"), ("·", "*"), ("÷", "/"), ("−", "-"), ("–", "-"), ("x", "*"),
       (":", "/"),
     ] {
       text = text.replacingOccurrences(of: wort, with: ersatz)
@@ -99,7 +99,7 @@ enum Rechner {
       }
       try abschliessen()
       switch zeichen {
-      case "+", "-", "*", "/": ergebnis.append(.rechnen(zeichen))
+      case "+", "-", "*", "/", "^": ergebnis.append(.rechnen(zeichen))
       case "%": ergebnis.append(.prozent)
       case "(": ergebnis.append(.auf)
       case ")": ergebnis.append(.zu)
@@ -143,6 +143,24 @@ enum Rechner {
   }
 
   // MARK: Rechnen
+
+  /// Ganze Hochzahlen rechnet es genau, gebrochene (Wurzeln) auf etwa 15 Stellen.
+  private static func hoch(_ basis: Decimal, _ exponent: Decimal) throws -> Decimal {
+    guard abs(exponent) <= 1000 else { throw Fehler.zuGross }
+    var ungerundet = exponent
+    var ganz = Decimal()
+    NSDecimalRound(&ganz, &ungerundet, 0, .plain)
+    if basis == 0, exponent < 0 { throw Fehler.durchNull }
+    guard ganz == exponent else {
+      let wert = Foundation.pow(NSDecimalNumber(decimal: basis).doubleValue, NSDecimalNumber(decimal: exponent).doubleValue)
+      guard !wert.isNaN else { throw Fehler.unverstaendlich }
+      guard wert.magnitude < 1e30 else { throw Fehler.zuGross }
+      return Decimal(wert)
+    }
+    var wert: Decimal = 1
+    for _ in 0..<abs(NSDecimalNumber(decimal: ganz).intValue) { wert = try pruefen(wert * basis) }
+    return exponent < 0 ? try pruefen(1 / wert) : wert
+  }
 
   private struct Leser {
     private let zeichen: [Zeichen]
@@ -203,9 +221,15 @@ enum Rechner {
       default:
         throw Fehler.unverstaendlich
       }
-      guard naechstes == .prozent else { return (wert, false) }
-      stelle += 1
-      return (wert / 100, true)
+      var prozent = false
+      if naechstes == .prozent {
+        stelle += 1
+        wert /= 100
+        prozent = true
+      }
+      // Rechts vor links, und das Vorzeichen davor gilt erst danach: -2^2 ist -4.
+      guard nimm("^") != nil else { return (wert, prozent) }
+      return (try Rechner.hoch(wert, faktor(tiefe: tiefe + 1).wert), false)
     }
   }
 }

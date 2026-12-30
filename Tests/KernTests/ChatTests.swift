@@ -358,6 +358,23 @@ final class RechnerTests: XCTestCase {
     XCTAssertEqual(rechne("100 * (1 + 19%)"), "100 * (1 + 19%) = 119")
   }
 
+  func testPotenzen() {
+    XCTAssertEqual(rechne("5200 * (1 + 0.0275)^3"), "5200 * (1 + 0.0275)^3 = 5.640,90564375")
+    XCTAssertEqual(rechne("5200 * (1 + 2,75 %)^3"), "5200 * (1 + 2,75 %)^3 = 5.640,90564375")
+    XCTAssertEqual(rechne("2^10"), "2^10 = 1.024")
+    XCTAssertEqual(rechne("2**3"), "2**3 = 8")
+    XCTAssertEqual(rechne("3 hoch 4"), "3 hoch 4 = 81")
+    XCTAssertEqual(rechne("12² + 2³"), "12² + 2³ = 152")
+    XCTAssertEqual(rechne("2^3^2"), "2^3^2 = 512")
+    XCTAssertEqual(rechne("-2^2"), "-2^2 = -4")
+    XCTAssertEqual(rechne("2^-2"), "2^-2 = 0,25")
+    XCTAssertEqual(rechne("16^0,5"), "16^0,5 = 4")
+    XCTAssertEqual(rechne("0^-1"), "Durch null kann man nicht teilen.")
+    for falsch in ["2^", "^2", "10^1000", "2^100000", "(-8)^0,5"] {
+      XCTAssertFalse(Rechner.antwort(Werkzeugaufruf("rechner", ["rechnung": falsch])).geklappt, falsch)
+    }
+  }
+
   func testFehler() {
     XCTAssertEqual(rechne("5/0"), "Durch null kann man nicht teilen.")
     for falsch in ["2 3", "2+", "(2+3", "sqrt(4)", "1.2.3", "", "system(\"rm\")", String(repeating: "(", count: 150) + "1"] {
