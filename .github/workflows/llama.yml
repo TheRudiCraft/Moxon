@@ -229,75 +229,7 @@ jobs:
         timeout-minutes: 30
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b entscheiden 3
 
-  qat:
-    runs-on: ubuntu-latest
-    container: swift:6.4-noble
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: llama.cpp bauen
-        run: |
-          apt-get update -qq
-          apt-get install -y -qq cmake g++ git curl python3 python3-pip python3-pil >/dev/null
-          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
-          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
-          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
-            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
-            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
-          cmake --build /tmp/llama/bau -j 4 >/dev/null
-
-      - name: Prüfung bauen
-        run: |
-          mkdir /tmp/modul
-          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
-          kern=""
-          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
-            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
-            kern="$kern App/Kern/$f.swift"
-          done
-          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
-            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
-            $kern App/KI/LlamaAntrieb.swift App/KI/LlamaEntwurf.swift Pruefung/llama/main.swift -o /tmp/pruefung
-
-      - name: Modelle laden
-        shell: bash
-        run: |
-          mkdir /tmp/e2b /tmp/qat
-          holen() {  # Block in Modelle.swift, Zielordner
-            block=$(sed -n "/static let $1/,/kontext:/p" App/Kern/Modelle.swift)
-            ablage=$(echo "$block" | sed -n 's/.*ablage: "\(.*\)",/\1/p')
-            fassung=$(echo "$block" | sed -n 's/.*fassung: "\(.*\)",/\1/p')
-            datei=$(echo "$block" | sed -n 's/.*name: "\(.*\.gguf\)".*/\1/p')
-            summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
-            curl -sSfL --retry 3 -o "$2/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
-            echo "$summe  $2/$datei" | sha256sum -c
-          }
-          holen kleinLlama /tmp/e2b
-          holen kleinQAT /tmp/qat
-
-      - name: Gesprächsaufbau mit der Vorlage der QAT-Datei vergleichen
-        run: |
-          pip install -q --break-system-packages jinja2 /tmp/llama/gguf-py
-          LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/qat form > /tmp/faelle.json
-          python3 Pruefung/llama/vorlage.py /tmp/qat/*.gguf /tmp/faelle.json
-
-      - name: Zug-Aufgabe mit Zeiten, jetzige Datei
-        if: always()
-        timeout-minutes: 15
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/e2b tempo jetzt
-
-      - name: Zug-Aufgabe mit Zeiten, QAT
-        if: always()
-        timeout-minutes: 15
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/qat tempo qat
-
-      - name: 20 Fragen mit QAT
-        if: always()
-        timeout-minutes: 25
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/qat fragen qat
-
-  # MTP mit den vier Gemma-Dateien: ohne Zufall dasselbe wie ohne Hilfsmodell, und wie oft es richtig rät.
+  # MTP mit den beiden Gemma-Dateien: ohne Zufall dasselbe wie ohne Hilfsmodell, und wie oft es richtig rät.
   mtp:
     runs-on: ubuntu-latest
     container: swift:6.4-noble
@@ -305,7 +237,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        wahl: [klein, mittel, qat, mittelqat]
+        wahl: [klein, mittel]
     steps:
       - uses: actions/checkout@v4
 
@@ -341,10 +273,6 @@ jobs:
               dateien="gemma-4-E2B-it-Q4_K_M.gguf mtp-gemma-4-E2B-it.gguf" ;;
             mittel) ablage=unsloth/gemma-4-E4B-it-GGUF; fassung=bfc15c382204943c3a8fff0c750b94ae2364d7a3
               dateien="gemma-4-E4B-it-Q4_K_M.gguf mtp-gemma-4-E4B-it.gguf" ;;
-            qat) ablage=unsloth/gemma-4-E2B-it-qat-GGUF; fassung=66a399f68ddd113b06dff02fca9523e55465d11d
-              dateien="gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf mtp-gemma-4-E2B-it.gguf" ;;
-            mittelqat) ablage=unsloth/gemma-4-E4B-it-qat-GGUF; fassung=8c5a9e4fd5482e2be20fe0bf013b4c262a8f4265
-              dateien="gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf mtp-gemma-4-E4B-it.gguf" ;;
           esac
           mkdir /tmp/m
           for datei in $dateien; do
