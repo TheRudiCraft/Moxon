@@ -1,11 +1,11 @@
-name: Datum an der Nachricht
+name: Rechner
 
-# Vorübergehend (Leon, 30.12.2026): Bleibt alles gleich gut, wenn das Datum nicht in der Anweisung,
-# sondern an der ersten Nachricht steht?
+# Vorübergehend (Leon, 30.12.2026): Welche Fassung des Rechner-Satzes in der Anweisung bringt die KI
+# dazu, den Rechner zu nehmen, ohne dass die Suche schlechter entscheidet?
 on:
   push:
     branches: ["claude/**"]
-    paths: [".github/workflows/datum.yml"]
+    paths: [".github/workflows/rechner.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,8 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         modell: [schnell, flaggschiff]
-        teil: [rechner, suche, datum]
-    name: ${{ matrix.modell }} ${{ matrix.teil }}
+        variante: [jetzt, a, b, c]
+        teil: [rechner, suche]
+    name: ${{ matrix.modell }} ${{ matrix.variante }} ${{ matrix.teil }}
     steps:
       - uses: actions/checkout@v4
 
@@ -70,9 +71,31 @@ jobs:
           curl -sSfL --retry 3 -o "/tmp/m/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
           echo "$summe  /tmp/m/$datei" | sha256sum -c
 
-      - name: Vorher und nachher
+      - name: Fassung der Anweisung
+        env:
+          VARIANTE: ${{ matrix.variante }}
+        run: |
+          apt-get install -y -qq python3 >/dev/null
+          python3 - <<'PY'
+          import os, re
+          saetze = {
+            "a": "Never calculate in your head. Whenever the answer needs arithmetic with given numbers (times, divided, plus, minus, percent), first call rechner, even if it looks easy, then copy its result.",
+            "b": "Never calculate in your head. Whenever the answer needs arithmetic with given numbers, for example \u201e38 mal 46\u201c or \u201e15 % von 80\u201c, your first output must be a call to rechner, with no text before it. Then copy its result.",
+            "c": "Do not trust your own mental arithmetic, it is often wrong. For any calculation with given numbers, even a simple multiplication, call rechner first and copy its result.",
+          }
+          text = open("App/Texte/Anweisung.txt", encoding="utf-8").read()
+          v = os.environ["VARIANTE"]
+          if v != "jetzt":
+              text, n = re.subn(r"\{MIT_RECHNER\}.*?\{/MIT_RECHNER\}", lambda m: "{MIT_RECHNER}" + saetze[v] + "{/MIT_RECHNER}", text, flags=re.S)
+              assert n == 1
+          open("/tmp/anweisung.txt", "w", encoding="utf-8").write(text)
+          PY
+          grep -o '{MIT_RECHNER}.*{/MIT_RECHNER}' /tmp/anweisung.txt
+
+      - name: Messen
         timeout-minutes: 150
         env:
           STUFE: ${{ matrix.modell == 'flaggschiff' && 'mittel' || '' }}
           TZ: Europe/Berlin
-        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m datum ${{ matrix.teil }}
+          ANWEISUNG: /tmp/anweisung.txt
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m rechnen ${{ matrix.teil }}
