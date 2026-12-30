@@ -315,10 +315,21 @@ struct Wertzeile: View {
 @MainActor
 enum Teilblatt {
   static func zeigen(_ dinge: [Any]) {
+    let blatt = UIActivityViewController(activityItems: dinge, applicationActivities: nil)
+    vorzeigen(blatt) { oben in
+      // Am Mac und iPad ist das ein kleines Fenster. Ohne Anker stürzt die App dabei ab.
+      blatt.popoverPresentationController?.sourceView = oben
+      blatt.popoverPresentationController?.sourceRect = CGRect(x: oben.bounds.midX, y: oben.bounds.midY, width: 0, height: 0)
+      blatt.popoverPresentationController?.permittedArrowDirections = []
+    }
+  }
+
+  private static func vorzeigen(_ blatt: UIViewController, vorher: (UIView) -> Void = { _ in }) {
     let fenster = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     guard var oben = fenster?.rootViewController else { return }
     while let naechste = oben.presentedViewController { oben = naechste }
-    oben.present(UIActivityViewController(activityItems: dinge, applicationActivities: nil), animated: true)
+    vorher(oben.view)
+    oben.present(blatt, animated: true)
   }
 
   /// Legt den Text als Datei ab und teilt sie.
@@ -326,7 +337,12 @@ enum Teilblatt {
     let ziel = FileManager.default.temporaryDirectory.appending(path: name)
     do {
       try inhalt.write(to: ziel, atomically: true, encoding: .utf8)
-      zeigen([ziel])
+      #if targetEnvironment(macCatalyst)
+        // Am Mac ein normales „Sichern unter“, das Teilen-Fenster legt dort keine Datei ab.
+        vorzeigen(UIDocumentPickerViewController(forExporting: [ziel], asCopy: true))
+      #else
+        zeigen([ziel])
+      #endif
     } catch {
       Protokoll.gemeinsam.schreiben("Datei nicht geschrieben: \(error)")
     }
