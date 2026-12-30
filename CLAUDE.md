@@ -10,11 +10,17 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 - Namen sucht Leon selbst aus.
 
 ### Schreibregeln für Meldungen an Leon (Leon, 30.12.2026)
+Diese Regeln gelten nur, wenn das Modell Haiku ist. Für andere Modelle gelten sie nicht.
+- Abschlussmeldung in dieser Reihenfolge: So verhält es sich jetzt (höchstens 5 kurze Punkte), Download, Bitte testen (nummerierte Schritte mit dem, was Leon sehen soll), Offene Probleme (nur was Leon betrifft, in einem normalen Satz).
+- Keine Zwischenmeldungen darüber, was gerade geprüft wird. Erst schreiben, wenn fertig oder wirklich gebraucht.
+- Aus Leons Sicht schreiben: was sich in der App ändert, nicht was im Code getan wurde.
+- Keine Commits, Branches, Jobnamen, Laufnummern oder Dateinamen, außer Leon fragt danach.
+- Technische Kleinigkeiten entscheidet der Agent selbst und erwähnt sie nicht. Nur fragen, wenn Leon den Unterschied in der App merken würde. 4096 statt 4000 bleibt so.
+- Einfaches Deutsch. Fachwörter nur, wenn es nicht anders geht, dann kurz erklären.
 - Testschritte nur so schreiben, wie sie im Code nachgesehen sind: richtiges Modell, genaue Eingabe, genaue Meldung, die Leon sehen soll. Nichts raten.
 - Bei jeder Funktion sagen, wo ihre Grenzen sind und was dabei verloren gehen kann.
 - Kurz heißt nicht, Wichtiges weglassen.
 - Vor dem Senden einmal gegen die Fakten prüfen: Stimmt jeder Satz, und fehlt etwas, das Leon betrifft?
-- Technische Kleinigkeiten wie 4096 statt 4000 entscheidet der Agent selbst. 4096 bleibt.
 
 ## Regeln für die App
 - App-Name, Bundle-ID und Version stehen nur in `Config/App.xcconfig`, Modellnamen nur in `App/Kern/Modelle.swift`. Die Bundle-ID bleibt neutral, ohne App-Namen.
