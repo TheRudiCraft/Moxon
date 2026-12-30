@@ -32,10 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { modell: FLUX, bildteil: nvfp4 }
-          - { modell: LLADA, bildteil: nvfp4 }
-          - { modell: LLADA, bildteil: q8 }
+        modell: [FLUX, LLADA]
     steps:
       - uses: actions/checkout@v4
       - name: Platz schaffen
@@ -52,13 +49,13 @@ jobs:
           cmake --build build -j"$(nproc)" --target sd-cli > build.log 2>&1 || { tail -40 build.log; exit 1; }
       - name: Ein Bild erzeugen
         run: |
-          SD="$PWD/sd/build/bin/sd-cli" ORDNER="$PWD/test" GROESSE=256 KURZ=1 BILDTEIL=${{ matrix.bildteil }} bash scripts/bildtest.sh ${{ matrix.modell }}
+          SD="$PWD/sd/build/bin/sd-cli" ORDNER="$PWD/test" GROESSE=256 KURZ=1 bash scripts/bildtest.sh ${{ matrix.modell }}
       - name: Probebild ablegen
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "bildprobe-$GITHUB_RUN_NUMBER-${{ matrix.modell }}-${{ matrix.bildteil }}" test/bilder/*.png \
+          gh release create "bildprobe-$GITHUB_RUN_NUMBER-${{ matrix.modell }}" test/bilder/*.png \
             --draft --target "$GITHUB_SHA" --title "Bildprobe" --notes "Nach dem Ansehen löschen."
 
   mac:

@@ -20,16 +20,10 @@ ERGEBNIS="$ORDNER/ergebnis.txt"
 
 [ "$(uname)" = Darwin ] && xattr -d com.apple.quarantine "$SD" 2>/dev/null
 chmod +x "$SD" || exit 1
-
-# BILDTEIL=q8 nimmt für LLaDA die normale 8-Bit-Datei statt der gepackten.
-BILDTEIL="${BILDTEIL:-nvfp4}"
+# Der Mac soll während des Tests nicht einschlafen.
+[ "$(uname)" = Darwin ] && { caffeinate -i -w $$ & }
 
 liste() {
-  [ "$1" = LLADA ] && [ "$BILDTEIL" = q8 ] && { roh LLADA | sed "s|^llada.gguf .*|llada-q8.gguf 6951851424 101d85567805858b12583a1b9647568c163aa843140cee68c31c2d4d893a434f https://huggingface.co/fszontagh/LLaDA-Image-Turbo-GGUF/resolve/73e2e2adecb76bcf1f89fc37a636912c551349a9/llada-image-turbo-q8_0.gguf|"; return; }
-  roh "$1"
-}
-
-roh() {
   case "$1" in
     FLUX) cat <<'LISTE'
 flux.gguf 2604311104 0b25d143c8469b342bc5af3bce92b783bf6b0636d285f7b2f75e38af63af9a15 https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF/resolve/a09d5bb51ac4000ccd9643d10e9db3ed14200508/flux-2-klein-4b-Q4_K_M.gguf
@@ -38,7 +32,7 @@ flux-vae.safetensors 168120878 ca70d2202afe6415bdbcb8793ba8cd99fd159cfe619238150
 LISTE
     ;;
     LLADA) cat <<'LISTE'
-llada.gguf 3680664032 829ed0d3cef261941baa13fd70122e6dd6f37569af0cf7aac4b96558113a5c4b https://huggingface.co/gguf-org/llada-image-gguf/resolve/5c403876b4fc1f654198c44aa174d7d278a31183/LLaDA-image-turbo-nvfp4.gguf
+llada-q8.gguf 6951851424 101d85567805858b12583a1b9647568c163aa843140cee68c31c2d4d893a434f https://huggingface.co/fszontagh/LLaDA-Image-Turbo-GGUF/resolve/73e2e2adecb76bcf1f89fc37a636912c551349a9/llada-image-turbo-q8_0.gguf
 llada-text.gguf 9692566528 3efd1f42856ab18f2e2d4a0ac277943801336e5641b21905c2131a04e96b8a40 https://huggingface.co/fszontagh/LLaDA-Image-Turbo-GGUF/resolve/73e2e2adecb76bcf1f89fc37a636912c551349a9/llada-image-turbo-text_encoder-q4_K.gguf
 llada-conn.safetensors 754208344 c367d9409e34ac7fbd6224055cb39821823f6d3e449962137127a2f0c4a46660 https://huggingface.co/fszontagh/LLaDA-Image-Turbo-GGUF/resolve/73e2e2adecb76bcf1f89fc37a636912c551349a9/llada-image-turbo-connectors.safetensors
 llada-conn-edit.safetensors 3348225976 e0e88841b1a9eb7b11f813f3f139507438b541a585fc6aa4a7bf842e732304ca https://huggingface.co/fszontagh/LLaDA-Image-Turbo-GGUF/resolve/73e2e2adecb76bcf1f89fc37a636912c551349a9/llada-image-turbo-connectors-edit.safetensors
@@ -83,8 +77,7 @@ lauf() {
     args+=(--diffusion-model "$D/flux.gguf" --llm "$D/flux-text.gguf" --vae "$D/flux-vae.safetensors")
   else
     conn=llada-conn.safetensors; [ -n "$vorlage" ] && conn=llada-conn-edit.safetensors
-    datei=llada.gguf; [ "$BILDTEIL" = q8 ] && datei=llada-q8.gguf
-    args+=(--diffusion-model "$D/$datei" --llm "$D/llada-text.gguf" --vae "$D/llada-vae.safetensors"
+    args+=(--diffusion-model "$D/llada-q8.gguf" --llm "$D/llada-text.gguf" --vae "$D/llada-vae.safetensors"
       --tokenizer "$D/llada-tokenizer.json" --embeddings-connectors "$D/$conn" --max-vram "${MAXVRAM:-4}")
   fi
   [ -n "$vorlage" ] && args+=(-r "$vorlage")
