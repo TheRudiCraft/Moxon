@@ -21,6 +21,8 @@ extension Pruefstand {
     aufgabe = Task {
       UIApplication.shared.isIdleTimerDisabled = true
       await normal {
+        // Beide Fassungen ohne MTP-Hilfsmodell, sonst trägt nur die jetzige dessen Speicher.
+        betrieb.mtpVorgabe = false
         do {
           switch art {
           case .zug: try await zugLaeufe(name, einstellung, frage)
@@ -35,6 +37,7 @@ extension Pruefstand {
           Protokoll.gemeinsam.schreiben("Tempo-Vergleich abgebrochen: \(error)")
         }
         betrieb.vergleicht = false
+        betrieb.mtpVorgabe = nil
         betrieb.messvorgabe = nil
         zeigt = nil
         await betrieb.entladen(alles: true)
