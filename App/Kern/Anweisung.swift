@@ -17,7 +17,8 @@ enum Anweisung {
 
   static func ausfuellen(
     _ vorlage: String, appName: String, heute: Date, zeitzone: TimeZone = .current,
-    werkzeuge: [Werkzeug] = [], eigene: String = "", notrufWoertlich: Bool = true
+    werkzeuge: [Werkzeug] = [], eigene: String = "", notrufWoertlich: Bool = true,
+    gemerkt: String? = nil
   ) -> String {
     let datum = datumsform(zeitzone)
     // Der Teil zwischen zwei Marken gilt nur, wenn es die Werkzeuge gibt. Von einem, das
@@ -28,7 +29,7 @@ enum Anweisung {
       ("MIT_WERKZEUGEN", !namen.isEmpty), ("OHNE_WERKZEUGE", namen.isEmpty),
       ("MIT_WEBSUCHE", namen.contains("websuche")), ("MIT_WETTER", namen.contains("wetter")),
       ("MIT_RECHNER", namen.contains("rechner")), ("OHNE_RECHNER", !namen.contains("rechner")),
-      ("MIT_SCHRITTE", namen.contains("pruefen")),
+      ("MIT_SCHRITTE", namen.contains("pruefen")), ("MIT_MERKEN", namen.contains("merken")),
     ] {
       text = abschnitt(text, marke, gilt)
     }
@@ -38,6 +39,8 @@ enum Anweisung {
       .replacingOccurrences(of: "{DATUM}", with: datum.string(from: heute))
     while text.contains("\n\n\n") { text = text.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
     text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    // Ganz hinten, damit sich beim Merken möglichst wenig vom Anfang ändert.
+    if let gemerkt, namen.contains("merken") { text += "\n\n" + gemerkt }
     let wunsch = eigene.trimmingCharacters(in: .whitespacesAndNewlines)
     return wunsch.isEmpty ? text : text + "\n\nDas wünscht sich die Person, mit der du schreibst:\n" + wunsch
   }

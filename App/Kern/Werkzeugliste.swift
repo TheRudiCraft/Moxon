@@ -78,6 +78,16 @@ enum Werkzeugliste {
       .init(name: "zeit", erklaerung: "JJJJ-MM-TT HH:MM", pflicht: false),
     ])
 
+  static let merken = Werkzeug(
+    name: "merken",
+    erklaerung:
+      "Speichert etwas Dauerhaftes über die Person für spätere Chats, zum Beispiel Name, Beruf, Familie oder Vorlieben.",
+    angaben: [.init(name: "text", erklaerung: "Ein kurzer Satz, zum Beispiel: Wohnt in Kiel")])
+
+  static let vergessen = Werkzeug(
+    name: "vergessen", erklaerung: "Löscht etwas Gemerktes, wenn die Person das will oder es nicht mehr stimmt.",
+    angaben: [.init(name: "nummer", art: .zahl, erklaerung: "Nummer aus der Liste")])
+
   static let datei = Werkzeug(
     name: "datei_lesen",
     erklaerung: "Liest weitere Stellen aus einer angehängten Datei, von der im Chat nur der Anfang steht.",

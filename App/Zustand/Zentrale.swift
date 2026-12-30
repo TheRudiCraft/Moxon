@@ -13,7 +13,8 @@ import UIKit
 final class Zentrale {
   let betrieb = KIBetrieb()
   let einstellungen = Einstellungen()
-  let plugins = Pluginverwaltung()
+  let merkliste: Merkspeicher
+  let plugins: Pluginverwaltung
   let vorleser = Vorleser()
   let archiv = Archiv(ordner: Ordner.chats)
   let pruefstand: Pruefstand
@@ -34,6 +35,9 @@ final class Zentrale {
   @ObservationIgnored private let schreiber = DispatchQueue(label: "Archiv", qos: .utility)
 
   init() {
+    let merkliste = Merkspeicher()
+    self.merkliste = merkliste
+    plugins = Pluginverwaltung(merkliste: merkliste)
     pruefstand = Pruefstand(betrieb: betrieb, plugins: plugins)
     Protokoll.gemeinsam.laufzeitMitschreiben()
     // Am Mac gibt es keine RAM-Grenze für die App und kein Profil.

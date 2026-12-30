@@ -1,0 +1,46 @@
+// SPDX-FileCopyrightText: 2026 TheRudiCraft
+// SPDX-License-Identifier: GPL-3.0-only
+// Additional terms: LICENSE-ADDITIONAL-TERMS.md
+
+import Foundation
+import Observation
+
+/// Die Merkliste samt Datei. Die Logik steht in App/Kern/Merkliste.swift.
+@MainActor
+@Observable
+final class Merkspeicher {
+  private(set) var liste: Merkliste
+  @ObservationIgnored private let datei = URL.applicationSupportDirectory.appending(path: "Merkliste.json")
+
+  init() {
+    liste = Merkliste.laden(datei)
+  }
+
+  func merken(_ text: String) -> Merkliste.Ergebnis {
+    let ergebnis = liste.merken(text)
+    if case .gemerkt = ergebnis { sichern() }
+    return ergebnis
+  }
+
+  @discardableResult
+  func vergessen(_ id: Int) -> Merkliste.Eintrag? {
+    let weg = liste.vergessen(id)
+    if weg != nil { sichern() }
+    return weg
+  }
+
+  func alleVergessen() {
+    liste.alleVergessen()
+    sichern()
+  }
+
+  private func sichern() {
+    do {
+      try FileManager.default.createDirectory(
+        at: datei.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try liste.sichern(datei)
+    } catch {
+      Protokoll.gemeinsam.schreiben("Merkliste nicht gesichert: \(error)")
+    }
+  }
+}

@@ -47,6 +47,12 @@ struct Einstellungsseite: View {
             }
         #endif
       }
+      Abschnitt(titel: "Über dich") {
+        Weiter(
+          titel: "Gedächtnis",
+          wert: zentrale.merkliste.liste.eintraege.isEmpty ? "Leer" : "\(zentrale.merkliste.liste.eintraege.count)"
+        ) { Gedaechtnisseite() }
+      }
       Abschnitt(titel: "Auf diesem \(Geraetename.name)") {
         ForEach(Modell.Stufe.allCases) { stufe in
           if let paket = zentrale.betrieb.paket(stufe) {

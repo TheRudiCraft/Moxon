@@ -57,7 +57,7 @@ Danach (Reihenfolge mit Leon abstimmen):
 
 **KI-Zentrale für zu Hause (Idee, Leon, 28.12.2026):** Mac rechnet, iPhone ist nur der Chat, Koppeln per QR-Code. Dazu später „Moxon Code“. Leon hat einen Mac mini 2018 (Intel), bald ein MacBook Air M1. Vorgaben und Einschätzung in `Vorgaben/Desktop.md`, noch nicht bauen.
 
-**Andere Chats und Erinnerungen:** Plan in `Vorgaben/Erinnerungen-und-Chats.md`, noch nicht bauen.
+**Andere Chats und Erinnerungen:** Plan in `Vorgaben/Erinnerungen-und-Chats.md`. Die Erinnerungen sind seit dem 30.12.2026 gebaut (Leon: autonom weiterarbeiten), auf dem iPhone noch nicht geprüft: Plugin „Gedächtnis“ (`App/Plugins/Merken.swift`, Werkzeuge `merken` und `vergessen`), Liste in `App/Kern/Merkliste.swift` (höchstens 2.400 Zeichen), Seite in den Einstellungen. Die Einträge stehen ganz hinten in der Anweisung, ein Chat behält die vom Beginn (`Unterhaltung.gemerkt`), Gelöschtes fällt sofort weg. Nie in privaten Chats oder Tests. Gemessen wird mit dem Workflow `Gedächtnis`. Die Suche in anderen Chats ist noch nicht gebaut.
 
 ## Lizenz
 - App: GPL-3.0 mit Zusätzen (`LICENSE`, `LICENSE-ADDITIONAL-TERMS.md`, `NOTICE`). Urheber ist überall „TheRudiCraft“, nie Leons Klarname.

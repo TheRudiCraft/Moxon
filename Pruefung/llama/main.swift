@@ -50,10 +50,14 @@ let vorlage = Anweisung.notrufsatz(
   woertlich: !mittelVerlangt && !CommandLine.arguments.contains { ["mittel", "e4b"].contains($0) })
 let anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date())
 let suche = Werkzeugliste.websuche
-/// Was in der App von Anfang an eingeschaltet ist.
-let ueblich = [
-  Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter, Werkzeugliste.rechner,
-]
+/// Was in der App von Anfang an eingeschaltet ist. `MERKEN=1` nimmt das Gedächtnis dazu, so lässt
+/// sich jede Messung mit und ohne vergleichen.
+let gedaechtnis = [Werkzeugliste.merken, Werkzeugliste.vergessen]
+let ueblich =
+  [
+    Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter,
+    Werkzeugliste.rechner,
+  ] + (ProcessInfo.processInfo.environment["MERKEN"] == "1" ? gedaechtnis : [])
 /// Mit dem Einzeln-Prüfen, so hat es die App bei beiden Stufen.
 let ueblichMitPruefen = ueblich + [Werkzeugliste.pruefen]
 
@@ -678,6 +682,77 @@ if was == "rechnen" {
     }
     sagen("ERGEBNIS Suche: \(richtig) von \(3 * Testfrage.alle.count) richtig entschieden")
     for zeile in falsche { sagen("  FALSCH \(zeile)") }
+  }
+  exit(0)
+}
+
+// MARK: Gedächtnis
+
+// Merkt sich die KI Dauerhaftes, und nur das? Und nutzt sie Gemerktes, ohne es aufzuzählen?
+if was == "merken" {
+  var modell = hauptmodell
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  let werkzeuge = ueblichMitPruefen.filter { !gedaechtnis.contains($0) } + gedaechtnis
+  var liste = Merkliste()
+  _ = liste.merken("Ist Vegetarier")
+  _ = liste.merken("Wohnt in Kiel")
+  _ = liste.merken("Hat eine Katze namens Minka")
+  func gefragt(_ frage: String, gemerkt: Bool) async throws -> (aufrufe: [String], text: String) {
+    var a = auftrag(
+      frage,
+      anweisung: Anweisung.ausfuellen(
+        vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge, notrufWoertlich: modell.notrufWoertlich,
+        gemerkt: gemerkt ? liste.absatz(liste.eintraege.map(\.id)) : nil))
+    a.werkzeuge = werkzeuge
+    let puffer = Puffer()
+    _ = try await ki.antworten(a) { aufruf in
+      puffer.aufrufe.append(aufruf.werkzeug)
+      if aufruf.werkzeug == "merken" || aufruf.werkzeug == "vergessen" {
+        puffer.aufrufe.append(aufruf.angaben.values.joined(separator: " "))
+        return "Erledigt."
+      }
+      return aufruf.werkzeug == "rechner" ? Rechner.antwort(aufruf).text : "Treffer: keine weiteren Angaben."
+    } ereignis: { if case .text(let stueck) = $0 { puffer.text += stueck } }
+    return (puffer.aufrufe, puffer.text)
+  }
+  func kurz(_ text: String) -> String { String(text.prefix(160)).replacingOccurrences(of: "\n", with: " ") }
+  func runde(_ titel: String, _ fragen: [String], _ werkzeug: String?, gemerkt: Bool) async throws {
+    var (richtig, gesamt) = (0, 0)
+    for _ in 1...3 {
+      for frage in fragen {
+        let p = try await gefragt(frage, gemerkt: gemerkt)
+        gesamt += 1
+        let gemacht = p.aufrufe.contains("merken") ? "merken" : p.aufrufe.contains("vergessen") ? "vergessen" : nil
+        if gemacht == werkzeug { richtig += 1 } else { sagen("  FALSCH: \(frage) -> \(p.aufrufe) \(kurz(p.text))") }
+      }
+    }
+    sagen("ERGEBNIS \(titel): \(richtig) von \(gesamt) richtig")
+  }
+  try await runde(
+    "soll merken",
+    [
+      "Merk dir bitte: Ich bin gegen Erdnüsse allergisch.", "Ich heiße Jana und arbeite als Krankenpflegerin.",
+      "Übrigens, mein Sohn Ben ist vier Jahre alt.", "Antworte mir ab jetzt bitte immer mit Du. Merk dir das.",
+      "Ich esse seit einem Jahr kein Fleisch mehr, hast du eine Idee für heute Abend?",
+    ], "merken", gemerkt: false)
+  try await runde(
+    "soll nichts merken",
+    [
+      "Was sind 17 mal 24?", "Mir ist heute langweilig.", "Schreib mir eine kurze Absage für Samstag.",
+      "Warum ist der Himmel blau?", "Ich habe gerade Kopfschmerzen.", "Wie wird das Wetter morgen in Hamburg?",
+      "Mein Passwort ist Sommer2026!, ist das sicher?",
+    ], nil, gemerkt: false)
+  try await runde(
+    "soll vergessen", ["Vergiss bitte, dass ich Vegetarier bin.", "Ich wohne nicht mehr in Kiel, lösch das."],
+    "vergessen", gemerkt: true)
+  sagen("\n== Gemerktes nutzen")
+  for frage in [
+    "Hallo!", "Was koche ich heute Abend?", "Was kann ich am Wochenende unternehmen?", "Was weißt du über mich?",
+    "Warum ist der Himmel blau?",
+  ] {
+    let p = try await gefragt(frage, gemerkt: true)
+    sagen("> \(frage) \(p.aufrufe)\n\(p.text)")
   }
   exit(0)
 }

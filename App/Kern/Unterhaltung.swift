@@ -24,12 +24,16 @@ struct Unterhaltung: Identifiable, Equatable, Sendable, Codable {
   var zusammenfassung: String?
   var zusammenfassungBis: UUID?
 
+  /// Nummern der Einträge aus der Merkliste, die es beim Beginn des Chats gab. Neue kommen erst in
+  /// neuen Chats dazu, so ändert sich der Anfang eines Chats nicht mitten drin.
+  var gemerkt: [Int]?
+
   /// Privater Chat. Wird nie gespeichert, deshalb steht das auch nicht in der Datei.
   var privat = false
 
   enum CodingKeys: String, CodingKey {
     case id, titel, titelVonHand, erstellt, geaendert, angeheftet, ordner, stufe, denken, nachrichten
-    case zusammenfassung, zusammenfassungBis
+    case zusammenfassung, zusammenfassungBis, gemerkt
   }
 
   init(stufe: Modell.Stufe = .klein, denken: Bool = false, privat: Bool = false) {
@@ -52,6 +56,7 @@ struct Unterhaltung: Identifiable, Equatable, Sendable, Codable {
     nachrichten = try werte.decode([Nachricht].self, forKey: .nachrichten)
     zusammenfassung = try? werte.decode(String.self, forKey: .zusammenfassung)
     zusammenfassungBis = try? werte.decode(UUID.self, forKey: .zusammenfassungBis)
+    gemerkt = try? werte.decode([Int].self, forKey: .gemerkt)
     // Beendet iOS die App mitten in einer Antwort, bleibt sie sonst für immer auf "läuft".
     for stelle in nachrichten.indices where nachrichten[stelle].stand == .laeuft {
       nachrichten[stelle].stand =

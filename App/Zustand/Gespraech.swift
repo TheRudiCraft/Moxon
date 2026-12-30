@@ -247,14 +247,21 @@ final class Gespraech: Identifiable {
     let (verlauf, frage, beginn) = Tageswechsel.vermerken(verdichtet.offen, frage: frage)
     // Die Versuchsmodelle bekommen weder Werkzeuge noch Bilder.
     let versuch = self.versuch
-    let werkzeuge = versuch == nil ? zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage])) : []
+    let merkt = versuch == nil && !chat.privat
+    let werkzeuge =
+      versuch == nil ? zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]), merken: merkt) : []
+    // Was beim Beginn des Chats gemerkt war. Ein leerer Chat nimmt, was jetzt da ist.
+    let gemerkt =
+      werkzeuge.contains { $0.name == Werkzeugliste.merken.name }
+      ? zentrale.merkliste.liste.absatz(
+        chat.gemerkt ?? (chat.nachrichten.isEmpty ? zentrale.merkliste.liste.eintraege.map(\.id) : [])) : nil
     let bild = versuch == nil ? zentrale.betrieb.bildlager(chat.stufe) : nil
     var auftrag = Auftrag(
       chat: chat.id, verlauf: verlauf, frage: frage,
       anweisung: Verdichtung.anweisung(
         Anweisungstext.fertig(
           werkzeuge, eigene: zentrale.einstellungen.anweisungen,
-          fuer: zentrale.betrieb.aktiv(chat.stufe)?.modell ?? chat.stufe.modell, heute: beginn),
+          fuer: zentrale.betrieb.aktiv(chat.stufe)?.modell ?? chat.stufe.modell, heute: beginn, gemerkt: gemerkt),
         zusammenfassung: verdichtet.text),
       // Manche Versuchsmodelle denken immer, andere gar nicht.
       denken: versuch?.chatml?.denktImmer == true || chat.denken && versuch?.chatml?.kannDenken != false,
@@ -292,6 +299,9 @@ final class Gespraech: Identifiable {
     let antwort = Nachricht(rolle: .ki, text: "", stand: .laeuft)
     let verlauf = chat.nachrichten
     frisch = [frage.id]
+    if chat.gemerkt == nil, verlauf.isEmpty, !chat.privat {
+      chat.gemerkt = zentrale.merkliste.liste.eintraege.map(\.id)
+    }
     chat.nachrichten += [frage, antwort]
     chat.geaendert = Date()
     ebenGestellt = frage.id
@@ -428,7 +438,8 @@ final class Gespraech: Identifiable {
       dateien: Self.dateien(verlauf + [frage]).map { ($0, zentrale.archiv.volltext($0)) },
       melden: { laufend.melden($0) },
       bestaetigen: { await laufend.fragen($0) },
-      merker: Suchmerker())
+      merker: Suchmerker(),
+      darfMerken: versuch == nil && !chat.privat)
     let plugins = zentrale.plugins
 
     // Auch nach einem Abbruch steht unter der Antwort, was bis dahin nachgesehen wurde.
@@ -527,10 +538,12 @@ enum Anweisungstext {
     return datei.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
   }()
 
-  static func fertig(_ werkzeuge: [Werkzeug], eigene: String, fuer modell: Modell, heute: Date = Date()) -> String {
+  static func fertig(
+    _ werkzeuge: [Werkzeug], eigene: String, fuer modell: Modell, heute: Date = Date(), gemerkt: String? = nil
+  ) -> String {
     Anweisung.ausfuellen(
       vorlage.replacingOccurrences(of: "direkt auf dem iPhone", with: "direkt auf dem \(Geraetename.name)"),
       appName: AppInfo.name, heute: heute, werkzeuge: werkzeuge, eigene: eigene,
-      notrufWoertlich: modell.notrufWoertlich)
+      notrufWoertlich: modell.notrufWoertlich, gemerkt: gemerkt)
   }
 }
