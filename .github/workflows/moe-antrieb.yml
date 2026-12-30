@@ -1,7 +1,7 @@
 name: MoE im Antrieb
 
-# Vorübergehend: Lädt und beantwortet der Antrieb der App die MoE-Versuche, mit den Experten in
-# der Datei? Läuft, wenn sich diese Datei ändert, und von Hand.
+# Vorübergehend: Lädt und beantwortet der Antrieb der App die Versuchsmodelle, bei MoE mit den
+# Experten in der Datei? Läuft, wenn sich diese Datei ändert, und von Hand.
 on:
   push:
     branches: ["claude/**"]
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [bienenelfe_q5]
+        modell: [zfqwen2b, zflfm, zfsmollm, zflfm350, zflfm700, zfsmol360]
         genauigkeit: [acht]
     name: ${{ matrix.modell }} ${{ matrix.genauigkeit }}
     steps:
