@@ -53,7 +53,9 @@ final class Pruefstand {
         tempolaeufe[name] = lesen(name) ?? []
       }
     }
-    zusammenfassungen = lesen("zusammenfasstest") ?? []
+    // Einzeln gelesen: Ergebnisse von Kandidaten, die es nicht mehr gibt, fallen allein weg.
+    let gespeichert: [Vielleicht<Zusammenfasstest.Ergebnis>] = lesen("zusammenfasstest") ?? []
+    zusammenfassungen = gespeichert.compactMap(\.wert)
     nachAbsturz()
   }
 
@@ -395,4 +397,10 @@ final class Suchvorrat: @unchecked Sendable {
     get { sperre.withLock { inhalt[name] } }
     set { sperre.withLock { inhalt[name] = newValue } }
   }
+}
+
+/// Ein Eintrag einer gespeicherten Liste, der sich vielleicht nicht mehr lesen lässt.
+private struct Vielleicht<Wert: Decodable>: Decodable {
+  let wert: Wert?
+  init(from decoder: Decoder) throws { wert = try? Wert(from: decoder) }
 }

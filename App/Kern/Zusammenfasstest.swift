@@ -8,7 +8,7 @@ import Foundation
 /// Fakten, darunter Dinge, die sich später ändern. Vorübergehend, wie die anderen Tests.
 enum Zusammenfasstest {
   enum Kandidat: String, CaseIterable, Codable, Sendable, Identifiable {
-    case flaggschiff, schnell, apple, qwen35, qwen3
+    case flaggschiff, schnell, schnellQ2, schnellQAT, schnellQATGoogle, apple
 
     var id: String { rawValue }
   }

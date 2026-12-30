@@ -17,8 +17,9 @@ extension Pruefstand {
     case .flaggschiff: betrieb.lager[.mittel]
     case .schnell: betrieb.lager[.klein]
     case .apple: nil
-    case .qwen35: betrieb.versuchslager.first { $0.modell.zweck == "qwen35mini" }
-    case .qwen3: betrieb.versuchslager.first { $0.modell.zweck == "qwen3mini" }
+    case .schnellQ2: betrieb.versuchslager.first { $0.modell.zweck == Modell.kleinQ2.zweck }
+    case .schnellQAT: betrieb.versuchslager.first { $0.modell.zweck == Modell.kleinQAT.zweck }
+    case .schnellQATGoogle: betrieb.versuchslager.first { $0.modell.zweck == Modell.kleinQATGoogle.zweck }
     }
   }
 
@@ -27,7 +28,9 @@ extension Pruefstand {
     case .flaggschiff: "Flaggschiff"
     case .schnell: "Schnell"
     case .apple: "Apples Modell"
-    case .qwen35, .qwen3: zusammenfassLager(kandidat)?.modell.name ?? kandidat.rawValue
+    case .schnellQ2: "Schnell Q2"
+    case .schnellQAT: "Schnell QAT unsloth"
+    case .schnellQATGoogle: "Schnell QAT Google"
     }
   }
 

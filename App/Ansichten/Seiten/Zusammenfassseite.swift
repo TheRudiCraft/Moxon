@@ -43,8 +43,8 @@ struct Zusammenfassseite: View {
           .disabled(stand.laeuft != nil || stand.zusammenfassHindernis(kandidat) != nil)
         }
       }
-      Abschnitt(titel: "Kleine Modelle laden", fuss: "Flaggschiff und Schnell lädst du wie gewohnt.") {
-        ForEach([Zusammenfasstest.Kandidat.qwen35, .qwen3]) { kandidat in
+      Abschnitt(titel: "Weitere Fassungen laden", fuss: "Flaggschiff und Schnell lädst du wie gewohnt.") {
+        ForEach([Zusammenfasstest.Kandidat.schnellQ2, .schnellQAT, .schnellQATGoogle]) { kandidat in
           if let lager = stand.zusammenfassLager(kandidat) {
             Dateizeile(name: lager.modell.name, lager: lager)
           }

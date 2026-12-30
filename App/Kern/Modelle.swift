@@ -215,7 +215,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   static let entfernt = [
     "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
     "ling3", "gptoss", "tfminicpm15", "dory", "atlantic",
-    "bienenelfe_iq4", "marcomini", "gigachat", "villanova", "qat", "e4bqat", "e4bqatg",
+    "bienenelfe_iq4", "marcomini", "gigachat", "villanova", "qat", "e4bqat", "e4bqatg", "qwen35mini", "qwen3mini",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
@@ -224,6 +224,10 @@ struct Modell: Identifiable, Equatable, Sendable {
     // Zum Vergleich mit Flaggschiff und Schnell, siehe `mittelQ3` und `kleinQ5`.
     mittelQ3,
     kleinQ5,
+    // Weitere Fassungen von Schnell für den Zusammenfass-Test (Leon, 30.12.2026).
+    kleinQ2,
+    kleinQAT,
+    kleinQATGoogle,
     versuch(
       "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
       "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",
@@ -250,23 +254,6 @@ struct Modell: Identifiable, Equatable, Sendable {
         sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
       temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 3_000_000_000,
       chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
-    // Für den Zusammenfass-Test (Leon, 30.12.2026): sehr kleine Modelle, ohne den Bildteil.
-    versuch(
-      "qwen35mini", "Qwen 3.5 0.8B", "Alibaba", "Apache License 2.0",
-      "unsloth/Qwen3.5-0.8B-GGUF", "6ab461498e2023f6e3c1baea90a8f0fe38ab64d0",
-      Datei(
-        name: "Qwen3.5-0.8B-Q4_K_M.gguf", bytes: 532_517_120,
-        sha256: "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"),
-      temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 1_000_000_000,
-      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
-    versuch(
-      "qwen3mini", "Qwen3 0.6B", "Alibaba", "Apache License 2.0",
-      "unsloth/Qwen3-0.6B-GGUF", "50968a4468ef4233ed78cd7c3de230dd1d61a56b",
-      Datei(
-        name: "Qwen3-0.6B-Q4_K_M.gguf", bytes: 396_705_472,
-        sha256: "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"),
-      temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 1_000_000_000,
-      chatml: .init(kannDenken: true)),
     // Mit der Engine TensorFold (Leon, 27.12.2026): die Experten bleiben in den Dateien.
     tensorfold(
       .qwen, "tfqwen35", "Qwen4 35B (TensorFold, 3B aktiv)", "Alibaba",
@@ -453,4 +440,38 @@ struct Modell: Identifiable, Equatable, Sendable {
     modell.zweck = "q5"
     return modell
   }()
+
+  static let kleinQ2 = fassungVonSchnell(
+    "e2bq2", "Gemma 4 E2B Q2", kleinLlama.ablage, kleinLlama.fassung,
+    Datei(
+      name: "gemma-4-E2B-it-UD-Q2_K_XL.gguf", bytes: 2_403_614_816,
+      sha256: "2bfeb49803da8db274b3fbac3c1d471903be64d382c237c6f509ccaa9cc141a2"))
+
+  /// Googles Nachtraining für kleine Dateien, gepackt von unsloth.
+  static let kleinQAT = fassungVonSchnell(
+    "e2bqat", "Gemma 4 E2B QAT unsloth", "unsloth/gemma-4-E2B-it-qat-GGUF",
+    "66a399f68ddd113b06dff02fca9523e55465d11d",
+    Datei(
+      name: "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf", bytes: 2_620_370_976,
+      sha256: "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889"))
+
+  /// Dasselbe Nachtraining, von Google selbst in Q4_0 gepackt.
+  static let kleinQATGoogle = fassungVonSchnell(
+    "e2bqatg", "Gemma 4 E2B QAT Google", "google/gemma-4-E2B-it-qat-q4_0-gguf",
+    "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+    Datei(
+      name: "gemma-4-E2B_q4_0-it.gguf", bytes: 3_349_516_256,
+      sha256: "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"))
+
+  private static func fassungVonSchnell(
+    _ zweck: String, _ name: String, _ ablage: String, _ fassung: String, _ datei: Datei
+  ) -> Modell {
+    var modell = Modell(
+      stufe: .klein, technik: .llama, name: name, anbieter: "Google", lizenz: "Apache License 2.0",
+      ablage: ablage, fassung: fassung, dateien: [datei], kontext: kleinLlama.kontext,
+      temperatur: kleinLlama.temperatur, topP: kleinLlama.topP, topK: kleinLlama.topK,
+      ramBedarf: kleinLlama.ramBedarf, bildBedarf: kleinLlama.bildBedarf)
+    modell.zweck = zweck
+    return modell
+  }
 }
