@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         modell: [schnell]
-        variante: [jetzt, knapp-werkzeug, knapp-deutsch, knapp-beides]
+        variante: [knapp-suchsatz]
         teil: [rechner, suche, zahlen]
         include:
           - { modell: schnell, variante: jetzt, teil: falle, denken: nein }
