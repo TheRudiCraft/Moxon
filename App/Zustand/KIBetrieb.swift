@@ -456,6 +456,8 @@ final class KIBetrieb {
       stand = .aus
       geladen = nil
       await ki.sparen()
+      // Der Testchat hat keine Datei. Sein Stand fliegt trotzdem raus und wird neu gelesen.
+      if versuch != nil { await ki.verwerfen() }
       belegt = false
       protokoll.schreiben("Antwort fertig, RAM freigegeben, noch \(Geraet.ram().jetzt.alsGroesse) belegt")
       // Wurde währenddessen losgetippt, gleich wieder laden.
@@ -513,11 +515,25 @@ final class KIBetrieb {
   }
 
   /// Nur wenn die KI gerade frei und das passende Modell schon geladen ist. Dafür wird nichts
-  /// geladen und auf nichts gewartet.
-  func imVoraus(_ auftrag: Auftrag, _ stufe: Modell.Stufe) async {
-    guard vorauslesen, imVordergrund, !raeumtAuf, !belegt, schaltetUm == 0, stand == .bereit, geladen == stufe, passt(stufe)
-    else { return }
-    _ = try? await dran("Vorauslesen", stufe) { await $0.vorauslesen(auftrag) }
+  /// geladen und auf nichts gewartet. `vorbereiten` gilt einmal nach einem Download, auch ohne den
+  /// Schalter zum Vorauslesen.
+  @discardableResult
+  func imVoraus(_ auftrag: Auftrag, _ stufe: Modell.Stufe, vorbereiten: Bool = false) async -> Bool {
+    guard vorauslesen || vorbereiten, imVordergrund, !raeumtAuf, !belegt, schaltetUm == 0, stand == .bereit,
+      geladen == stufe, passt(stufe)
+    else { return false }
+    return (try? await dran("Vorauslesen", stufe) { await $0.vorauslesen(auftrag) }) != nil
+  }
+
+  /// Ist nach einem Download der Start dieser Stufe noch nicht vorbereitet?
+  func vorbereitungOffen(_ stufe: Modell.Stufe) -> Bool {
+    guard versuch == nil, let modell = ziel(stufe)?.modell else { return false }
+    return UserDefaults.standard.bool(forKey: Modelllager.merkerVorbereiten(modell))
+  }
+
+  func vorbereitet(_ stufe: Modell.Stufe) {
+    guard let modell = ziel(stufe)?.modell else { return }
+    UserDefaults.standard.removeObject(forKey: Modelllager.merkerVorbereiten(modell))
   }
 
   /// Hält eine Antwort am nächsten vollständigen Wort an. `false`, wenn noch kein Text da ist.

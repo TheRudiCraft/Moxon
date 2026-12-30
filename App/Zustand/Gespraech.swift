@@ -72,13 +72,24 @@ final class Gespraech: Identifiable {
 
   func vorauslesen() {
     let betrieb = zentrale.betrieb
+    let stufe = chat.stufe
+    // Einmal nach dem Download, still im Hintergrund, auch wenn das Vorauslesen aus ist.
+    let vorbereiten = !istTest && betrieb.vorbereitungOffen(stufe)
     // Nur in einem leeren Chat, sonst ginge der berechnete Verlauf verloren.
-    guard betrieb.vorauslesen, chat.nachrichten.isEmpty, !antwortet, istTest == (betrieb.versuch != nil),
-      zentrale.pruefstand.laeuft == nil
+    guard betrieb.vorauslesen || vorbereiten, chat.nachrichten.isEmpty, !antwortet,
+      istTest == (betrieb.versuch != nil), zentrale.pruefstand.laeuft == nil
     else { return }
     let leer = auftrag(Nachricht(rolle: .ich, text: ""), nach: [])
-    let stufe = chat.stufe
-    Task { await betrieb.imVoraus(leer, stufe) }
+    Task {
+      guard await betrieb.imVoraus(leer, stufe, vorbereiten: vorbereiten), vorbereiten else { return }
+      betrieb.vorbereitet(stufe)
+      // Dasselbe einmal mit beziehungsweise ohne Denken, dann ist beides bereit.
+      var andere = leer
+      andere.denken.toggle()
+      try? await Task.sleep(for: .milliseconds(300))
+      guard chat.nachrichten.isEmpty, !antwortet else { return }
+      await betrieb.imVoraus(andere, stufe, vorbereiten: true)
+    }
   }
 
   // MARK: Einstellungen des Chats

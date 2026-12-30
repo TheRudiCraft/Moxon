@@ -38,6 +38,9 @@ final class Modelllager {
   @ObservationIgnored private let merkerDownload: String
 
   /// Unter diesem Namen meldet iOS der App, dass ein Download fertig ist.
+  /// Gesetzt, solange nach einem Download der gespeicherte Start noch nicht vorbereitet ist.
+  static func merkerVorbereiten(_ modell: Modell) -> String { "vorbereiten.\(modell.kennung)" }
+
   static func sitzungsname(_ modell: Modell) -> String {
     (Bundle.main.bundleIdentifier ?? "app") + ".download" + modell.lagerzusatz
   }
@@ -188,6 +191,7 @@ final class Modelllager {
         if kaputt.isEmpty {
           Protokoll.gemeinsam.schreiben("Prüfsummen stimmen")
           lader.verwerfen()
+          UserDefaults.standard.set(true, forKey: Self.merkerVorbereiten(modell))
           stand = .bereit
         } else {
           stand = .pausiert
