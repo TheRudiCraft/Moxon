@@ -1,0 +1,109 @@
+name: Ziffern
+
+# Vorübergehend (30.12.2026): Liest Schnell Zahlen falsch? Vergleicht unsere App-Technik mit dem
+# unveränderten llama.cpp (llama-server) an derselben Datei.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/ziffern.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        modell: [schnell, schnell-q3, flaggschiff]
+    name: ${{ matrix.modell }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl python3 >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
+            $kern App/KI/LlamaAntrieb.swift App/KI/LlamaEntwurf.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Modell laden
+        shell: bash
+        run: |
+          mkdir /tmp/m
+          stelle=kleinLlama
+          [ "${{ matrix.modell }}" = flaggschiff ] && stelle=mittelLlama
+          block=$(sed -n "/static let $stelle/,/kontext:/p" App/Kern/Modelle.swift)
+          ablage=$(echo "$block" | sed -n 's/.*ablage: "\(.*\)",/\1/p')
+          fassung=$(echo "$block" | sed -n 's/.*fassung: "\(.*\)",/\1/p')
+          datei=$(echo "$block" | sed -n 's/.*name: "\(.*\.gguf\)".*/\1/p')
+          summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
+          if [ "${{ matrix.modell }}" = schnell-q3 ]; then
+            datei=gemma-4-E2B-it-Q3_K_M.gguf
+            summe=086e2f5ba85057f8f19712e3160a644728f74f323c9feeac4cd73fab11b43085
+          fi
+          echo "MODELLDATEI=/tmp/m/$datei" >> "$GITHUB_ENV"
+          curl -sSfL --retry 3 -o "/tmp/m/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
+          echo "$summe  /tmp/m/$datei" | sha256sum -c
+
+      - name: Messen mit unserer Technik
+        timeout-minutes: 120
+        env:
+          STUFE: ${{ matrix.modell == 'flaggschiff' && 'mittel' || '' }}
+          VERSUCH: ${{ matrix.modell == 'schnell-q3' && 'e2bq3' || '' }}
+          TZ: Europe/Berlin
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m ziffern
+
+      - name: Gegenprobe mit unverändertem llama.cpp
+        if: always()
+        timeout-minutes: 60
+        run: |
+          apt-get install -y -qq python3 >/dev/null
+          cmake -S /tmp/llama -B /tmp/llama/dienst -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF \
+            -DLLAMA_BUILD_WEBUI=OFF -DLLAMA_CURL=OFF >/dev/null
+          cmake --build /tmp/llama/dienst -j 4 --target llama-server >/dev/null
+          /tmp/llama/dienst/bin/llama-server -m "$MODELLDATEI" -c 4096 --jinja --port 8080 >/tmp/dienst.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; sleep 5; done
+          python3 - <<'PY'
+          import json, re, urllib.request
+          proben = [("Schreib nur diese Zahl ab: 345", "345"), ("Schreib nur diese Zahl ab: 89,90", "89,90"),
+                    ("Meine Hausnummer ist 345. Welche Hausnummer habe ich?", "345"), ("Was ist 345 plus 789?", r"1\.?134"),
+                    ("Was ist 17 mal 24?", "408"), ("Was sind 7 Prozent von 89,90 Euro?", "6,29")]
+          richtig = [0] * len(proben)
+          for runde in range(10):
+              for n, (frage, muster) in enumerate(proben):
+                  anfrage = {"messages": [{"role": "system", "content": "Du bist ein hilfreicher Assistent."},
+                                          {"role": "user", "content": frage}],
+                             "temperature": 1.0, "top_p": 0.95, "top_k": 64, "max_tokens": 600,
+                             "cache_prompt": False, "chat_template_kwargs": {"enable_thinking": False}}
+                  r = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions",
+                        data=json.dumps(anfrage).encode(), headers={"Content-Type": "application/json"}), timeout=600)
+                  text = json.load(r)["choices"][0]["message"].get("content") or ""
+                  if re.search(muster, text):
+                      richtig[n] += 1
+                  else:
+                      print("  FALSCH (llama.cpp):", frage, "->", text[:80].replace("\n", " "))
+          print("ERGEBNIS llama.cpp unverändert, ohne Anweisung:", sum(richtig), "von", 10 * len(proben), "richtig, je Probe", richtig)
+          PY

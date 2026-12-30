@@ -655,6 +655,48 @@ if was == "rechnen" {
   exit(0)
 }
 
+// MARK: Ziffern
+
+// Vorübergehend (30.12.2026): Schnell las bei der Rechner-Messung „345“ wie „424“. Liegt das am
+// Wiederverwenden des Gesprächsspeichers, an der Anweisung oder am Modell selbst?
+if was == "ziffern" {
+  var modell = hauptmodell
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  let system = Anweisung.ausfuellen(
+    vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen, notrufWoertlich: modell.notrufWoertlich)
+  let proben = [
+    ("Schreib nur diese Zahl ab: 345", "345"), ("Schreib nur diese Zahl ab: 89,90", "89,90"),
+    ("Meine Hausnummer ist 345. Welche Hausnummer habe ich?", "345"), ("Was ist 345 plus 789?", "1\\.?134"),
+    ("Was ist 17 mal 24?", "408"), ("Was sind 7 Prozent von 89,90 Euro?", "6,29"),
+  ]
+  for (name, frisch, mitAnweisung) in [
+    ("wie in der App", false, true), ("jedes Mal frisch", true, true), ("frisch ohne Anweisung", true, false),
+  ] {
+    var (richtig, gesamt) = ([Int](repeating: 0, count: proben.count), 0)
+    for _ in 1...10 {
+      for (nummer, probe) in proben.enumerated() {
+        if frisch { await ki.verwerfen() }
+        var a = auftrag(probe.0, anweisung: mitAnweisung ? system : "Du bist ein hilfreicher Assistent.")
+        if mitAnweisung { a.werkzeuge = ueblichMitPruefen }
+        let puffer = Puffer()
+        _ = try await ki.antworten(a) { aufruf in
+          puffer.aufrufe.append(aufruf.werkzeug)
+          return aufruf.werkzeug == "rechner" ? Rechner.antwort(aufruf).text : "Treffer: keine weiteren Angaben."
+        } ereignis: { if case .text(let stueck) = $0 { puffer.text += stueck } }
+        gesamt += 1
+        if puffer.text.range(of: probe.1, options: .regularExpression) != nil {
+          richtig[nummer] += 1
+        } else {
+          sagen("  FALSCH (\(name)): \(probe.0) \(puffer.aufrufe) -> \(puffer.text.prefix(80).replacingOccurrences(of: "\n", with: " "))")
+        }
+      }
+    }
+    sagen("ERGEBNIS \(name): \(richtig.reduce(0, +)) von \(gesamt) richtig, je Probe \(richtig)")
+  }
+  exit(0)
+}
+
 // MARK: MoE-Versuche
 
 // Lädt und beantwortet der Antrieb der App die Versuchsmodelle, mit den Experten auf dem Speicher?
