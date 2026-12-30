@@ -254,6 +254,56 @@ struct Modell: Identifiable, Equatable, Sendable {
         sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
       temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 3_000_000_000,
       chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
+    // Kleine Modelle für den Zusammenfass-Test (Leon, 30.12.2026).
+    versuch(
+      "zfqwen2b", "Qwen 3.5 2B", "Alibaba", "Apache License 2.0",
+      "unsloth/Qwen3.5-2B-GGUF", "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+      Datei(
+        name: "Qwen3.5-2B-Q4_K_M.gguf", bytes: 1_280_835_840,
+        sha256: "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"),
+      temperatur: 0.7, topP: 0.8, topK: 20, moe: false, ram: 2_000_000_000,
+      chatml: .init(kannDenken: true, denkenVorgeschrieben: true)),
+    versuch(
+      "zflfm", "LFM2.5 1.2B", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM2.5-1.2B-Instruct-GGUF", "8ed288026e23958ad9dfa92d53ed773a8eee7125",
+      Datei(
+        name: "LFM2.5-1.2B-Instruct-Q4_K_M.gguf", bytes: 730_895_168,
+        sha256: "b1b3de114215d9507409a662a501a631095a479a419584e8a2ded6304b19b4f5"),
+      temperatur: 0.1, topP: 1.0, topK: 50, moe: false, ram: 1_500_000_000,
+      chatml: .init(anfangszeichen: true)),
+    versuch(
+      "zfsmollm", "SmolLM3 3B", "Hugging Face", "Apache License 2.0",
+      "unsloth/SmolLM3-3B-GGUF", "a7bc17204c8a326d6bd6e466e076959eddae2025",
+      Datei(
+        name: "SmolLM3-3B-Q4_K_M.gguf", bytes: 1_915_306_528,
+        sha256: "4de907d2d388a5508fb7cb443a06effe14cce3518b0a78d3bdd9e74d9edce989"),
+      temperatur: 0.6, topP: 0.95, topK: 64, moe: false, ram: 2_500_000_000,
+      chatml: .init(kannDenken: true, leererGedanke: "<think>\n\n</think>\n")),
+    // Die winzigen mit Millionen statt Milliarden Parametern, ebenfalls zum Zusammenfassen
+    // (Leon, 30.12.2026).
+    versuch(
+      "zflfm350", "LFM2.5 350M", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM2.5-350M-GGUF", "657e078c94084481950a2d555a941481f715536b",
+      Datei(
+        name: "LFM2.5-350M-Q4_K_M.gguf", bytes: 229_312_224,
+        sha256: "7e6f72643caafc9a68256686638c4d7916f2cec76d1df478d4c3ddcd95a6aed4"),
+      temperatur: 0.1, topP: 1.0, topK: 50, moe: false, ram: 700_000_000,
+      chatml: .init(anfangszeichen: true)),
+    versuch(
+      "zflfm700", "LFM2 700M", "Liquid AI", "LFM Open License 1.0",
+      "LiquidAI/LFM2-700M-GGUF", "fd39e80d7a5ac61494ffff577e61bbbfddbd0d02",
+      Datei(
+        name: "LFM2-700M-Q4_K_M.gguf", bytes: 468_624_320,
+        sha256: "684e8406dc13321452b3f6aeca432776e2a6a7e1ad6c23f7887b8fe3efbe2efa"),
+      temperatur: 0.3, topP: 1.0, topK: 50, moe: false, ram: 1_000_000_000,
+      chatml: .init(anfangszeichen: true)),
+    versuch(
+      "zfsmol360", "SmolLM2 360M", "Hugging Face", "Apache License 2.0",
+      "unsloth/SmolLM2-360M-Instruct-GGUF", "391ed11137586e383b1be0fab9acf01d282c2e11",
+      Datei(
+        name: "SmolLM2-360M-Instruct-Q4_K_M.gguf", bytes: 270_590_560,
+        sha256: "16c7f1667fea34bacad196a57b548effcb37614db4ab5677a20c8c7b823b9e63"),
+      temperatur: 0.2, topP: 0.9, topK: 50, moe: false, ram: 700_000_000, chatml: .init()),
     // Mit der Engine TensorFold (Leon, 27.12.2026): die Experten bleiben in den Dateien.
     tensorfold(
       .qwen, "tfqwen35", "Qwen4 35B (TensorFold, 3B aktiv)", "Alibaba",

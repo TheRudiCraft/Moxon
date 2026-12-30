@@ -351,6 +351,10 @@ final class KerntestTests: XCTestCase {
 
   func testZusammenfassTest() {
     // Das Gespräch selbst enthält jeden Fakt, sonst könnte ihn niemand finden.
+    for kandidat in Zusammenfasstest.Kandidat.allCases {
+      guard let zweck = kandidat.zweck else { continue }
+      XCTAssertTrue(Modell.versuche.contains { $0.zweck == zweck }, zweck)
+    }
     let alles = Zusammenfasstest.gespraechstext(Zusammenfasstest.verlauf)
     XCTAssertEqual(Zusammenfasstest.fehlend(alles), [])
     // Eine leere oder falsche Zusammenfassung findet nichts.

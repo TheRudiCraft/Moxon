@@ -8,9 +8,26 @@ import Foundation
 /// Fakten, darunter Dinge, die sich später ändern. Vorübergehend, wie die anderen Tests.
 enum Zusammenfasstest {
   enum Kandidat: String, CaseIterable, Codable, Sendable, Identifiable {
-    case flaggschiff, schnell, schnellQ2, schnellQAT, schnellQATGoogle, apple
+    case flaggschiff, schnell, schnellQ2, schnellQAT, schnellQATGoogle, apple, qwen2B, lfm, smollm, lfm350, lfm700,
+      smollm360
 
     var id: String { rawValue }
+
+    /// Bei den Testmodellen der Zusatz in `Modell.versuche`, sonst `nil`.
+    var zweck: String? {
+      switch self {
+      case .flaggschiff, .schnell, .apple: nil
+      case .schnellQ2: "e2bq2"
+      case .schnellQAT: "e2bqat"
+      case .schnellQATGoogle: "e2bqatg"
+      case .qwen2B: "zfqwen2b"
+      case .lfm: "zflfm"
+      case .smollm: "zfsmollm"
+      case .lfm350: "zflfm350"
+      case .lfm700: "zflfm700"
+      case .smollm360: "zfsmol360"
+      }
+    }
   }
 
   static let anweisung =
