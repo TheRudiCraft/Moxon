@@ -93,7 +93,7 @@ struct Auftrag: Sendable {
   var reserve = Gedaechtnis.reserve
   /// Für den Kerne-Test, nur llama.cpp: nach so vielen Token aufhören.
   var hoechstens = Int.max
-  /// Für den Tempo-Vergleich: die Zeiten je Token messen.
+  /// Für Messläufe: die Zeiten je Token messen.
   var messen = false
   /// Versuch auf der Testseite, nur llama.cpp: das nächste Wort auf der Grafikeinheit auswählen.
   var wahlAufGrafik = false

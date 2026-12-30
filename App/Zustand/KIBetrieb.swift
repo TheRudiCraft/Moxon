@@ -52,10 +52,6 @@ final class KIBetrieb {
   let lager: [Modell.Stufe: Modelllager]
   /// Die Bildteile für llama.cpp, eigene Dateien.
   private let bildablagen: [Modell.Stufe: Modelllager]
-  /// Die Stufen in anderer Genauigkeit, nur für den Vergleich auf der Testseite.
-  let vergleichslager: [Modell.Stufe: Modelllager]
-  /// Steht nur während eines Vergleichs: Dann rechnet die Stufe mit dieser anderen Datei.
-  @ObservationIgnored var vergleicht = false
   /// Die Versuchsmodelle für den Testchat.
   let versuchslager: [Modelllager]
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
@@ -121,7 +117,7 @@ final class KIBetrieb {
 
   private var rechenart: String {
     "\(kerne) \(rechenwerk.rawValue) \((genauigkeitVorgabe ?? genauigkeit).rawValue) \(experten2Bit) \(hilfsdatei?.path ?? "")"
-      + " \(mtpBeimDenken) \(messvorgabe == nil && !vergleicht) \(mtpPaare.filter { $0.hilfe.stand == .bereit }.count)"
+      + " \(mtpBeimDenken) \(messvorgabe == nil) \(mtpPaare.filter { $0.hilfe.stand == .bereit }.count)"
   }
 
   /// Das Hilfsmodell, mit dem der Testchat gerade rechnen soll.
@@ -131,10 +127,10 @@ final class KIBetrieb {
     return paar.hilfe.ordner.appending(path: paar.hilfe.modell.dateien[0].name)
   }
 
-  /// Das Hilfsmodell für die normalen Chats. In Tests und beim Tempo-Vergleich rechnet es nicht mit.
+  /// Das Hilfsmodell für die normalen Chats. In Tests rechnet es nicht mit.
   private func denkhilfe(_ modell: Modell) -> URL? {
     let normal = Array(lager.values)
-    guard mtpBeimDenken, !vergleicht, messvorgabe == nil, mtpVorgabe == nil,
+    guard mtpBeimDenken, messvorgabe == nil, mtpVorgabe == nil,
       let paar = mtpPaare.first(where: { paar in
         paar.modell.modell.kennung == modell.kennung && normal.contains { $0 === paar.modell }
       }), paar.hilfe.stand == .bereit
@@ -178,15 +174,10 @@ final class KIBetrieb {
   /// Für Tests: so groß und so genau soll der Gesprächsspeicher beim nächsten Laden sein.
   @ObservationIgnored var messvorgabe: Messvorgabe?
   var alleLager: [Modelllager] {
-    Array(lager.values) + bildablagen.values + vergleichslager.values
-      + versuchslager.filter { versuch in !vergleichslager.values.contains { $0 === versuch } }
-      + mtpPaare.map(\.hilfe).enumerated().filter { stelle, hilfe in
-        !mtpPaare.prefix(stelle).contains { $0.hilfe === hilfe }
-      }.map(\.element)
+    Array(lager.values) + bildablagen.values + versuchslager + mtpPaare.map(\.hilfe)
   }
   /// Was für diese Stufe wirklich geladen wird.
   private func ziel(_ stufe: Modell.Stufe) -> Modelllager? {
-    if vergleicht, let andere = vergleichslager[stufe] { return andere }
     if stufe == .klein, let versuch { return versuch }
     return lager[stufe]
   }
@@ -238,26 +229,25 @@ final class KIBetrieb {
     {
       try? FileManager.default.removeItem(at: Ordner.modelle.appending(path: name))
     }
-    // Ein Lager je Datei: Zwei für denselben Ordner würden sich beim Download in die Quere kommen.
-    let q3 = Modelllager(.mittelQ3)
-    let kleinQ3 = Modelllager(.kleinQ3)
-    vergleichslager = [.klein: kleinQ3, .mittel: q3]
-    versuchslager = Modell.versuche.map { modell in
-      [q3, kleinQ3].first { $0.modell.kennung == modell.kennung } ?? Modelllager(modell)
-    }
+    versuchslager = Modell.versuche.map { Modelllager($0) }
     lager = Dictionary(uniqueKeysWithValues: Modell.Stufe.allCases.map { ($0, Modelllager($0.modell)) })
     bildablagen = Dictionary(
       uniqueKeysWithValues: Modell.Stufe.allCases.compactMap { stufe in
         stufe.modell.bildteil.map { (stufe, Modelllager($0)) }
       })
     var paare: [(modell: Modelllager, hilfe: Modelllager)] = []
-    for lager in [lager[.klein], lager[.mittel], q3, kleinQ3].compactMap({ $0 }) {
-      guard let hilfe = lager.modell.hilfsmodell else { continue }
-      // Verschiedene Genauigkeiten teilen sich ein Hilfsmodell, je Datei darf es nur ein Lager geben.
-      let schonDa = paare.first { $0.hilfe.modell.kennung == hilfe.kennung }?.hilfe
-      paare.append((lager, schonDa ?? Modelllager(hilfe)))
+    for stufe in Modell.Stufe.allCases {
+      guard let haupt = lager[stufe], let hilfe = haupt.modell.hilfsmodell else { continue }
+      paare.append((haupt, Modelllager(hilfe)))
     }
     mtpPaare = paare
+    // Das Hilfsmodell gehört zur KI (Leon, 30.12.2026): Es lädt mit, sobald sie da ist, und bei
+    // Dateien, die schon da sind, beim Start.
+    for (haupt, hilfe) in mtpPaare {
+      haupt.fertig = { [weak haupt] in hilfe.nachladen(mobilErlaubt: haupt?.mobilErlaubt ?? false) }
+      haupt.geloescht = { hilfe.loeschen() }
+      if haupt.stand == .bereit { haupt.fertig?() }
+    }
     ki = KI.antrieb(fuer: .kleinLlama)
     if let abbruch = protokoll.letzterAbbruch {
       protokoll.schreiben("Beim letzten Mal wurde die App mittendrin beendet: \(abbruch)")

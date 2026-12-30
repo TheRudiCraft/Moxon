@@ -486,41 +486,6 @@ final class WetterTests: XCTestCase {
 }
 
 final class TempotestTests: XCTestCase {
-  func testJedeEinstellungHatEigeneErgebnisse() {
-    XCTAssertEqual(Tempotest.Einstellung().name(.zug), "tempo.zug", "frühere Messungen bleiben lesbar")
-    XCTAssertEqual(Tempotest.Einstellung(aufGrafik: true).name(.fragen), "tempo.fragen.grafik")
-    let alles = Tempotest.Einstellung(werkzeuge: true, denken: true)
-    XCTAssertEqual(alles.name(.zug), "tempo.zug.werkzeuge.denken")
-    XCTAssertEqual(alles.name(.fragen), "tempo.fragen.denken", "die 20 Fragen haben immer Werkzeuge")
-    XCTAssertEqual(alles.titel(.zug), "Flaggschiff: Zug-Aufgabe, mit Werkzeugen, mit Denken")
-    let namen = Tempotest.Aufgabe.allCases.flatMap { a in Tempotest.Einstellung.alle(a).map { $0.name(a) } }
-    XCTAssertEqual(namen.count, 20)
-    XCTAssertEqual(Set(namen).count, namen.count)
-  }
-
-  func testAbwechselnd() {
-    XCTAssertEqual(
-      Tempotest.reihenfolge().map { "\($0.variante.rawValue)\($0.nummer)" },
-      ["q41", "q31", "q32", "q42", "q43", "q33"])
-  }
-
-  func testSchnellGegenQ3() {
-    let einstellung = Tempotest.Einstellung(paar: .schnell)
-    XCTAssertEqual(einstellung.name(.fragen), "tempo.schnell3.fragen")
-    XCTAssertEqual(einstellung.paar.stufe, .klein)
-    XCTAssertEqual(einstellung.paar.name, "Schnell: Q4 gegen Q3")
-    XCTAssertEqual(
-      Tempotest.reihenfolge(.schnell, laeufe: 2).map { "\($0.variante.rawValue)\($0.nummer)" },
-      ["q41", "q31", "q32", "q42"])
-    XCTAssertEqual(Tempotest.Paar.schnell.modell(.q4).kennung, Modell.kleinLlama.kennung)
-    XCTAssertEqual(Tempotest.Paar.schnell.modell(.q3).kennung, Modell.kleinQ3.kennung)
-    XCTAssertNotEqual(Modell.kleinQ3.kennung, Modell.kleinLlama.kennung)
-    XCTAssertTrue(Modell.kleinQ3.notrufWoertlich, "dieselbe Anweisung wie Schnell")
-    var lauf = Tempotest.Lauf(variante: .q3, teil: "20 Fragen", nummer: 1)
-    lauf[.tempo] = 18
-    XCTAssertEqual(Tempotest.zeilen([lauf], teil: "20 Fragen", paar: .schnell).first?.werte, ["-", "18,0"])
-  }
-
   func testMittlererWert() {
     XCTAssertEqual(Tempotest.mitte([30, 10, 20]), 20)
     XCTAssertEqual(Tempotest.mitte([10, 20]), 15)
@@ -530,35 +495,6 @@ final class TempotestTests: XCTestCase {
   func testZugAufgabe() {
     XCTAssertTrue(Tempotest.zugRichtig("Sie treffen sich um 10:17 Uhr, rund 206 km von A."))
     XCTAssertFalse(Tempotest.zugRichtig("Um 10:00 Uhr, 180 km von A."))
-  }
-
-  func testTabelle() {
-    var laeufe: [Tempotest.Lauf] = []
-    for (nummer, tempo) in [20.0, 22, 30].enumerated() {
-      var lauf = Tempotest.Lauf(variante: .q4, teil: "Mit Anzeige", nummer: nummer + 1)
-      lauf[.tempo] = tempo
-      lauf[.richtig] = nummer == 0 ? 0 : 1
-      lauf.waermeStart = nummer == 2 ? "leicht warm" : "normal"
-      laeufe.append(lauf)
-    }
-    let zeilen = Tempotest.zeilen(laeufe, teil: "Mit Anzeige")
-    XCTAssertEqual(zeilen.first, .init(name: "Token pro s", werte: ["22,0", "-"]))
-    XCTAssertTrue(zeilen.contains(.init(name: "Antwort richtig", werte: ["2 von 3", "-"])))
-    XCTAssertEqual(zeilen.last, .init(name: "Warm gestartet", werte: ["1 von 3", "-"]))
-    XCTAssertTrue(Tempotest.bericht(laeufe).contains("Q4 (jetzt), Lauf 3, Gerät vorher leicht warm"))
-  }
-
-  func testZeitenJeToken() {
-    var lauf = Tempotest.Lauf(variante: .q3, teil: "8K", nummer: 1)
-    var messung = Antwortmessung(bisErstesWort: 1, schreibdauer: 1, token: 10, gelesen: 0, wiederverwendet: 0)
-    messung.zeiten = .init(rechnen: 0.3, wahl: 0.02, uebergabe: 0.001, token: 10, grafikwahl: 0)
-    lauf.dazu(messung)
-    messung.zeiten = .init(rechnen: 0.5, wahl: 0.06, uebergabe: 0.003, token: 10, grafikwahl: 10)
-    lauf.dazu(messung)
-    XCTAssertEqual(lauf[.rechnen] ?? 0, 40, accuracy: 0.001)
-    XCTAssertEqual(lauf[.wahl] ?? 0, 4, accuracy: 0.001)
-    XCTAssertEqual(lauf[.grafikwahl] ?? 0, 50, accuracy: 0.001)
-    XCTAssertEqual(lauf[.token], 20)
   }
 }
 

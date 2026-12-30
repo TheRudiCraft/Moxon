@@ -8,7 +8,7 @@ import Foundation
 /// Fakten, darunter Dinge, die sich später ändern. Vorübergehend, wie die anderen Tests.
 enum Zusammenfasstest {
   enum Kandidat: String, CaseIterable, Codable, Sendable, Identifiable {
-    case flaggschiffImChat, schnellImChat, flaggschiff, schnell, schnellQ3, schnellQ2, schnellQAT, schnellQATGoogle, apple, qwen2B, smollm, lfm3
+    case flaggschiffImChat, schnellImChat, flaggschiff, schnell, apple, qwen2B, smollm, lfm3
 
     var id: String { rawValue }
 
@@ -16,10 +16,6 @@ enum Zusammenfasstest {
     var zweck: String? {
       switch self {
       case .flaggschiffImChat, .schnellImChat, .flaggschiff, .schnell, .apple: nil
-      case .schnellQ3: "e2bq3"
-      case .schnellQ2: "e2bq2"
-      case .schnellQAT: "e2bqat"
-      case .schnellQATGoogle: "e2bqatg"
       case .qwen2B: "zfqwen2b"
       case .smollm: "zfsmollm"
       case .lfm3: "zflfm3"

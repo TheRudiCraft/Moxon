@@ -277,7 +277,7 @@
 
     nonisolated func jetztAntworten() { sofort.setzen(true) }
 
-    /// Nur für den Tempo-Vergleich, gilt für die laufende Antwort.
+    /// Nur für Messläufe, gilt für die laufende Antwort.
     private var messen = false
     private var wahlAufGrafik = false
     /// Nur für die Prüfung auf Linux: alles, was die KI roh geschrieben hat, samt Steuerzeichen.

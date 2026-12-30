@@ -27,6 +27,11 @@ final class Modelllager {
   /// Darf der laufende Download Mobilfunk oder einen Hotspot benutzen?
   private(set) var mobilErlaubt = false
 
+  /// Wird gerufen, wenn ein Download oder Import fertig geworden ist.
+  @ObservationIgnored var fertig: (() -> Void)?
+  /// Wird gerufen, wenn die Dateien gelöscht wurden.
+  @ObservationIgnored var geloescht: (() -> Void)?
+
   /// Hier liegen die fertigen Dateien.
   var ordner: URL { Ordner.modelle.appending(path: modell.kennung) }
 
@@ -92,6 +97,14 @@ final class Modelllager {
     lader.starten(mobilfunk: mobilErlaubt)
   }
 
+  /// Holt eine kleine Zusatzdatei von selbst, wenn sie noch ganz fehlt.
+  func nachladen(mobilErlaubt: Bool) {
+    guard stand == .fehlt else { return }
+    #if !targetEnvironment(simulator)
+      laden(mobilErlaubt: mobilErlaubt)
+    #endif
+  }
+
   func pausieren() {
     guard stand == .laedt else { return }
     UserDefaults.standard.removeObject(forKey: merkerDownload)
@@ -134,6 +147,7 @@ final class Modelllager {
     geladen = 0
     stand = .fehlt
     Protokoll.gemeinsam.schreiben("KI-Dateien gelöscht")
+    geloescht?()
   }
 
   #if targetEnvironment(simulator)
@@ -193,6 +207,7 @@ final class Modelllager {
           lader.verwerfen()
           UserDefaults.standard.set(true, forKey: Self.merkerVorbereiten(modell))
           stand = .bereit
+          fertig?()
         } else {
           stand = .pausiert
           lader.setzen(dateien: kaputt, erledigt: false)

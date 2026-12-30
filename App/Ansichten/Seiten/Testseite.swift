@@ -20,7 +20,6 @@ struct Testseite: View {
         Abschnitt(titel: "Tests", fuss: "Die Stufe wählst du im jeweiligen Test.") {
           Weiter(titel: "Gesamttest (alles auf einmal)") { Gesamttestseite() }
           Weiter(titel: "Kerne-Test (MoE)") { Kerntestseite() }
-          Weiter(titel: "Q-Stufen vergleichen (Q3, Q4)") { Temposeite() }
           Weiter(titel: "Zusammenfass-Test") { Zusammenfassseite() }
           Weiter(titel: "Kontext-Test") { Kontexttestseite(stufe: stufe) }
           Weiter(titel: "20 Fragen") { Fragenseite(stufe: stufe) }
@@ -442,11 +441,6 @@ private struct Modellabschnitt: View {
         if let lager = betrieb.lager[stufe] { Dateizeile(name: stufe.name, lager: lager) }
         if let lager = betrieb.bildlager(stufe) { Dateizeile(name: "\(stufe.name), Bildteil", lager: lager) }
       }
-      ForEach(stufen) { stufe in
-        if let lager = betrieb.vergleichslager[stufe] {
-          Dateizeile(name: "\(stufe.name) in Q3 zum Vergleich", lager: lager)
-        }
-      }
     }
     Abschnitt(
       titel: "MTP-Test",
@@ -457,8 +451,8 @@ private struct Modellabschnitt: View {
       Toggle("Normale Chats: MTP beim Denken", isOn: Bindable(betrieb).mtpBeimDenken)
         .padding(.vertical, 6)
       Text(
-        "Schnell und Flaggschiff lassen das Hilfsmodell mitraten, solange sie denken. Dafür unten bei beiden "
-          + "das Hilfsmodell laden, je rund 100 MB. Bei \"Gemessen bei\" steht dann \"MTP beim Denken\"."
+        "Schnell und Flaggschiff lassen das Hilfsmodell mitraten, solange sie denken. Es lädt von selbst mit, "
+          + "je rund 100 MB. Bei \"Gemessen bei\" steht dann \"MTP beim Denken\"."
       )
       .font(Gestalt.Schrift.klein)
       .foregroundStyle(Gestalt.Farbe.nebentext)

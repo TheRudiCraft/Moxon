@@ -12,10 +12,6 @@ import UIKit
 final class Pruefstand {
   /// Was gerade läuft, zum Beispiel "16K, liest". `nil`, wenn nichts läuft.
   var laeuft: String?
-  /// Die Antwort, die beim Tempo-Vergleich gerade mit Anzeige entsteht.
-  var zeigt: Laufend?
-  /// Ergebnisse des Tempo-Vergleichs, siehe Tempolauf.swift.
-  var tempolaeufe: [String: [Tempotest.Lauf]] = [:]
   /// Ergebnisse des Kerne-Tests je Modell, siehe Kernlauf.swift.
   var kernlaeufe: [String: [Kerntest.Lauf]] = [:]
   var kernpruefungen: [String: [Kerntest.Pruefung]] = [:]
@@ -47,12 +43,6 @@ final class Pruefstand {
       }
       antworten[schluessel] = lesen(Self.fragenname(schluessel)) ?? []
     }
-    for aufgabe in Tempotest.Aufgabe.allCases {
-      for einstellung in Tempotest.Paar.allCases.flatMap({ Tempotest.Einstellung.alle(aufgabe, $0) }) {
-        let name = einstellung.name(aufgabe)
-        tempolaeufe[name] = lesen(name) ?? []
-      }
-    }
     // Einzeln gelesen: Ergebnisse von Kandidaten, die es nicht mehr gibt, fallen allein weg.
     let gespeichert: [Vielleicht<Zusammenfasstest.Ergebnis>] = lesen("zusammenfasstest") ?? []
     zusammenfassungen = gespeichert.compactMap(\.wert)
@@ -76,6 +66,20 @@ final class Pruefstand {
 
   private static func fragenname(_ schluessel: String) -> String {
     schluessel == Modell.Stufe.klein.rawValue ? "testfragen" : "testfragen." + schluessel
+  }
+
+  /// Wartet, bis das iPhone wieder normal warm ist, sonst höchstens vier Minuten. Ob es geklappt hat,
+  /// steht bei jedem Lauf dabei.
+  func kaltWerden(hoechstens: Int = 240) async throws {
+    await betrieb.entladen(alles: true)
+    for sekunde in 0..<hoechstens {
+      let kalt = ProcessInfo.processInfo.thermalState == .nominal
+      if sekunde >= 10, kalt { break }
+      laeuft = kalt ? "Pause, noch \(10 - sekunde) s" : "Wartet, bis \(Geraetename.der) abgekühlt ist"
+      UIApplication.shared.isIdleTimerDisabled = true
+      try await Task.sleep(for: .seconds(1))
+    }
+    try Task.checkCancellation()
   }
 
   /// Tests laufen nie mit einem Versuchsmodell.

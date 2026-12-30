@@ -134,7 +134,7 @@ struct Modell: Identifiable, Equatable, Sendable {
   var lagerzusatz: String {
     "." + technik.rawValue + (stufe == .klein ? "" : "." + stufe.rawValue)
       + (zweck.isEmpty ? "" : "." + zweck)
-      // Drei Hilfsmodelle haben dieselbe Stufe und denselben Zweck.
+      // Gleiche Stufe und gleicher Zweck trennen sich über die Fassung.
       + (zweck == "mtp" ? "." + fassung.prefix(12) : "")
   }
 
@@ -208,8 +208,11 @@ struct Modell: Identifiable, Equatable, Sendable {
   )
 
   /// Die Ordner der früheren MLX-Fassungen beider Stufen (rund 3,6 und 5,2 GB) und der Hilfsmodelle zu
-  /// den QAT-Fassungen. Sie werden beim Start gelöscht.
-  static let entfernteOrdner = ["klein-238767527555", "mittel-475b9088d297", "klein-mtp-66a399f68ddd", "klein-mtp-8c5a9e4fd548"]
+  /// den QAT-Fassungen, dazu das Flaggschiff in Q3. Sie werden beim Start gelöscht.
+  static let entfernteOrdner = [
+    "klein-238767527555", "mittel-475b9088d297", "klein-mtp-66a399f68ddd", "klein-mtp-8c5a9e4fd548",
+    "mittel-q3-bfc15c382204",
+  ]
 
   /// Frühere Versuche. Ihre geladenen Dateien räumt die App beim Start weg.
   static let entfernt = [
@@ -217,18 +220,12 @@ struct Modell: Identifiable, Equatable, Sendable {
     "ling3", "gptoss", "tfminicpm15", "dory", "atlantic",
     "bienenelfe_iq4", "marcomini", "gigachat", "villanova", "qat", "e4bqat", "e4bqatg", "qwen35mini", "qwen3mini",
     "zflfm", "zflfm350", "zflfm700", "zfsmol360", "q5",
+    "e2bq3", "e2bq2", "e2bqat", "e2bqatg",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
   static let versuche: [Modell] = [
-    // Zum Vergleich mit Flaggschiff und Schnell.
-    mittelQ3,
-    kleinQ3,
-    // Weitere Fassungen von Schnell für den Zusammenfass-Test (Leon, 30.12.2026).
-    kleinQ2,
-    kleinQAT,
-    kleinQATGoogle,
     versuch(
       "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
       "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",
@@ -416,72 +413,4 @@ struct Modell: Identifiable, Equatable, Sendable {
     ramBedarf: 3_000_000_000,
     bildBedarf: 1_200_000_000
   )
-
-  /// Nur zum Vergleich auf der Testseite (Leon, 30.12.2026): dasselbe E4B in 3 Bit, rund 0,9 GB
-  /// kleiner. Standard bleibt `mittelLlama`, bis Leon beide verglichen hat.
-  static let mittelQ3: Modell = {
-    var modell = Modell(
-      stufe: .mittel,
-      technik: .llama,
-      name: "Gemma 4 E4B Q3",
-      anbieter: "Google",
-      lizenz: "Apache License 2.0",
-      ablage: mittelLlama.ablage,
-      fassung: mittelLlama.fassung,
-      dateien: [
-        Datei(
-          name: "gemma-4-E4B-it-Q3_K_M.gguf", bytes: 4_058_137_728,
-          sha256: "0980898d0e7d9c75cea05141bf4010393312101ef6cf5b31f8197e0de18655f4")
-      ],
-      kontext: mittelLlama.kontext,
-      temperatur: mittelLlama.temperatur,
-      topP: mittelLlama.topP,
-      topK: mittelLlama.topK,
-      ramBedarf: mittelLlama.ramBedarf,
-      bildBedarf: mittelLlama.bildBedarf
-    )
-    modell.zweck = "q3"
-    return modell
-  }()
-
-  /// Schnell in 3 Bit, zum Vergleichen auf der Testseite (Leon, 30.12.2026).
-  static let kleinQ3 = fassungVonSchnell(
-    "e2bq3", "Gemma 4 E2B Q3", kleinLlama.ablage, kleinLlama.fassung,
-    Datei(
-      name: "gemma-4-E2B-it-Q3_K_M.gguf", bytes: 2_536_786_016,
-      sha256: "086e2f5ba85057f8f19712e3160a644728f74f323c9feeac4cd73fab11b43085"))
-
-  static let kleinQ2 = fassungVonSchnell(
-    "e2bq2", "Gemma 4 E2B Q2", kleinLlama.ablage, kleinLlama.fassung,
-    Datei(
-      name: "gemma-4-E2B-it-UD-Q2_K_XL.gguf", bytes: 2_403_614_816,
-      sha256: "2bfeb49803da8db274b3fbac3c1d471903be64d382c237c6f509ccaa9cc141a2"))
-
-  /// Googles Nachtraining für kleine Dateien, gepackt von unsloth.
-  static let kleinQAT = fassungVonSchnell(
-    "e2bqat", "Gemma 4 E2B QAT unsloth", "unsloth/gemma-4-E2B-it-qat-GGUF",
-    "66a399f68ddd113b06dff02fca9523e55465d11d",
-    Datei(
-      name: "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf", bytes: 2_620_370_976,
-      sha256: "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889"))
-
-  /// Dasselbe Nachtraining, von Google selbst in Q4_0 gepackt.
-  static let kleinQATGoogle = fassungVonSchnell(
-    "e2bqatg", "Gemma 4 E2B QAT Google", "google/gemma-4-E2B-it-qat-q4_0-gguf",
-    "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
-    Datei(
-      name: "gemma-4-E2B_q4_0-it.gguf", bytes: 3_349_516_256,
-      sha256: "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"))
-
-  private static func fassungVonSchnell(
-    _ zweck: String, _ name: String, _ ablage: String, _ fassung: String, _ datei: Datei
-  ) -> Modell {
-    var modell = Modell(
-      stufe: .klein, technik: .llama, name: name, anbieter: "Google", lizenz: "Apache License 2.0",
-      ablage: ablage, fassung: fassung, dateien: [datei], kontext: kleinLlama.kontext,
-      temperatur: kleinLlama.temperatur, topP: kleinLlama.topP, topK: kleinLlama.topK,
-      ramBedarf: kleinLlama.ramBedarf, bildBedarf: kleinLlama.bildBedarf)
-    modell.zweck = zweck
-    return modell
-  }
 }

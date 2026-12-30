@@ -27,10 +27,6 @@ extension Pruefstand {
     case .schnellImChat: "Schnell, direkt aus dem Chat"
     case .flaggschiff: "Flaggschiff"
     case .schnell: "Schnell"
-    case .schnellQ3: "Schnell Q3"
-    case .schnellQ2: "Schnell Q2"
-    case .schnellQAT: "Schnell QAT unsloth"
-    case .schnellQATGoogle: "Schnell QAT Google"
     case .apple: "Apples Modell"
     default: zusammenfassLager(kandidat)?.modell.name ?? kandidat.rawValue
     }

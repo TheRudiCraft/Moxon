@@ -60,8 +60,6 @@ final class Laufend {
   @ObservationIgnored var vonHandGestoppt = false
   @ObservationIgnored var rechnet = false
   @ObservationIgnored private var gezeigt = 0
-  /// So lange wurde bisher Text für die Anzeige aufbereitet, für den Tempo-Vergleich.
-  @ObservationIgnored private(set) var aufbereitet = 0.0
   @ObservationIgnored private var denktSeit: ContinuousClock.Instant?
 
   init(_ id: UUID) { self.id = id }
@@ -107,13 +105,7 @@ final class Laufend {
   }
 
   private func zerlegen(_ text: String) async -> [Textaufbau.Block] {
-    let (neue, sekunden) = await Task.detached(priority: .userInitiated) {
-      let beginn = ContinuousClock.now
-      let bloecke = Textaufbau.bloecke(text, offen: true)
-      return (bloecke, beginn.duration(to: .now) / .seconds(1))
-    }.value
-    aufbereitet += sekunden
-    return neue
+    await Task.detached(priority: .userInitiated) { Textaufbau.bloecke(text, offen: true) }.value
   }
 
   private func gedankenBeenden() {

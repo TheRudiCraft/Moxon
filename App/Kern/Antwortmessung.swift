@@ -6,8 +6,8 @@ import Foundation
 
 /// Messwerte einer Antwort für die Testseite.
 struct Antwortmessung: Equatable, Sendable {
-  /// Wohin beim Schreiben die Zeit geht, in Sekunden über alle Token. Nur der Tempo-Vergleich
-  /// misst das.
+  /// Wohin beim Schreiben die Zeit geht, in Sekunden über alle Token. Nur
+  /// Messläufe messen das.
   struct Tokenzeiten: Equatable, Sendable {
     /// Das Modell rechnet, auf dem iPhone auf der Grafikeinheit.
     var rechnen = 0.0
