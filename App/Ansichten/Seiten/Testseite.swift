@@ -20,7 +20,7 @@ struct Testseite: View {
         Abschnitt(titel: "Tests", fuss: "Die Stufe wählst du im jeweiligen Test.") {
           Weiter(titel: "Gesamttest (alles auf einmal)") { Gesamttestseite() }
           Weiter(titel: "Kerne-Test (MoE)") { Kerntestseite() }
-          Weiter(titel: "Q-Stufen vergleichen (Q3, Q4, Q5)") { Temposeite() }
+          Weiter(titel: "Q-Stufen vergleichen (Q3, Q4)") { Temposeite() }
           Weiter(titel: "Zusammenfass-Test") { Zusammenfassseite() }
           Weiter(titel: "Kontext-Test") { Kontexttestseite(stufe: stufe) }
           Weiter(titel: "20 Fragen") { Fragenseite(stufe: stufe) }
@@ -444,7 +444,7 @@ private struct Modellabschnitt: View {
       }
       ForEach(stufen) { stufe in
         if let lager = betrieb.vergleichslager[stufe] {
-          Dateizeile(name: "\(stufe.name) in \(stufe == .klein ? "Q5" : "Q3") zum Vergleich", lager: lager)
+          Dateizeile(name: "\(stufe.name) in Q3 zum Vergleich", lager: lager)
         }
       }
     }

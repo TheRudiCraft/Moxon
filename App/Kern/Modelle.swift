@@ -216,17 +216,16 @@ struct Modell: Identifiable, Equatable, Sendable {
     "lfm2", "lfm25gross", "gemma26", "bonsai9", "bonsai4", "marco", "minicpm", "lfm25", "lfm3", "granite",
     "ling3", "gptoss", "tfminicpm15", "dory", "atlantic",
     "bienenelfe_iq4", "marcomini", "gigachat", "villanova", "qat", "e4bqat", "e4bqatg", "qwen35mini", "qwen3mini",
-    "zflfm", "zflfm350", "zflfm700", "zfsmol360",
+    "zflfm", "zflfm350", "zflfm700", "zfsmol360", "q5",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
   static let versuche: [Modell] = [
-    // Zum Vergleich mit Flaggschiff und Schnell, siehe `mittelQ3` und `kleinQ5`.
+    // Zum Vergleich mit Flaggschiff und Schnell.
     mittelQ3,
-    kleinQ5,
-    // Weitere Fassungen von Schnell für den Zusammenfass-Test (Leon, 30.12.2026).
     kleinQ3,
+    // Weitere Fassungen von Schnell für den Zusammenfass-Test (Leon, 30.12.2026).
     kleinQ2,
     kleinQAT,
     kleinQATGoogle,
@@ -445,32 +444,7 @@ struct Modell: Identifiable, Equatable, Sendable {
     return modell
   }()
 
-  /// Schnell in 5 Bit, nur zum Vergleichen auf der Testseite.
-  static let kleinQ5: Modell = {
-    var modell = Modell(
-      stufe: .klein,
-      technik: .llama,
-      name: "Gemma 4 E2B Q5",
-      anbieter: "Google",
-      lizenz: "Apache License 2.0",
-      ablage: kleinLlama.ablage,
-      fassung: kleinLlama.fassung,
-      dateien: [
-        Datei(
-          name: "gemma-4-E2B-it-Q5_K_M.gguf", bytes: 3_356_037_216,
-          sha256: "90293b8cdaf9c973012bf4df8a1e92bde7d74ad66a4fe56cf905ccd563d660c5")
-      ],
-      kontext: kleinLlama.kontext,
-      temperatur: kleinLlama.temperatur,
-      topP: kleinLlama.topP,
-      topK: kleinLlama.topK,
-      ramBedarf: kleinLlama.ramBedarf,
-      bildBedarf: kleinLlama.bildBedarf
-    )
-    modell.zweck = "q5"
-    return modell
-  }()
-
+  /// Schnell in 3 Bit, zum Vergleichen auf der Testseite (Leon, 30.12.2026).
   static let kleinQ3 = fassungVonSchnell(
     "e2bq3", "Gemma 4 E2B Q3", kleinLlama.ablage, kleinLlama.fassung,
     Datei(

@@ -240,10 +240,10 @@ final class KIBetrieb {
     }
     // Ein Lager je Datei: Zwei für denselben Ordner würden sich beim Download in die Quere kommen.
     let q3 = Modelllager(.mittelQ3)
-    let q5 = Modelllager(.kleinQ5)
-    vergleichslager = [.klein: q5, .mittel: q3]
+    let kleinQ3 = Modelllager(.kleinQ3)
+    vergleichslager = [.klein: kleinQ3, .mittel: q3]
     versuchslager = Modell.versuche.map { modell in
-      [q3, q5].first { $0.modell.kennung == modell.kennung } ?? Modelllager(modell)
+      [q3, kleinQ3].first { $0.modell.kennung == modell.kennung } ?? Modelllager(modell)
     }
     lager = Dictionary(uniqueKeysWithValues: Modell.Stufe.allCases.map { ($0, Modelllager($0.modell)) })
     bildablagen = Dictionary(
@@ -251,7 +251,7 @@ final class KIBetrieb {
         stufe.modell.bildteil.map { (stufe, Modelllager($0)) }
       })
     var paare: [(modell: Modelllager, hilfe: Modelllager)] = []
-    for lager in [lager[.klein], lager[.mittel], q3, q5].compactMap({ $0 }) {
+    for lager in [lager[.klein], lager[.mittel], q3, kleinQ3].compactMap({ $0 }) {
       guard let hilfe = lager.modell.hilfsmodell else { continue }
       // Verschiedene Genauigkeiten teilen sich ein Hilfsmodell, je Datei darf es nur ein Lager geben.
       let schonDa = paare.first { $0.hilfe.modell.kennung == hilfe.kennung }?.hilfe

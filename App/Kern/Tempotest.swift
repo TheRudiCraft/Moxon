@@ -8,26 +8,25 @@ import Foundation
 /// Speicher und Antworten. Jeder Lauf dreimal, gezeigt wird der mittlere Wert.
 enum Tempotest {
   enum Variante: String, CaseIterable, Codable, Sendable, Identifiable {
-    case q4, q3, q5
+    case q4, q3
 
     var id: String { rawValue }
     var name: String { self == .q4 ? "Q4 (jetzt)" : rawValue.uppercased() }
   }
 
-  /// Welche Stufe verglichen wird: das Flaggschiff mit 3 Bit oder Schnell mit 5 Bit.
+  /// Welche Stufe verglichen wird, jeweils gegen ihre Datei in 3 Bit.
   enum Paar: String, CaseIterable, Codable, Sendable, Identifiable {
     case flaggschiff, schnell
 
     var id: String { rawValue }
     var stufe: Modell.Stufe { self == .flaggschiff ? .mittel : .klein }
-    var varianten: [Variante] { [.q4, self == .flaggschiff ? .q3 : .q5] }
+    var varianten: [Variante] { [.q4, .q3] }
     var name: String { "\(stufe.name): Q4 gegen \(varianten[1].name)" }
 
     func modell(_ variante: Variante) -> Modell {
       switch variante {
       case .q4: stufe.modell
-      case .q3: .mittelQ3
-      case .q5: .kleinQ5
+      case .q3: self == .flaggschiff ? .mittelQ3 : .kleinQ3
       }
     }
   }
@@ -66,7 +65,7 @@ enum Tempotest {
     /// Unter diesem Namen liegen die Ergebnisse, ohne Zusätze wie bei den früheren Messungen.
     func name(_ aufgabe: Aufgabe) -> String {
       let e = fuer(aufgabe)
-      return "tempo." + (e.paar == .schnell ? "schnell." : "") + aufgabe.rawValue + (e.aufGrafik ? ".grafik" : "") + (e.werkzeuge ? ".werkzeuge" : "")
+      return "tempo." + (e.paar == .schnell ? "schnell3." : "") + aufgabe.rawValue + (e.aufGrafik ? ".grafik" : "") + (e.werkzeuge ? ".werkzeuge" : "")
         + (e.denken ? ".denken" : "")
     }
 

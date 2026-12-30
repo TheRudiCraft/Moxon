@@ -43,7 +43,7 @@ struct Temposeite: View {
     let stand = zentrale.pruefstand
     Abschnittsseite(titel: "Q-Stufen vergleichen") {
       Text(
-        "Vergleicht eine KI, wie sie jetzt ist (Q4), mit derselben in anderer Genauigkeit: das Flaggschiff mit 3 Bit (Q3), Schnell mit 5 Bit (Q5). Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis \(Geraetename.der) wieder normal warm ist. Lass die Seite offen und lade \(Geraetename.den) dabei nicht, das Laden macht es warm."
+        "Vergleicht eine KI, wie sie jetzt ist (Q4), mit derselben in anderer Genauigkeit: Flaggschiff und Schnell jeweils mit 3 Bit (Q3). Jeder Lauf dreimal, abwechselnd, gezeigt wird der mittlere Wert. Vor jedem Lauf wird gewartet, bis \(Geraetename.der) wieder normal warm ist. Lass die Seite offen und lade \(Geraetename.den) dabei nicht, das Laden macht es warm."
       )
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 18)
