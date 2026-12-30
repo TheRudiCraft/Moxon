@@ -151,7 +151,7 @@ final class SonstigeTests: XCTestCase {
     XCTAssertTrue(suche.contains("well-known facts, math,") && !suche.contains("rechner"), suche)
     let rechner = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), werkzeuge: [Werkzeugliste.rechner])
     XCTAssertTrue(rechner.contains("call rechner") && !rechner.contains("math"), rechner)
-    XCTAssertTrue(Anweisung.teilen(mit).fest.hasSuffix("Nenn mich Leon."), mit)
+    XCTAssertTrue(mit.hasSuffix("Nenn mich Leon."))
     XCTAssertTrue(fertig.hasPrefix("Du bist Testname,"))
     XCTAssertTrue(fertig.contains("Freitag, 25. Dezember 2026"), fertig)
     // Beim Notfall bekommt jedes Modell genau einen der beiden Sätze.
@@ -162,29 +162,6 @@ final class SonstigeTests: XCTestCase {
     XCTAssertFalse(flaggschiff.contains("{"), flaggschiff)
     XCTAssertTrue(Modell.Stufe.klein.modell.notrufWoertlich)
     XCTAssertFalse(Modell.Stufe.mittel.modell.notrufWoertlich)
-  }
-
-  func testDatumStehtHinterDenWerkzeugen() {
-    let anweisung = Anweisung.mitTag("Sei nett.", "Freitag, 25. Dezember 2026")
-    XCTAssertEqual(anweisung, "Sei nett.\n\nHeute ist Freitag, 25. Dezember 2026.")
-    XCTAssertEqual(Anweisung.teilen(anweisung).fest, "Sei nett.")
-    XCTAssertEqual(Anweisung.teilen(anweisung).tag, "Heute ist Freitag, 25. Dezember 2026.")
-    XCTAssertEqual(Anweisung.teilen("Sei nett.").tag, "")
-    XCTAssertEqual(Anweisung.teilen("Heute\n\nHeute ist egal.\nSei nett.").tag, "")
-    func text(_ anweisung: String) -> String {
-      var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Hallo"), anweisung: anweisung)
-      auftrag.werkzeuge = [Werkzeugliste.rechner]
-      return Gemmaformat.gespraech(auftrag, verlauf: [], mitBildern: false).teile.map { teil -> String in
-        switch teil {
-        case .steuer(let t), .text(let t): t
-        case .bild: ""
-        }
-      }.joined()
-    }
-    XCTAssertTrue(text(anweisung).contains("<tool|>\n\nHeute ist Freitag, 25. Dezember 2026.<turn|>"), text(anweisung))
-    // Bis zum Datum ist an jedem Tag alles gleich.
-    let morgen = text(Anweisung.mitTag("Sei nett.", "Samstag, 26. Dezember 2026"))
-    XCTAssertTrue(morgen.commonPrefix(with: text(anweisung)).hasSuffix("<tool|>\n\nHeute ist "), morgen)
   }
 
   func testTempo() {

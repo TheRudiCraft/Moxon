@@ -591,62 +591,6 @@ if was == "groesse" {
   exit(0)
 }
 
-// MARK: Rechner
-
-// Vorübergehend (30.12.2026): Nimmt die KI für Prozente den Rechner, mit dem Datum vor oder hinter
-// den Werkzeugen? Ein angehängter Zeilenumbruch lässt das Datum vorne.
-if was == "rechnen" {
-  let ki = try await laden(hauptmodell)
-  let fest = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen)
-  let fragenDazu = [
-    "Was sind 19 Prozent von 1234,50 Euro?", "Was ist 17 mal 23,5?", "Wie viel sind 7 Prozent von 89,90 Euro?",
-  ]
-  for (name, system) in [("Datum hinter den Werkzeugen", fest), ("Datum davor", fest + "\n")] {
-    var benutzt = 0
-    for _ in 1...20 {
-      for frage in fragenDazu {
-        var a = auftrag(frage, anweisung: system)
-        a.werkzeuge = ueblichMitPruefen
-        let (p, _) = try await fragen(ki, a, werkzeugantwort: "Ergebnis: 234,555", zeigen: false)
-        if p.aufrufe.first?.hasPrefix("rechner") == true { benutzt += 1 } else { sagen("  ohne: \(p.text.prefix(90))") }
-      }
-    }
-    sagen("ERGEBNIS \(name): \(benutzt) von \(20 * fragenDazu.count) mit Rechner")
-  }
-  exit(0)
-}
-
-// MARK: Code
-
-// Vorübergehend (Leon, 30.12.2026): Schreibt die KI Code, wenn man darum bittet? Bienenelfe
-// lehnte ab, das gehe über ihre Rolle als Chat-Assistent hinaus.
-if was == "code" {
-  let bitte =
-    "du kennst doch bestimmt pacman das spiel, oder? und ich möchte das du mir das spiel baust, aber als "
-    + "website. wäre dir das möglich? und mit einem schönen und retrohaften style"
-  let zusatz = "Bittet dich jemand um Code, ein Programm, ein Spiel oder eine Website, schreib den Code selbst, vollständig und lauffähig."
-  let ergaenzt = vorlage.replacingOccurrences(of: "\nErfinde nichts", with: "\n\(zusatz)\nErfinde nichts")
-  pruefen(ergaenzt != vorlage, "Zusatz eingefügt")
-  let versuch = hauptmodell.chatml != nil
-  let werkzeuge = versuch ? [] : ueblich
-  let ki = try await laden(hauptmodell)
-  for (name, text) in [("wie jetzt", vorlage), ("mit Zusatz", ergaenzt)] {
-    for lauf in 1...2 {
-      var a = auftrag(
-        bitte,
-        anweisung: Anweisung.ausfuellen(
-          text, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge, notrufWoertlich: hauptmodell.notrufWoertlich))
-      a.werkzeuge = werkzeuge
-      (a.denken, a.denkstufe) = (versuch, versuch ? .mittel : nil)
-      let (p, e) = try await fragen(ki, a, zeigen: false)
-      sagen("\n== \(name), Lauf \(lauf): \(p.text.count) Zeichen, mit Code: \(p.text.contains("```")), \(e.ende)")
-      sagen("Gedanken: \(p.gedanken.prefix(1500))")
-      sagen("Antwort: \(p.text.prefix(700))")
-    }
-  }
-  exit(0)
-}
-
 // MARK: MoE-Versuche
 
 // Lädt und beantwortet der Antrieb der App die Versuchsmodelle, mit den Experten auf dem Speicher?

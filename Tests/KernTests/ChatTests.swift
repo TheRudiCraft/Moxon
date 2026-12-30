@@ -625,8 +625,8 @@ final class SchritteTests: XCTestCase {
     let vorlage = "A{MIT_SCHRITTE} B{/MIT_SCHRITTE}"
     let ohne = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), werkzeuge: [Werkzeugliste.websuche])
     let mit = Anweisung.ausfuellen(vorlage, appName: "T", heute: Date(), werkzeuge: [Werkzeugliste.pruefen])
-    XCTAssertEqual(Anweisung.teilen(ohne).fest, "A")
-    XCTAssertEqual(Anweisung.teilen(mit).fest, "A B")
+    XCTAssertEqual(ohne, "A")
+    XCTAssertEqual(mit, "A B")
   }
 }
 

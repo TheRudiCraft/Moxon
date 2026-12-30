@@ -32,29 +32,14 @@ enum Anweisung {
     ] {
       text = abschnitt(text, marke, gilt)
     }
-    text = text.replacingOccurrences(of: "{APP_NAME}", with: appName)
+    text =
+      text
+      .replacingOccurrences(of: "{APP_NAME}", with: appName)
+      .replacingOccurrences(of: "{DATUM}", with: datum.string(from: heute))
     while text.contains("\n\n\n") { text = text.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
     text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     let wunsch = eigene.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !wunsch.isEmpty { text += "\n\nDas wünscht sich die Person, mit der du schreibst:\n" + wunsch }
-    return mitTag(text, datum.string(from: heute))
-  }
-
-  /// Das Datum steht ganz am Ende. So bleibt alles davor an jedem Tag gleich, und der gespeicherte
-  /// Start muss nicht täglich neu gelesen werden.
-  private static let tagesanfang = "\n\nHeute ist "
-
-  static func mitTag(_ fest: String, _ tag: String) -> String {
-    fest + tagesanfang + tag + "."
-  }
-
-  /// Trennt die Zeile mit dem Datum wieder ab, damit sie auch hinter die Werkzeuge kann. Ohne
-  /// solche Zeile ist `tag` leer.
-  static func teilen(_ anweisung: String) -> (fest: String, tag: String) {
-    guard let stelle = anweisung.range(of: tagesanfang, options: .backwards),
-      !anweisung[stelle.upperBound...].contains("\n")
-    else { return (anweisung, "") }
-    return (String(anweisung[..<stelle.lowerBound]), "Heute ist " + String(anweisung[stelle.upperBound...]))
+    return wunsch.isEmpty ? text : text + "\n\nDas wünscht sich die Person, mit der du schreibst:\n" + wunsch
   }
 
   /// Lässt von den beiden Sätzen zum Notfall nur den stehen, den das Modell bekommt.

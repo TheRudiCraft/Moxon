@@ -26,11 +26,8 @@ enum Gemmaformat {
     var teile: [Teil] = [.steuer("<bos>")]
     if !auftrag.anweisung.isEmpty || auftrag.denken || !auftrag.werkzeuge.isEmpty {
       teile.append(.steuer("<|turn>system\n" + (auftrag.denken ? "<|think|>\n" : "")))
-      // Das Datum kommt hinter die Werkzeuge: Alles davor ist dann jeden Tag gleich.
-      let (fest, tag) = Anweisung.teilen(auftrag.anweisung)
-      teile.append(.text(fest.trimmingCharacters(in: .whitespacesAndNewlines)))
+      teile.append(.text(auftrag.anweisung.trimmingCharacters(in: .whitespacesAndNewlines)))
       for werkzeug in auftrag.werkzeuge { teile += beschreibung(werkzeug) }
-      if !tag.isEmpty { teile.append(.text("\n\n" + tag)) }
       teile.append(.steuer("<turn|>\n"))
     }
     for nachricht in verlauf + [auftrag.frage] {

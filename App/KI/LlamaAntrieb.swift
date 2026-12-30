@@ -387,13 +387,10 @@
     private func startBereitlegen(
       _ auftrag: Auftrag, _ chunks: inout [OpaquePointer], stueck: Int = 512
     ) -> (ids: [llama_token], frisch: Int) {
-      // Zwei verschiedene Tage und Fragen: Was bei beiden gleich beginnt, steht schon vor dem
-      // Senden fest und auch noch morgen.
+      // Zwei verschiedene Fragen: Was bei beiden gleich beginnt, steht schon vor dem Senden fest.
       var proben: [[llama_token]] = []
-      let (fest, tag) = Anweisung.teilen(auftrag.anweisung)
-      for (frage, probetag) in [("A", "Montag."), ("B", "Freitag.")] {
+      for frage in ["A", "B"] {
         var probe = auftrag
-        if !tag.isEmpty { probe.anweisung = Anweisung.mitTag(fest, probetag) }
         probe.frage = Nachricht(rolle: .ich, text: frage)
         let gespraech = aufbauen(probe, verlauf: [], mitBildern: false)
         guard let eingaben = try? umsetzen(gespraech, &chunks).0 else { return ([], 0) }
