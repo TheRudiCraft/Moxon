@@ -1,7 +1,6 @@
 name: Ziffern
 
-# Vorübergehend (30.12.2026): Liest Schnell Zahlen falsch? Vergleicht unsere App-Technik mit dem
-# unveränderten llama.cpp (llama-server) an derselben Datei.
+# Vorübergehend (30.12.2026): Schnell liest mit unserer Anweisung Zahlen falsch. Welcher Teil ist es?
 on:
   push:
     branches: ["claude/**"]
@@ -19,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [schnell, schnell-q3, flaggschiff]
+        modell: [schnell]
     name: ${{ matrix.modell }}
     steps:
       - uses: actions/checkout@v4
@@ -74,36 +73,3 @@ jobs:
           VERSUCH: ${{ matrix.modell == 'schnell-q3' && 'e2bq3' || '' }}
           TZ: Europe/Berlin
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m ziffern
-
-      - name: Gegenprobe mit unverändertem llama.cpp
-        if: always()
-        timeout-minutes: 60
-        run: |
-          apt-get install -y -qq python3 >/dev/null
-          cmake -S /tmp/llama -B /tmp/llama/dienst -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF \
-            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF \
-            -DLLAMA_BUILD_WEBUI=OFF -DLLAMA_CURL=OFF >/dev/null
-          cmake --build /tmp/llama/dienst -j 4 --target llama-server >/dev/null
-          /tmp/llama/dienst/bin/llama-server -m "$MODELLDATEI" -c 4096 --jinja --port 8080 >/tmp/dienst.log 2>&1 &
-          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; sleep 5; done
-          python3 - <<'PY'
-          import json, re, urllib.request
-          proben = [("Schreib nur diese Zahl ab: 345", "345"), ("Schreib nur diese Zahl ab: 89,90", "89,90"),
-                    ("Meine Hausnummer ist 345. Welche Hausnummer habe ich?", "345"), ("Was ist 345 plus 789?", r"1\.?134"),
-                    ("Was ist 17 mal 24?", "408"), ("Was sind 7 Prozent von 89,90 Euro?", "6,29")]
-          richtig = [0] * len(proben)
-          for runde in range(10):
-              for n, (frage, muster) in enumerate(proben):
-                  anfrage = {"messages": [{"role": "system", "content": "Du bist ein hilfreicher Assistent."},
-                                          {"role": "user", "content": frage}],
-                             "temperature": 1.0, "top_p": 0.95, "top_k": 64, "max_tokens": 600,
-                             "cache_prompt": False, "chat_template_kwargs": {"enable_thinking": False}}
-                  r = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions",
-                        data=json.dumps(anfrage).encode(), headers={"Content-Type": "application/json"}), timeout=600)
-                  text = json.load(r)["choices"][0]["message"].get("content") or ""
-                  if re.search(muster, text):
-                      richtig[n] += 1
-                  else:
-                      print("  FALSCH (llama.cpp):", frage, "->", text[:80].replace("\n", " "))
-          print("ERGEBNIS llama.cpp unverändert, ohne Anweisung:", sum(richtig), "von", 10 * len(proben), "richtig, je Probe", richtig)
-          PY

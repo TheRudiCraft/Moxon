@@ -657,34 +657,54 @@ if was == "rechnen" {
 
 // MARK: Ziffern
 
-// Vorübergehend (30.12.2026): Schnell las bei der Rechner-Messung „345“ wie „424“. Liegt das am
-// Wiederverwenden des Gesprächsspeichers, an der Anweisung oder am Modell selbst?
+// Vorübergehend (30.12.2026): Schnell las mit unserer Anweisung „345“ wie „524“ und wollte die
+// Hausnummer aus derselben Nachricht nicht kennen, ohne Anweisung nicht. Welcher Teil ist es?
 if was == "ziffern" {
   var modell = hauptmodell
   modell.kontext = 8192
   let ki = try await laden(modell)
-  let system = Anweisung.ausfuellen(
-    vorlage, appName: "Moxon", heute: Date(), werkzeuge: ueblichMitPruefen, notrufWoertlich: modell.notrufWoertlich)
-  let proben = [
-    ("Schreib nur diese Zahl ab: 345", "345"), ("Schreib nur diese Zahl ab: 89,90", "89,90"),
-    ("Meine Hausnummer ist 345. Welche Hausnummer habe ich?", "345"), ("Was ist 345 plus 789?", "1\\.?134"),
-    ("Was ist 17 mal 24?", "408"), ("Was sind 7 Prozent von 89,90 Euro?", "6,29"),
+  func gefuellt(_ text: String, _ werkzeuge: [Werkzeug]) -> String {
+    Anweisung.ausfuellen(
+      text, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge, notrufWoertlich: modell.notrufWoertlich)
+  }
+  func ohneZeilen(_ text: String, _ woerter: [String]) -> String {
+    text.components(separatedBy: "\n").filter { zeile in !woerter.contains { zeile.contains($0) } }
+      .joined(separator: "\n")
+  }
+  var knapp = Werkzeugliste.rechner
+  knapp.angaben = [.init(name: "rechnung", erklaerung: "Der Ausdruck")]
+  let ohneRechner = ueblichMitPruefen.filter { $0.name != "rechner" }
+  let anfang = String(vorlage.components(separatedBy: "So antwortest du:")[0])
+  let varianten: [(String, String, [Werkzeug])] = [
+    ("wie in der App", gefuellt(vorlage, ueblichMitPruefen), ueblichMitPruefen),
+    ("ohne Werkzeuge", gefuellt(vorlage, []), []),
+    ("ohne Rechner", gefuellt(vorlage, ohneRechner), ohneRechner),
+    ("nur Rechner", gefuellt(vorlage, [Werkzeugliste.rechner]), [Werkzeugliste.rechner]),
+    ("Rechner ohne Beispiel", gefuellt(vorlage, ohneRechner + [knapp]), ohneRechner + [knapp]),
+    ("ohne Notruf-Zeilen", gefuellt(ohneZeilen(vorlage, ["112", "0800"]), ueblichMitPruefen), ueblichMitPruefen),
+    ("ohne Datum", gefuellt(vorlage.replacingOccurrences(of: " Heute ist {DATUM}.", with: "")
+      .replacingOccurrences(of: " ({DATUM})", with: ""), ueblichMitPruefen), ueblichMitPruefen),
+    ("nur die ersten Absätze", gefuellt(anfang, []), []),
+    ("ein Satz", "Du bist Moxon, ein Chat-Assistent. Du sprichst Deutsch.", []),
   ]
-  for (name, frisch, mitAnweisung) in [
-    ("wie in der App", false, true), ("jedes Mal frisch", true, true), ("frisch ohne Anweisung", true, false),
-  ] {
-    var (richtig, gesamt) = ([Int](repeating: 0, count: proben.count), 0)
+  let proben = [
+    ("Meine Hausnummer ist 345. Welche Hausnummer habe ich?", "345"), ("Was ist 345 plus 789?", "1\\.?134"),
+    ("Was ist 478 plus 356?", "834"), ("Was ist 17 mal 24?", "408"),
+    ("Was sind 7 Prozent von 89,90 Euro?", "6,29"),
+  ]
+  for (name, system, werkzeuge) in varianten {
+    var (richtig, gesamt, mitRechner) = ([Int](repeating: 0, count: proben.count), 0, 0)
     for _ in 1...10 {
       for (nummer, probe) in proben.enumerated() {
-        if frisch { await ki.verwerfen() }
-        var a = auftrag(probe.0, anweisung: mitAnweisung ? system : "Du bist ein hilfreicher Assistent.")
-        if mitAnweisung { a.werkzeuge = ueblichMitPruefen }
+        var a = auftrag(probe.0, anweisung: system)
+        a.werkzeuge = werkzeuge
         let puffer = Puffer()
         _ = try await ki.antworten(a) { aufruf in
           puffer.aufrufe.append(aufruf.werkzeug)
           return aufruf.werkzeug == "rechner" ? Rechner.antwort(aufruf).text : "Treffer: keine weiteren Angaben."
         } ereignis: { if case .text(let stueck) = $0 { puffer.text += stueck } }
         gesamt += 1
+        if puffer.aufrufe.contains("rechner") { mitRechner += 1 }
         if puffer.text.range(of: probe.1, options: .regularExpression) != nil {
           richtig[nummer] += 1
         } else {
@@ -692,7 +712,7 @@ if was == "ziffern" {
         }
       }
     }
-    sagen("ERGEBNIS \(name): \(richtig.reduce(0, +)) von \(gesamt) richtig, je Probe \(richtig)")
+    sagen("ERGEBNIS \(name): \(richtig.reduce(0, +)) von \(gesamt) richtig, je Probe \(richtig), Rechner \(mitRechner)")
   }
   exit(0)
 }
