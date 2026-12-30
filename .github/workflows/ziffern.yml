@@ -73,3 +73,36 @@ jobs:
           VERSUCH: ${{ matrix.modell == 'schnell-q3' && 'e2bq3' || '' }}
           TZ: Europe/Berlin
         run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m ziffern
+
+      - name: Gegenprobe mit unverändertem llama.cpp, gleiche Anweisung und Werkzeuge
+        if: always()
+        timeout-minutes: 60
+        run: |
+          cmake -S /tmp/llama -B /tmp/llama/dienst -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF \
+            -DLLAMA_BUILD_WEBUI=OFF -DLLAMA_CURL=OFF >/dev/null
+          cmake --build /tmp/llama/dienst -j 4 --target llama-server >/dev/null
+          /tmp/llama/dienst/bin/llama-server -m "$MODELLDATEI" -c 8192 --jinja --port 8080 >/tmp/dienst.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; sleep 5; done
+          python3 - <<'PY'
+          import json, re, urllib.request
+          vorgabe = json.load(open("/tmp/anfrage.json"))
+          proben = [("Meine Hausnummer ist 345. Welche Hausnummer habe ich?", "345"), ("Was ist 345 plus 789?", r"1\.?134")]
+          richtig = [0] * len(proben)
+          for runde in range(10):
+              for n, (frage, muster) in enumerate(proben):
+                  anfrage = {"messages": [{"role": "system", "content": vorgabe["system"]},
+                                          {"role": "user", "content": frage}], "tools": vorgabe["tools"],
+                             "temperature": 1.0, "top_p": 0.95, "top_k": 64, "max_tokens": 600,
+                             "chat_template_kwargs": {"enable_thinking": False}}
+                  r = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions",
+                        data=json.dumps(anfrage).encode(), headers={"Content-Type": "application/json"}), timeout=900)
+                  nachricht = json.load(r)["choices"][0]["message"]
+                  text = nachricht.get("content") or ""
+                  aufrufe = json.dumps(nachricht.get("tool_calls") or "", ensure_ascii=False)
+                  if re.search(muster, text) or "345" in aufrufe and n == 1:
+                      richtig[n] += 1
+                  else:
+                      print("  FALSCH (llama.cpp):", frage, "->", (text or aufrufe)[:100].replace("\n", " "))
+          print("ERGEBNIS llama.cpp unverändert, wie in der App:", sum(richtig), "von", 10 * len(proben), "richtig, je Probe", richtig)
+          PY

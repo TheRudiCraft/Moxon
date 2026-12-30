@@ -671,25 +671,35 @@ if was == "ziffern" {
     text.components(separatedBy: "\n").filter { zeile in !woerter.contains { zeile.contains($0) } }
       .joined(separator: "\n")
   }
-  var knapp = Werkzeugliste.rechner
-  knapp.angaben = [.init(name: "rechnung", erklaerung: "Der Ausdruck")]
-  let ohneRechner = ueblichMitPruefen.filter { $0.name != "rechner" }
-  let anfang = String(vorlage.components(separatedBy: "So antwortest du:")[0])
+  func geaendert(_ alt: String, _ neu: String) -> String {
+    precondition(vorlage.contains(alt), "nicht gefunden: \(alt)")
+    return vorlage.replacingOccurrences(of: alt, with: neu)
+  }
+  let alle = ueblichMitPruefen
+  let voll = gefuellt(vorlage, alle)
+  let satz = "Du bist Moxon, ein Chat-Assistent. Du sprichst Deutsch."
+  let merken = " Was die Person dir in diesem Chat schreibt, weißt du und nennst es ihr auf Nachfrage."
+  let rechnerNeu = "Never calculate in your head. Whenever the answer needs arithmetic with given numbers (times, divided, plus, minus, percent), first call rechner, even if it looks easy, then copy its result."
+  let ohneIPhone = geaendert(", der direkt auf dem iPhone läuft", "")
+  let mitMerken = geaendert("Du sprichst Deutsch.", "Du sprichst Deutsch." + merken)
   let varianten: [(String, String, [Werkzeug])] = [
-    ("wie in der App", gefuellt(vorlage, ueblichMitPruefen), ueblichMitPruefen),
-    ("ohne Werkzeuge", gefuellt(vorlage, []), []),
-    ("ohne Rechner", gefuellt(vorlage, ohneRechner), ohneRechner),
-    ("nur Rechner", gefuellt(vorlage, [Werkzeugliste.rechner]), [Werkzeugliste.rechner]),
-    ("Rechner ohne Beispiel", gefuellt(vorlage, ohneRechner + [knapp]), ohneRechner + [knapp]),
-    ("ohne Notruf-Zeilen", gefuellt(ohneZeilen(vorlage, ["112", "0800"]), ueblichMitPruefen), ueblichMitPruefen),
-    ("ohne Datum", gefuellt(vorlage.replacingOccurrences(of: " Heute ist {DATUM}.", with: "")
-      .replacingOccurrences(of: " ({DATUM})", with: ""), ueblichMitPruefen), ueblichMitPruefen),
-    ("nur die ersten Absätze", gefuellt(anfang, []), []),
-    ("ein Satz", "Du bist Moxon, ein Chat-Assistent. Du sprichst Deutsch.", []),
+    ("wie in der App", voll, alle),
+    ("Werkzeugtext ohne Werkzeuge", voll, []),
+    ("ein Satz mit allen Werkzeugen", satz, alle),
+    ("ein Satz mit Rechner", satz, [Werkzeugliste.rechner]),
+    ("ohne Copy-numbers-Absatz", gefuellt(ohneZeilen(vorlage, ["Copy numbers"]), alle), alle),
+    ("ohne knowledge is outdated", gefuellt(geaendert(" Your own knowledge is outdated.", ""), alle), alle),
+    ("ohne iPhone", gefuellt(ohneIPhone, alle), alle),
+    ("mit Merk-Satz", gefuellt(mitMerken, alle), alle),
+    ("Rechner-Satz A und Merk-Satz", gefuellt(mitMerken.replacingOccurrences(
+      of: "Only to calculate with given numbers, call rechner and copy its result.", with: rechnerNeu), alle), alle),
   ]
+  // Für die Gegenprobe mit dem unveränderten llama.cpp.
+  let anfrage: [String: Any] = ["system": voll, "tools": alle.map { $0.schema as [String: Any] }]
+  try JSONSerialization.data(withJSONObject: anfrage).write(to: URL(fileURLWithPath: "/tmp/anfrage.json"))
   let proben = [
-    ("Meine Hausnummer ist 345. Welche Hausnummer habe ich?", "345"), ("Was ist 345 plus 789?", "1\\.?134"),
-    ("Was ist 478 plus 356?", "834"), ("Was ist 17 mal 24?", "408"),
+    ("Meine Hausnummer ist 345. Welche Hausnummer habe ich?", "345"), ("Mein Hund heißt Bello. Wie heißt mein Hund?", "Bello"),
+    ("Was ist 345 plus 789?", "1\\.?134"), ("Was ist 478 plus 356?", "834"),
     ("Was sind 7 Prozent von 89,90 Euro?", "6,29"),
   ]
   for (name, system, werkzeuge) in varianten {
