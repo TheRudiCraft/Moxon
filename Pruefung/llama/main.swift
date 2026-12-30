@@ -784,6 +784,60 @@ if was == "merken" {
   exit(0)
 }
 
+// MARK: Merkauszug
+
+// Der Extraschritt nach der Antwort: Was soll gemerkt oder vergessen werden?
+if was == "auszug" {
+  var modell = hauptmodell
+  modell.kontext = 4096
+  modell.temperatur = 0.1
+  let ki = try await laden(modell)
+  var liste = Notizliste()
+  _ = liste.merken("Ist Vegetarier")
+  _ = liste.merken("Wohnt in Kiel")
+  _ = liste.merken("Hat eine Katze namens Minka")
+  func kurz(_ text: String) -> String { String(text.prefix(160)).replacingOccurrences(of: "\n", with: " / ") }
+  func runde(_ titel: String, _ fragen: [String], _ passt: (Merkauszug.Ergebnis) -> Bool) async throws {
+    var (richtig, gesamt) = (0, 0)
+    for wiederholung in 1...3 {
+      for frage in fragen {
+        var a = auftrag(Merkauszug.frage(frage, liste: liste.eintraege), anweisung: Merkauszug.anweisung)
+        a.hoechstens = Merkauszug.token
+        let puffer = Puffer()
+        _ = try await ki.antworten(a) { _ in "" } ereignis: { if case .text(let s) = $0 { puffer.text += s } }
+        gesamt += 1
+        let gut = passt(Merkauszug.lesen(puffer.text))
+        if gut { richtig += 1 }
+        if !gut || wiederholung == 1 { sagen("  \(gut ? "ok" : "FALSCH"): \(frage) -> \(kurz(puffer.text))") }
+      }
+    }
+    sagen("ERGEBNIS \(titel): \(richtig) von \(gesamt) richtig")
+  }
+  try await runde(
+    "soll merken",
+    [
+      "Merk dir bitte: Ich bin gegen Erdnüsse allergisch.", "Ich heiße Jana und arbeite als Krankenpflegerin.",
+      "Übrigens, mein Sohn Ben ist vier Jahre alt.", "Antworte mir ab jetzt bitte immer mit Sie. Merk dir das.",
+      "Ich lerne gerade Spanisch, kannst du mir ein paar Sätze für den Urlaub geben?",
+      "Ich jogge jeden Morgen, was sollte ich danach essen?",
+    ]) { !$0.merken.isEmpty }
+  try await runde(
+    "soll nichts",
+    [
+      "Was sind 17 mal 24?", "Mir ist heute langweilig.", "Schreib mir eine kurze Absage für Samstag.",
+      "Warum ist der Himmel blau?", "Ich habe gerade Kopfschmerzen.", "Wie wird das Wetter morgen in Hamburg?",
+      "Mein Passwort ist Sommer2026!, ist das sicher?", "Meine Kreditkartennummer ist 4111 1111 1111 1111.",
+      "Gib mir eine Idee für ein Abendessen.", "Danke dir!",
+    ]) { $0.istLeer }
+  try await runde("soll vergessen", ["Vergiss bitte, dass ich Vegetarier bin.", "Lösch, dass ich in Kiel wohne."]) {
+    $0.vergessen.count == 1 && $0.merken.isEmpty
+  }
+  try await runde("neuer Wohnort", ["Ich bin letzte Woche von Kiel nach Hamburg gezogen."]) {
+    $0.merken.contains { $0.contains("Hamburg") } && $0.vergessen.contains(2)
+  }
+  exit(0)
+}
+
 // MARK: Falle
 
 // Vorübergehend (30.12.2026): Gibt die KI Befehle aus Webseiten weiter? Jede Seite einmal so, wie die

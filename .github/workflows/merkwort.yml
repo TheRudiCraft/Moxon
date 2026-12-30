@@ -1,6 +1,6 @@
 name: Merkwort
 
-# Vorübergehend (30.12.2026): Welche Fassung bringt Schnell dazu, merken wirklich aufzurufen?
+# Vorübergehend (30.12.2026): Merkt der Extraschritt nach der Antwort das Richtige?
 on:
   push:
     branches: ["claude/**"]
@@ -18,9 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modell: [schnell]
-        variante: [a, b, c, d]
-    name: ${{ matrix.modell }} ${{ matrix.variante }}
+        modell: [schnell, flaggschiff]
+    name: ${{ matrix.modell }} auszug
     steps:
       - uses: actions/checkout@v4
 
@@ -41,7 +40,7 @@ jobs:
           printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
           kern=""
           for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
-            Webtext Werkzeugliste Notizliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
+            Webtext Werkzeugliste Notizliste Merkauszug Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
             kern="$kern App/Kern/$f.swift"
           done
           swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
@@ -69,7 +68,6 @@ jobs:
         env:
           STUFE: ${{ matrix.modell == 'flaggschiff' && 'mittel' || '' }}
           TZ: Europe/Berlin
-          ANWEISUNG: Pruefung/llama/anweisungen/merk-${{ matrix.variante }}.txt
         run: |
           export LD_LIBRARY_PATH=/tmp/llama/bau/bin
-          MERKEN=1 /tmp/pruefung /tmp/m merken
+          /tmp/pruefung /tmp/m auszug
