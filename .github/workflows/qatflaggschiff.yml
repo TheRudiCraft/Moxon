@@ -2,6 +2,7 @@ name: Flaggschiff vergleichen
 
 # Vorübergehend (Leon, 29.12.2026): das jetzige Flaggschiff gegen die QAT-Fassung von unsloth, mit
 # allen vorhandenen Prüfungen. Kommt nach der Entscheidung wieder raus.
+# Zweiter Durchlauf (30.12.2026): jetzt mit dem Datum am Ende der Eingabe.
 on:
   push:
     branches: ["claude/**"]

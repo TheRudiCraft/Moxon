@@ -1,0 +1,77 @@
+name: Code schreiben
+
+# Vorübergehend (Leon, 30.12.2026): Schreibt die KI Code, wenn man darum bittet? Mit und ohne
+# zusätzlichen Satz in der Anweisung.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/code.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        modell: [schnell, flaggschiff, bienenelfe]
+    name: ${{ matrix.modell }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: llama.cpp bauen
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq cmake g++ git curl >/dev/null
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
+            -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_MTMD=ON >/dev/null
+          cmake --build /tmp/llama/bau -j 4 >/dev/null
+
+      - name: Prüfung bauen
+        run: |
+          mkdir /tmp/modul
+          printf 'module llama {\n  header "/tmp/llama/include/llama.h"\n  header "/tmp/llama/tools/mtmd/mtmd.h"\n  header "/tmp/llama/tools/mtmd/mtmd-helper.h"\n  export *\n}\n' > /tmp/modul/module.modulemap
+          kern=""
+          for f in Antrieb Antwortmessung Anweisung Gedaechtnis Gemmaformat Modelle Nachricht Werkzeug Denken \
+            Webtext Werkzeugliste Rechner Testreihen Tempotest Schritte Aufrufsieb Bildteildatei Startstand Pause; do
+            kern="$kern App/Kern/$f.swift"
+          done
+          swiftc -O -swift-version 5 -I /tmp/modul -Xcc -I/tmp/llama/include -Xcc -I/tmp/llama/ggml/include \
+            -Xcc -I/tmp/llama/tools/mtmd -L /tmp/llama/bau/bin -lllama -lggml-base -lmtmd \
+            $kern App/KI/LlamaAntrieb.swift App/KI/LlamaEntwurf.swift Pruefung/llama/main.swift -o /tmp/pruefung
+
+      - name: Modell laden
+        shell: bash
+        run: |
+          mkdir /tmp/m
+          if [ "${{ matrix.modell }}" = bienenelfe ]; then
+            ablage=Aleph-Alpha/Bienenelfe-Mini-GGUF
+            fassung=0786ea75f40cceaf684456b03259fe507ee6b9cd
+            datei=Bienenelfe-Mini-Q4_K_M.gguf
+            summe=3a78395348400a418bcd308401c8092ece5f352810a46087382c6b4057feb25c
+          else
+            stelle=kleinLlama
+            [ "${{ matrix.modell }}" = flaggschiff ] && stelle=mittelLlama
+            block=$(sed -n "/static let $stelle/,/kontext:/p" App/Kern/Modelle.swift)
+            ablage=$(echo "$block" | sed -n 's/.*ablage: "\(.*\)",/\1/p')
+            fassung=$(echo "$block" | sed -n 's/.*fassung: "\(.*\)",/\1/p')
+            datei=$(echo "$block" | sed -n 's/.*name: "\(.*\.gguf\)".*/\1/p')
+            summe=$(echo "$block" | sed -n 's/.*sha256: "\(.*\)").*/\1/p')
+          fi
+          curl -sSfL --retry 3 -o "/tmp/m/$datei" "https://huggingface.co/$ablage/resolve/$fassung/$datei"
+          echo "$summe  /tmp/m/$datei" | sha256sum -c
+
+      - name: Um Code bitten
+        timeout-minutes: 90
+        env:
+          STUFE: ${{ matrix.modell == 'flaggschiff' && 'mittel' || '' }}
+          VERSUCH: ${{ matrix.modell == 'bienenelfe' && 'bienenelfe' || '' }}
+        run: LD_LIBRARY_PATH=/tmp/llama/bau/bin /tmp/pruefung /tmp/m code

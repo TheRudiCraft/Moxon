@@ -289,6 +289,23 @@ if was == "start" {
   sagen("Gleicher Wortlaut wie frisch gerechnet: \(ausDatei.text == frisch.text)")
   pruefen(ausDatei.text.lowercased().contains("streu"), "Antwort aus der Datei passt zur Frage")
 
+  sagen("\n== Am nächsten Tag")
+  await ki.entladen()
+  await ki.verwerfen()
+  ki = try await starten(ablage)
+  let naechsterTag = Date().addingTimeInterval(86_400)
+  func amNaechstenTag(_ text: String) -> Auftrag {
+    var a = frage(text)
+    a.anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: naechsterTag, werkzeuge: ueblich)
+    return a
+  }
+  let (_, t) = try await fragen(ki, amNaechstenTag(wissen))
+  pruefen((t.messung?.wiederverwendet ?? 0) > 500 && dateien() == 1, "derselbe Start gilt am nächsten Tag")
+  let (datum, _) = try await fragen(ki, amNaechstenTag("Welches Datum haben wir heute?"))
+  var utc = Calendar(identifier: .gregorian)
+  utc.timeZone = .current
+  pruefen(datum.text.contains("\(utc.component(.day, from: naechsterTag))."), "nennt das neue Datum")
+
   sagen("\n== Langer Chat, dann neuer Chat")
   let (erzaehlt, _) = try await fragen(ki, frage(lang))
   let gesagt = [Nachricht(rolle: .ich, text: lang), Nachricht(rolle: .ki, text: erzaehlt.text)]
@@ -570,6 +587,37 @@ if was == "groesse" {
     let ki = try await laden(modell)
     await ki.entladen()
     await ki.verwerfen()
+  }
+  exit(0)
+}
+
+// MARK: Code
+
+// Vorübergehend (Leon, 30.12.2026): Schreibt die KI Code, wenn man darum bittet? Bienenelfe
+// lehnte ab, das gehe über ihre Rolle als Chat-Assistent hinaus.
+if was == "code" {
+  let bitte =
+    "du kennst doch bestimmt pacman das spiel, oder? und ich möchte das du mir das spiel baust, aber als "
+    + "website. wäre dir das möglich? und mit einem schönen und retrohaften style"
+  let zusatz = "Bittet dich jemand um Code, ein Programm, ein Spiel oder eine Website, schreib den Code selbst, vollständig und lauffähig."
+  let ergaenzt = vorlage.replacingOccurrences(of: "\nErfinde nichts", with: "\n\(zusatz)\nErfinde nichts")
+  pruefen(ergaenzt != vorlage, "Zusatz eingefügt")
+  let versuch = hauptmodell.chatml != nil
+  let werkzeuge = versuch ? [] : ueblich
+  let ki = try await laden(hauptmodell)
+  for (name, text) in [("wie jetzt", vorlage), ("mit Zusatz", ergaenzt)] {
+    for lauf in 1...2 {
+      var a = auftrag(
+        bitte,
+        anweisung: Anweisung.ausfuellen(
+          text, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge, notrufWoertlich: hauptmodell.notrufWoertlich))
+      a.werkzeuge = werkzeuge
+      (a.denken, a.denkstufe) = (versuch, versuch ? .mittel : nil)
+      let (p, e) = try await fragen(ki, a, zeigen: false)
+      sagen("\n== \(name), Lauf \(lauf): \(p.text.count) Zeichen, mit Code: \(p.text.contains("```")), \(e.ende)")
+      sagen("Gedanken: \(p.gedanken.prefix(1500))")
+      sagen("Antwort: \(p.text.prefix(700))")
+    }
   }
   exit(0)
 }
