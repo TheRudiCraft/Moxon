@@ -23,6 +23,7 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 - MLX ist raus (Leon, 29.12.2026: „die braucht man nicht mehr“). Ordner alter MLX-Downloads löscht die App beim Start (`Modell.entfernteOrdner`).
 - `swa_full = false`, Kontext mindestens 16.000, besser 32.000 Token. Genauigkeit des Gesprächsspeichers (voll, 8, 5, 4 Bit) entscheidet Leon nach dem Kontext-Test.
 - Keine knappe feste Grenze für Denken und Antwort, der Verlauf wird erst gekürzt, wenn es wirklich eng wird.
+- Das Flaggschiff ist festgelegt: E4B Q4_K_M (Leon, 30.12.2026, nach Härtetest und Mac-Vergleich). Q3 spart auf dem MacBook nur knapp 200 MB, ist 14 % langsamer und etwas schlechter. Schnell bleibt voraussichtlich auch Q4, Leon testet noch Q4 gegen Q3.
 - Nur ein Bildmodell, kein Pro.
 - Kein LiteRT und keine Mobile-Versionen, die machen zu viele Fehler im Deutschen.
 - Immer auf der Grafikeinheit rechnen. Temperature 1.0, Top P 0.95, Top K 64.
