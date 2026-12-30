@@ -45,7 +45,7 @@ enum Dateipruefung {
     let zugriff = quelle.startAccessingSecurityScopedResource()
     defer { if zugriff { quelle.stopAccessingSecurityScopedResource() } }
     let inhalt = try? FileManager.default.contentsOfDirectory(at: quelle, includingPropertiesForKeys: nil)
-    return (inhalt ?? [quelle]).map { Teilordner.groesse($0) }
+    return (inhalt ?? [quelle]).compactMap { Teilordner.groesse($0) }
   }
 
   /// Aus der Dateien-App: ein Ordner oder einzelne Dateien. Erkannt wird am Inhalt, nicht am Namen,
