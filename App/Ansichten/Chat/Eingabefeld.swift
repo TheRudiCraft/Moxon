@@ -27,15 +27,17 @@ struct Eingabefeld: View {
         Hinweiszeile(text: hinweis) { gespraech.hinweis = nil }
       }
       if let lager = gespraech.lager, lager.stand != .bereit {
-        Ladehinweis(lager: lager)
+        Ladehinweis(paket: zentrale.betrieb.paket(zu: lager))
       } else if case .fehler(let fehler) = zentrale.betrieb.stand, !gespraech.antwortet {
         Startfehler(fehler: fehler)
       }
       if gespraech.versuch == nil,
         gespraech.anhaenge.contains(where: { $0.art == .bild }),
-        let teil = zentrale.betrieb.bildlager(gespraech.chat.stufe), teil.stand != .bereit
+        zentrale.betrieb.lager[gespraech.chat.stufe]?.stand == .bereit,
+        zentrale.betrieb.bildlager(gespraech.chat.stufe)?.stand != .bereit,
+        let paket = zentrale.betrieb.paket(gespraech.chat.stufe)
       {
-        Bildhinweis(lager: teil)
+        Bildhinweis(paket: paket)
       }
       // Am Mac meldet iOS keinen freien RAM, dort gibt es nichts zu zeigen.
       if zentrale.betrieb.ramAnzeige, Geraet.ramFrei > 0 {
@@ -314,24 +316,24 @@ private struct Startfehler: View {
 
 /// Zum Ansehen von Bildern fehlt noch ein Teil. Ohne ihn beschreibt Apples Modell das Bild.
 private struct Bildhinweis: View {
-  let lager: Modelllager
+  let paket: KIPaket
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text(
-        "Damit \(AppInfo.name) Bilder selbst ansehen kann, fehlt noch ein Teil (\(lager.modell.bytes.alsGroesse))."
+        "Damit \(AppInfo.name) Bilder selbst ansehen kann, fehlt noch etwas (\((paket.bytes - paket.geladen).alsGroesse))."
       )
       .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.text)
-      if let fehler = lager.fehler {
+      if let fehler = paket.fehler {
         Text(fehler).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.warnung)
       }
-      switch lager.stand {
+      switch paket.stand {
       case .laedt:
-        Text("Lädt, \(lager.anteil.formatted(.percent.precision(.fractionLength(0))))")
+        Text("Lädt, \(paket.anteil.formatted(.percent.precision(.fractionLength(0))))")
           .font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
       case .fehlt, .pausiert:
-        Button(Netz.gemeinsam.stand == .mobil ? "Im WLAN laden" : lager.stand == .fehlt ? "Laden" : "Weiter") {
-          lager.laden(mobilErlaubt: false)
+        Button(Netz.gemeinsam.stand == .mobil ? "Im WLAN laden" : "Weiter") {
+          paket.laden(mobilErlaubt: false)
         }
         .buttonStyle(Hauptknopf())
       case .prueft, .importiert:
@@ -347,7 +349,7 @@ private struct Bildhinweis: View {
 
 /// Lädt die KI beim ersten Mal, direkt im Chat. Man kann dabei schon schreiben.
 private struct Ladehinweis: View {
-  let lager: Modelllager
+  let paket: KIPaket
   @Environment(\.akzent) private var akzent
   @State private var fragtMobil = false
   @State private var waehltDateien = false
@@ -356,33 +358,33 @@ private struct Ladehinweis: View {
     let netz = Netz.gemeinsam.stand
     VStack(alignment: .leading, spacing: 12) {
       Text(ueberschrift).font(Gestalt.Schrift.betont).foregroundStyle(Gestalt.Farbe.text)
-      if lager.stand == .laedt || lager.stand == .pausiert || lager.stand == .importiert {
+      if paket.stand == .laedt || paket.stand == .pausiert || paket.stand == .importiert {
         GeometryReader { raum in
           ZStack(alignment: .leading) {
             Gestalt.Farbe.linie
-            akzent.flaeche.frame(width: raum.size.width * lager.anteil)
+            akzent.flaeche.frame(width: raum.size.width * paket.anteil)
           }
         }
         .frame(height: 6)
-        .animation(.linear(duration: 0.4), value: lager.anteil)
+        .animation(.linear(duration: 0.4), value: paket.anteil)
         .accessibilityElement()
         .accessibilityLabel("Fortschritt")
-        .accessibilityValue(lager.anteil.formatted(.percent.precision(.fractionLength(0))))
+        .accessibilityValue(paket.anteil.formatted(.percent.precision(.fractionLength(0))))
       }
       Text(text(netz)).font(Gestalt.Schrift.klein).foregroundStyle(Gestalt.Farbe.nebentext)
         .monospacedDigit()
-      if lager.stand == .fehlt || lager.stand == .pausiert || lager.stand == .laedt {
+      if paket.stand == .fehlt || paket.stand == .pausiert || paket.stand == .laedt {
         HStack(spacing: 6) {
-          if lager.stand == .laedt {
-            Button("Pause") { lager.pausieren() }.buttonStyle(Hauptknopf())
+          if paket.stand == .laedt {
+            Button("Pause") { paket.pausieren() }.buttonStyle(Hauptknopf())
           } else {
-            Button(lager.stand == .fehlt ? "Laden" : "Weiter") {
-              if netz == .mobil { fragtMobil = true } else { lager.laden(mobilErlaubt: false) }
+            Button(paket.stand == .fehlt ? "Laden" : "Weiter") {
+              if netz == .mobil { fragtMobil = true } else { paket.laden(mobilErlaubt: false) }
             }
             .buttonStyle(Hauptknopf())
             .disabled(netz == .keins)
           }
-          if lager.stand != .laedt {
+          if paket.stand != .laedt {
             Button { waehltDateien = true } label: {
               Text("Aus Dateien").font(Gestalt.Schrift.betont).foregroundStyle(Gestalt.Farbe.text)
                 .padding(.horizontal, 14).frame(minHeight: 46).contentShape(.rect)
@@ -399,20 +401,20 @@ private struct Ladehinweis: View {
       "Du bist nicht im WLAN. Das Laden braucht viel Datenvolumen.", isPresented: $fragtMobil,
       titleVisibility: .visible
     ) {
-      Button("Trotzdem laden") { lager.laden(mobilErlaubt: true) }
-      Button("Auf WLAN warten") { lager.laden(mobilErlaubt: false) }
+      Button("Trotzdem laden") { paket.laden(mobilErlaubt: true) }
+      Button("Auf WLAN warten") { paket.laden(mobilErlaubt: false) }
       Button("Abbrechen", role: .cancel) {}
     }
     .fileImporter(isPresented: $waehltDateien, allowedContentTypes: [.item], allowsMultipleSelection: true) {
-      if let auswahl = try? $0.get() { lager.importieren(auswahl) }
+      if let auswahl = try? $0.get() { paket.importieren(auswahl) }
     }
   }
 
   private var ueberschrift: String {
-    switch lager.stand {
+    switch paket.stand {
     case .fehlt:
-      lager.modell.stufe == .klein
-        ? "\(AppInfo.name) braucht einmal seine KI" : "\(lager.modell.stufe.name) muss einmal geladen werden"
+      paket.haupt.modell.stufe == .klein
+        ? "\(AppInfo.name) braucht einmal seine KI" : "\(paket.haupt.modell.stufe.name) muss einmal geladen werden"
     case .laedt: "Die KI wird geladen"
     case .pausiert: "Pausiert"
     case .prueft: "Fast fertig"
@@ -422,16 +424,17 @@ private struct Ladehinweis: View {
   }
 
   private func text(_ netz: Netz.Stand) -> String {
-    if let fehler = lager.fehler { return fehler }
-    let prozent = lager.anteil.formatted(.percent.precision(.fractionLength(0)))
-    switch lager.stand {
+    if let fehler = paket.fehler { return fehler }
+    let prozent = paket.anteil.formatted(.percent.precision(.fractionLength(0)))
+    switch paket.stand {
     case .fehlt:
       return netz == .keins
         ? "Dafür brauchst du kurz Internet."
-        : "Danach läuft alles auf deinem \(Geraetename.name), auch ohne Internet. Am besten im WLAN."
+        : "\(paket.bytes.alsGroesse), einmalig. Danach läuft alles auf deinem \(Geraetename.name), auch ohne "
+          + "Internet. Am besten im WLAN."
     case .laedt:
       if netz == .keins { return "\(prozent), wartet auf Internet" }
-      if netz == .mobil, !lager.mobilErlaubt { return "\(prozent), wartet auf WLAN" }
+      if netz == .mobil, !paket.mobilErlaubt { return "\(prozent), wartet auf WLAN" }
       return "\(prozent)\(restzeit). Du kannst die App dabei verlassen."
     case .pausiert: return "\(prozent) geladen. Es geht da weiter, wo es aufgehört hat."
     case .prueft: return "Prüft, ob alles richtig angekommen ist."
@@ -441,8 +444,8 @@ private struct Ladehinweis: View {
   }
 
   private var restzeit: String {
-    guard lager.tempo > 100_000 else { return "" }
-    let minuten = Double(lager.modell.bytes - lager.geladen) / lager.tempo / 60
+    guard paket.tempo > 100_000 else { return "" }
+    let minuten = Double(paket.bytes - paket.geladen) / paket.tempo / 60
     if minuten < 1.5 { return ", noch etwa eine Minute" }
     return minuten < 90 ? ", noch etwa \(Int(minuten.rounded())) Minuten" : ", das dauert noch eine Weile"
   }

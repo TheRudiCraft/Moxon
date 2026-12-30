@@ -33,6 +33,7 @@
         // Ein MoE-Modell für den Kerne-Test.
         zentrale.betrieb.versuchslager.first { $0.modell.expertenAufSpeicher }?.vortaeuschen(.bereit)
         zentrale.betrieb.mtpPaare.forEach { $0.hilfe.vortaeuschen(.bereit) }
+        zentrale.betrieb.bildlager(.klein)?.vortaeuschen(.bereit)
         if zentrale.chats.isEmpty { beispiele(zentrale) }
       }
       guard let teil = ablage.string(forKey: "selbsttest") else { return }

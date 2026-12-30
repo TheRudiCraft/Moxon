@@ -10,6 +10,20 @@ import XCTest
   import FoundationNetworking
 #endif
 
+final class LadestandTests: XCTestCase {
+  /// KI, Bildteil und Hilfsmodell sehen in der App wie eine Sache aus.
+  func testMehrereDateienSindEinStand() {
+    XCTAssertEqual(Ladestand.gesamt([.bereit, .bereit, .bereit]), .bereit)
+    XCTAssertEqual(Ladestand.gesamt([.fehlt, .fehlt, .fehlt]), .fehlt)
+    XCTAssertEqual(Ladestand.gesamt([.bereit, .laedt, .bereit]), .laedt)
+    XCTAssertEqual(Ladestand.gesamt([.pausiert, .laedt, .fehlt]), .laedt)
+    XCTAssertEqual(Ladestand.gesamt([.prueft, .bereit, .fehlt]), .prueft)
+    // Die KI ist da, der Bildteil fehlt: Es geht mit "Weiter" weiter.
+    XCTAssertEqual(Ladestand.gesamt([.bereit, .fehlt, .bereit]), .pausiert)
+    XCTAssertEqual(Ladestand.gesamt([.pausiert, .fehlt, .fehlt]), .pausiert)
+  }
+}
+
 /// Lässt den echten Lader gegen einen kleinen Server laufen (Tests/testserver.py).
 final class LaderTests: XCTestCase {
   private var ordner: URL!

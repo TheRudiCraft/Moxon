@@ -40,6 +40,14 @@ enum Dateipruefung {
     }
   }
 
+  /// Wie groß die Dateien in einer Auswahl sind, bei einem Ordner die darin.
+  static func groessen(_ quelle: URL) -> [Int64] {
+    let zugriff = quelle.startAccessingSecurityScopedResource()
+    defer { if zugriff { quelle.stopAccessingSecurityScopedResource() } }
+    let inhalt = try? FileManager.default.contentsOfDirectory(at: quelle, includingPropertiesForKeys: nil)
+    return (inhalt ?? [quelle]).map { Teilordner.groesse($0) }
+  }
+
   /// Aus der Dateien-App: ein Ordner oder einzelne Dateien. Erkannt wird am Inhalt, nicht am Namen,
   /// weil Safari Dateien beim Laden gern umbenennt. Gibt die Nummern der übernommenen Dateien zurück.
   static func importieren(_ auswahl: [URL], in teilordner: Teilordner) throws -> [Int] {

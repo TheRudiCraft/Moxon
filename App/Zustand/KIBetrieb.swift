@@ -57,16 +57,8 @@ final class KIBetrieb {
   /// Steht hier ein Versuchsmodell, rechnet Schnell damit. Wird nicht gespeichert: Beendet iOS die
   /// App deswegen, rechnet sie nach dem Neustart wieder wie immer.
   private(set) var versuch: Modelllager?
-  /// MTP-Test: die Gemma-Dateien, je mit dem Lager für Googles Hilfsmodell.
+  /// Die Gemma-Dateien, je mit dem Lager für Googles Hilfsmodell.
   let mtpPaare: [(modell: Modelllager, hilfe: Modelllager)]
-  /// Von der Testseite: Im Testchat dieser Dateien rechnet das Hilfsmodell mit.
-  var mtp: Bool = UserDefaults.standard.object(forKey: "test.mtp") as? Bool ?? true {
-    didSet { UserDefaults.standard.set(mtp, forKey: "test.mtp") }
-  }
-  /// Von der Testseite: In den normalen Chats rät das Hilfsmodell mit, solange die KI denkt.
-  var mtpBeimDenken: Bool = UserDefaults.standard.object(forKey: "denken.mtp") as? Bool ?? true {
-    didSet { UserDefaults.standard.set(mtpBeimDenken, forKey: "denken.mtp") }
-  }
   /// Von der Testseite, experimentell: Fotos feiner lesen. Kleine Schrift wird lesbarer, es dauert länger.
   var fotosDetailliert: Bool = UserDefaults.standard.bool(forKey: "bilder.detail") {
     didSet { UserDefaults.standard.set(fotosDetailliert, forKey: "bilder.detail") }
@@ -117,20 +109,21 @@ final class KIBetrieb {
 
   private var rechenart: String {
     "\(kerne) \(rechenwerk.rawValue) \((genauigkeitVorgabe ?? genauigkeit).rawValue) \(experten2Bit) \(hilfsdatei?.path ?? "")"
-      + " \(mtpBeimDenken) \(messvorgabe == nil) \(mtpPaare.filter { $0.hilfe.stand == .bereit }.count)"
+      + " \(messvorgabe == nil) \(mtpPaare.filter { $0.hilfe.stand == .bereit }.count)"
   }
 
-  /// Das Hilfsmodell, mit dem der Testchat gerade rechnen soll.
+  /// Das Hilfsmodell, mit dem der Gesamttest gerade rechnen soll.
   private var hilfsdatei: URL? {
-    guard mtpVorgabe ?? mtp, let versuch, let paar = mtpPaare.first(where: { $0.modell === versuch }), paar.hilfe.stand == .bereit
+    guard mtpVorgabe == true, let versuch, let paar = mtpPaare.first(where: { $0.modell === versuch }), paar.hilfe.stand == .bereit
     else { return nil }
     return paar.hilfe.ordner.appending(path: paar.hilfe.modell.dateien[0].name)
   }
 
-  /// Das Hilfsmodell für die normalen Chats. In Tests rechnet es nicht mit.
+  /// Das Hilfsmodell für die normalen Chats, es rät mit, solange die KI denkt (Leon, 30.12.2026).
+  /// In Tests rechnet es nicht mit.
   private func denkhilfe(_ modell: Modell) -> URL? {
     let normal = Array(lager.values)
-    guard mtpBeimDenken, messvorgabe == nil, mtpVorgabe == nil,
+    guard messvorgabe == nil, mtpVorgabe == nil,
       let paar = mtpPaare.first(where: { paar in
         paar.modell.modell.kennung == modell.kennung && normal.contains { $0 === paar.modell }
       }), paar.hilfe.stand == .bereit
@@ -182,6 +175,18 @@ final class KIBetrieb {
     return lager[stufe]
   }
   func bildlager(_ stufe: Modell.Stufe) -> Modelllager? { bildablagen[stufe] }
+  /// Sprachmodell, Bildteil und Hilfsmodell einer Stufe zusammen.
+  func paket(_ stufe: Modell.Stufe) -> KIPaket? {
+    lager[stufe].map { haupt in
+      KIPaket(
+        haupt: haupt,
+        zusaetze: [bildablagen[stufe], mtpPaare.first { $0.modell === haupt }?.hilfe].compactMap { $0 })
+    }
+  }
+  /// Was zu diesem Lager gehört. Ein Versuchsmodell steht für sich.
+  func paket(zu haupt: Modelllager) -> KIPaket {
+    paket(haupt.modell.stufe).flatMap { $0.haupt === haupt ? $0 : nil } ?? KIPaket(haupt: haupt)
+  }
   /// Womit ein Chat dieser Stufe gerade rechnet: im Testchat das Versuchsmodell.
   func aktiv(_ stufe: Modell.Stufe) -> Modelllager? { stufe == .klein ? versuch ?? lager[stufe] : lager[stufe] }
   private(set) var stand = Stand.aus
@@ -241,14 +246,16 @@ final class KIBetrieb {
       paare.append((haupt, Modelllager(hilfe)))
     }
     mtpPaare = paare
-    // Das Hilfsmodell gehört zur KI (Leon, 30.12.2026): Es lädt mit, sobald sie da ist, und bei
-    // Dateien, die schon da sind, beim Start.
-    for (haupt, hilfe) in mtpPaare {
-      haupt.fertig = { [weak haupt] in hilfe.nachladen(mobilErlaubt: haupt?.mobilErlaubt ?? false) }
-      haupt.geloescht = { hilfe.loeschen() }
+    ki = KI.antrieb(fuer: .kleinLlama)
+    // Bildteil und Hilfsmodell gehören zur KI (Leon, 30.12.2026): Fehlt einer, obwohl sie da ist,
+    // kommt er von selbst nach, ohne Mobilfunk. Das gilt auch beim Start für schon geladene KIs.
+    for (stufe, haupt) in lager {
+      let zusaetze = paket(stufe)?.zusaetze ?? []
+      haupt.fertig = { [weak haupt] in
+        zusaetze.forEach { $0.nachladen(mobilErlaubt: haupt?.mobilErlaubt ?? false) }
+      }
       if haupt.stand == .bereit { haupt.fertig?() }
     }
-    ki = KI.antrieb(fuer: .kleinLlama)
     if let abbruch = protokoll.letzterAbbruch {
       protokoll.schreiben("Beim letzten Mal wurde die App mittendrin beendet: \(abbruch)")
       // Nicht von selbst neu versuchen, sonst stürzt die App womöglich in Endlosschleife ab.

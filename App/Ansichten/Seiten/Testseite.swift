@@ -355,11 +355,10 @@ struct Fragenseite: View {
   }
 }
 
-/// Wie gerechnet wird, die Dateien beider Stufen und die Versuchsmodelle.
+/// Wie gerechnet wird und die Versuchsmodelle.
 private struct Modellabschnitt: View {
   @Environment(Zentrale.self) private var zentrale
 
-  private var stufen: [Modell.Stufe] { Modell.Stufe.allCases }
   /// Das Versuchsmodell, dessen Testchat offen ist. Das Gespräch darin hält die Zentrale.
   @State private var testlager: Modelllager?
 
@@ -367,7 +366,7 @@ private struct Modellabschnitt: View {
     let betrieb = zentrale.betrieb
     Abschnitt(
       titel: "Rechnen",
-      fuss: "Gilt für alle Chats, den normalen und den Testchat, und den Vergleich der Q-Stufen. Bleibt auch "
+      fuss: "Gilt für alle Chats, den normalen und den Testchat. Bleibt auch "
         + "nach einem Neustart. Der Kontext-Test wählt seine Genauigkeit weiter selbst. Auto und Voll sind wie immer: Grafikeinheit mit 4 Kernen, bei MoE-Modellen der Prozessor mit allen Kernen. "
         + "Bei GPU müssen bei MoE auch die Experten in den RAM, große Modelle laden dann wohl nicht oder "
         + "die App stürzt ab."
@@ -436,40 +435,6 @@ private struct Modellabschnitt: View {
         .foregroundStyle(Gestalt.Farbe.nebentext)
         .padding(.bottom, 6)
     }
-    Abschnitt(titel: "GGUF-Dateien") {
-      ForEach(stufen) { stufe in
-        if let lager = betrieb.lager[stufe] { Dateizeile(name: stufe.name, lager: lager) }
-        if let lager = betrieb.bildlager(stufe) { Dateizeile(name: "\(stufe.name), Bildteil", lager: lager) }
-      }
-    }
-    Abschnitt(
-      titel: "MTP-Test",
-      fuss: "Googles kleines Hilfsmodell rät die nächsten Wörter, Gemma prüft sie auf einmal. Die Antworten "
-        + "sind so gut wie ohne, nur das Tempo ändert sich. Zum Vergleich denselben Testchat einmal mit und einmal "
-        + "ohne. Wie oft richtig geraten wurde, steht oben bei \"Letzte Antwort\"."
-    ) {
-      Toggle("Normale Chats: MTP beim Denken", isOn: Bindable(betrieb).mtpBeimDenken)
-        .padding(.vertical, 6)
-      Text(
-        "Schnell und Flaggschiff lassen das Hilfsmodell mitraten, solange sie denken. Es lädt von selbst mit, "
-          + "je rund 100 MB. Bei \"Gemessen bei\" steht dann \"MTP beim Denken\"."
-      )
-      .font(Gestalt.Schrift.klein)
-      .foregroundStyle(Gestalt.Farbe.nebentext)
-      .padding(.bottom, 6)
-      Toggle("Testchat: mit Hilfsmodell (MTP)", isOn: Bindable(betrieb).mtp)
-        .padding(.vertical, 6)
-      ForEach(betrieb.mtpPaare, id: \.modell.modell.kennung) { paar in
-        Dateizeile(name: paar.modell.modell.name, lager: paar.modell)
-        Dateizeile(name: paar.hilfe.modell.name, lager: paar.hilfe)
-        if paar.modell.stand == .bereit, !betrieb.mtp || paar.hilfe.stand == .bereit {
-          Button("Testchat \(betrieb.mtp ? "mit" : "ohne") MTP öffnen") { testlager = paar.modell }
-            .buttonStyle(Hauptknopf())
-            .disabled(zentrale.pruefstand.laeuft != nil || zentrale.gespraech.antwortet)
-            .padding(.bottom, 8)
-        }
-      }
-    }
     Abschnitt(
       titel: "Versuchsmodelle",
       fuss: "Zum Ausprobieren in einem eigenen Chat, der wie der normale aussieht. Ohne Suche, Plugins und "
@@ -486,7 +451,7 @@ private struct Modellabschnitt: View {
       .font(Gestalt.Schrift.klein)
       .foregroundStyle(Gestalt.Farbe.nebentext)
       .padding(.bottom, 6)
-      ForEach(betrieb.versuchslager.filter { l in !betrieb.mtpPaare.contains { $0.modell === l } }, id: \.modell.zweck) { lager in
+      ForEach(betrieb.versuchslager, id: \.modell.zweck) { lager in
         Dateizeile(name: lager.modell.name, lager: lager)
         if lager.stand == .bereit {
           Button("Testchat öffnen") { testlager = lager }
@@ -501,8 +466,7 @@ private struct Modellabschnitt: View {
     ) {
       if let testlager {
         // Unter dem Namen des Versuchsmodells antwortet nie ein anderes.
-        let mtp = betrieb.mtpPaare.contains { $0.modell === testlager } ? (betrieb.mtp ? ", MTP" : ", ohne MTP") : ""
-        Blatt { Testchat(name: testlager.modell.name + mtp, gespraech: betrieb.versuch === testlager ? zentrale.testchat : nil) }
+        Blatt { Testchat(name: testlager.modell.name, gespraech: betrieb.versuch === testlager ? zentrale.testchat : nil) }
       }
     }
     .onChange(of: testlager?.modell.kennung) { testchatUmschalten() }

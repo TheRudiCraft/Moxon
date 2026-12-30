@@ -9,14 +9,7 @@ import Observation
 @MainActor
 @Observable
 final class Modelllager {
-  enum Stand: Equatable {
-    case fehlt
-    case laedt
-    case pausiert
-    case prueft
-    case importiert
-    case bereit
-  }
+  typealias Stand = Ladestand
 
   let modell: Modell
   private(set) var stand: Stand = .fehlt
@@ -29,8 +22,6 @@ final class Modelllager {
 
   /// Wird gerufen, wenn ein Download oder Import fertig geworden ist.
   @ObservationIgnored var fertig: (() -> Void)?
-  /// Wird gerufen, wenn die Dateien gelöscht wurden.
-  @ObservationIgnored var geloescht: (() -> Void)?
 
   /// Hier liegen die fertigen Dateien.
   var ordner: URL { Ordner.modelle.appending(path: modell.kennung) }
@@ -85,7 +76,7 @@ final class Modelllager {
   func laden(mobilErlaubt: Bool) {
     fehler = nil
     guard Geraet.speicherFrei > modell.bytes - geladen + modell.zusatzPlatz + 300_000_000 else {
-      fehler = Dateipruefung.Fehler.keinPlatz.errorDescription
+      keinPlatz()
       return
     }
     self.mobilErlaubt = mobilErlaubt
@@ -97,7 +88,9 @@ final class Modelllager {
     lader.starten(mobilfunk: mobilErlaubt)
   }
 
-  /// Holt eine kleine Zusatzdatei von selbst, wenn sie noch ganz fehlt.
+  func keinPlatz() { fehler = Dateipruefung.Fehler.keinPlatz.errorDescription }
+
+  /// Holt eine Zusatzdatei von selbst, wenn sie noch ganz fehlt.
   func nachladen(mobilErlaubt: Bool) {
     guard stand == .fehlt else { return }
     #if !targetEnvironment(simulator)
@@ -143,11 +136,12 @@ final class Modelllager {
   func loeschen() {
     try? FileManager.default.removeItem(at: ordner)
     Chatstand.alleLoeschen()
+    UserDefaults.standard.removeObject(forKey: merkerDownload)
     lader.verwerfen()
+    fehler = nil
     geladen = 0
     stand = .fehlt
     Protokoll.gemeinsam.schreiben("KI-Dateien gelöscht")
-    geloescht?()
   }
 
   #if targetEnvironment(simulator)

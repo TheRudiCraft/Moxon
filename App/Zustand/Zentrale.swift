@@ -258,13 +258,11 @@ final class Zentrale {
   // MARK: Dateien der KI
 
   func kiLoeschen(_ stufe: Modell.Stufe) {
-    guard let lager = betrieb.lager[stufe] else { return }
-    let bild = lager.modell.technik == .llama ? betrieb.bildlager(stufe) : nil
+    guard let paket = betrieb.paket(stufe) else { return }
     gespraech.stoppen()
     Task {
       if betrieb.geladen == stufe { await betrieb.entladen(alles: true) }
-      lager.loeschen()
-      bild?.loeschen()
+      paket.loeschen()
     }
   }
 }

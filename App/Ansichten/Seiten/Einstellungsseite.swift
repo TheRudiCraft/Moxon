@@ -49,16 +49,8 @@ struct Einstellungsseite: View {
       }
       Abschnitt(titel: "Auf diesem \(Geraetename.name)") {
         ForEach(Modell.Stufe.allCases) { stufe in
-          if let lager = zentrale.betrieb.lager[stufe] {
-            HStack {
-              Text("KI, \(stufe.name)")
-              Spacer()
-              if lager.stand == .bereit {
-                Button("Löschen") { loeschtKI = stufe }.foregroundStyle(Gestalt.Farbe.warnung)
-              } else {
-                Text(lager.stand == .fehlt ? "Nicht geladen" : "Wird geladen").foregroundStyle(Gestalt.Farbe.nebentext)
-              }
-            }
+          if let paket = zentrale.betrieb.paket(stufe) {
+            KIZeile(name: "KI, \(stufe.name)", paket: paket) { loeschtKI = stufe }
           }
         }
         Button("Alle Chats löschen") { loeschtChats = true }
@@ -93,6 +85,64 @@ struct Einstellungsseite: View {
       Button("Abbrechen", role: .cancel) {}
     } message: {
       Text("Du musst sie danach neu laden. Deine Chats bleiben.")
+    }
+  }
+}
+
+/// Eine KI mit allem, was dazugehört: ein Knopf zum Laden und Anhalten, einer zum Löschen.
+private struct KIZeile: View {
+  let name: String
+  let paket: KIPaket
+  let loeschen: () -> Void
+  @State private var fragtMobil = false
+
+  var body: some View {
+    HStack(spacing: 14) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(name)
+        Text(paket.fehler ?? stand)
+          .font(Gestalt.Schrift.winzig).foregroundStyle(Gestalt.Farbe.nebentext).monospacedDigit()
+      }
+      Spacer(minLength: 0)
+      switch paket.stand {
+      case .fehlt: Button("Laden", action: laden)
+      case .pausiert:
+        Button("Löschen", action: loeschen).foregroundStyle(Gestalt.Farbe.warnung)
+        Button("Weiter", action: laden)
+      case .laedt: Button("Pause") { paket.pausieren() }
+      case .bereit: Button("Löschen", action: loeschen).foregroundStyle(Gestalt.Farbe.warnung)
+      case .prueft, .importiert: EmptyView()
+      }
+    }
+    // Sonst löst ein Tipp auf die Zeile beide Knöpfe aus.
+    .buttonStyle(.borderless)
+    .padding(.vertical, 8)
+    .confirmationDialog(
+      "Du bist nicht im WLAN. Das Laden braucht viel Datenvolumen.", isPresented: $fragtMobil,
+      titleVisibility: .visible
+    ) {
+      Button("Trotzdem laden") { paket.laden(mobilErlaubt: true) }
+      Button("Auf WLAN warten") { paket.laden(mobilErlaubt: false) }
+      Button("Abbrechen", role: .cancel) {}
+    }
+  }
+
+  private func laden() {
+    if Netz.gemeinsam.stand == .mobil { fragtMobil = true } else { paket.laden(mobilErlaubt: false) }
+  }
+
+  private var stand: String {
+    let prozent = paket.anteil.formatted(.percent.precision(.fractionLength(0)))
+    let groesse = paket.bytes.alsGroesse
+    switch paket.stand {
+    case .fehlt: return "Nicht geladen, \(groesse)"
+    case .laedt:
+      let wartet = Netz.gemeinsam.stand == .mobil && !paket.mobilErlaubt ? ", wartet auf WLAN" : ""
+      return "Lädt, \(prozent) von \(groesse)\(wartet)"
+    case .pausiert: return "Pausiert bei \(prozent) von \(groesse)"
+    case .prueft: return "Wird geprüft"
+    case .importiert: return "Wird übernommen"
+    case .bereit: return "Geladen, \(groesse)"
     }
   }
 }
