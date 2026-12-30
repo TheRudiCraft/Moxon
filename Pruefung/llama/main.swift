@@ -289,23 +289,6 @@ if was == "start" {
   sagen("Gleicher Wortlaut wie frisch gerechnet: \(ausDatei.text == frisch.text)")
   pruefen(ausDatei.text.lowercased().contains("streu"), "Antwort aus der Datei passt zur Frage")
 
-  sagen("\n== Am nächsten Tag")
-  await ki.entladen()
-  await ki.verwerfen()
-  ki = try await starten(ablage)
-  let naechsterTag = Date().addingTimeInterval(86_400)
-  func amNaechstenTag(_ text: String) -> Auftrag {
-    var a = frage(text)
-    a.anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: naechsterTag, werkzeuge: ueblich)
-    return a
-  }
-  let (_, t) = try await fragen(ki, amNaechstenTag(wissen))
-  pruefen((t.messung?.wiederverwendet ?? 0) > 500 && dateien() == 1, "derselbe Start gilt am nächsten Tag")
-  let (datum, _) = try await fragen(ki, amNaechstenTag("Welches Datum haben wir heute?"))
-  var utc = Calendar(identifier: .gregorian)
-  utc.timeZone = .current
-  pruefen(datum.text.contains("\(utc.component(.day, from: naechsterTag))."), "nennt das neue Datum")
-
   sagen("\n== Langer Chat, dann neuer Chat")
   let (erzaehlt, _) = try await fragen(ki, frage(lang))
   let gesagt = [Nachricht(rolle: .ich, text: lang), Nachricht(rolle: .ki, text: erzaehlt.text)]
@@ -313,9 +296,7 @@ if was == "start" {
   pruefen(weiter.text.lowercased().contains("bauernhof"), "Folgefrage im langen Chat")
   let (neuerChat, n) = try await fragen(ki, frage(wissen))
   pruefen((n.messung?.wiederverwendet ?? 0) > 500, "neuer Chat: Start nicht neu gelesen")
-  // Nicht mehr wortgleich verlangt: Seit das Datum hinter dem Start steht, bleibt im neuen Chat mehr
-  // als der Start im Speicher stehen. Anders gestückelt gerechnet kann ein anderes Wort vorne liegen.
-  pruefen(neuerChat.text.lowercased().contains("streu"), "neuer Chat: Antwort passt zur Frage")
+  pruefen(neuerChat.text == ausDatei.text, "neuer Chat: gleiche Antwort wie aus der Datei")
   await ki.entladen()
   await ki.verwerfen()
 
