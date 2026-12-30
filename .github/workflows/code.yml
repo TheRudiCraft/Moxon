@@ -27,7 +27,7 @@ jobs:
       - name: llama.cpp bauen
         run: |
           apt-get update -qq
-          apt-get install -y -qq cmake g++ git curl >/dev/null
+          apt-get install -y -qq cmake g++ git curl python3 >/dev/null
           fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
           git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
           cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_COMMON=OFF \
