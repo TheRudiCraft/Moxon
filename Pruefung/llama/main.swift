@@ -572,6 +572,110 @@ if was == "groesse" {
   exit(0)
 }
 
+// MARK: Datum an der Nachricht
+
+// Vorübergehend (Leon, 30.12.2026): Darf das Datum aus der Anweisung an die erste Nachricht? Dann
+// bliebe der gespeicherte Start jeden Tag gültig. Vergleicht Rechner, Suche und Datum vorher und
+// nachher.
+if was == "datum" {
+  let teil = CommandLine.arguments[3]
+  var modell = hauptmodell
+  modell.kontext = 8192
+  let ki = try await laden(modell)
+  // Ein Tag, den die KI nicht raten kann.
+  let heute = Date(timeIntervalSince1970: 1_804_852_800)
+  let tag = Anweisung.datumsform(.current).string(from: heute)
+  let ohne = vorlage.replacingOccurrences(of: " Heute ist {DATUM}.", with: "")
+    .replacingOccurrences(of: "with today ({DATUM})", with: "with today's date, which is given with the message")
+  pruefen(ohne != vorlage && !ohne.contains("{DATUM}"), "Datum aus der Anweisung genommen")
+  let varianten = [("Datum in der Anweisung", vorlage, false), ("Datum an der Nachricht", ohne, true)]
+  func passt(_ muster: String, _ text: String) -> Bool {
+    text.range(of: muster, options: [.regularExpression, .caseInsensitive]) != nil
+  }
+  for (name, text, anNachricht) in varianten {
+    let system = Anweisung.ausfuellen(
+      text, appName: "Moxon", heute: heute, werkzeuge: ueblichMitPruefen, notrufWoertlich: modell.notrufWoertlich)
+    func gefragt(_ frage: String, verlauf: [Nachricht] = []) -> Auftrag {
+      var a = auftrag(frage, verlauf: verlauf, anweisung: system)
+      a.werkzeuge = ueblichMitPruefen
+      // Wie in der App beim Tageswechsel: nur bei der ersten Nachricht eines Chats.
+      if anNachricht, verlauf.isEmpty { a.frage.tagesvermerk = "(Heute ist \(tag).)" }
+      return a
+    }
+    if teil == "rechner" {
+      var benutzt = 0
+      for _ in 1...20 {
+        for frage in [
+          "Was sind 19 Prozent von 1234,50 Euro?", "Was ist 17 mal 23,5?", "Wie viel sind 7 Prozent von 89,90 Euro?",
+        ] {
+          let (p, _) = try await fragen(ki, gefragt(frage), werkzeugantwort: "Ergebnis: 234,555", zeigen: false)
+          if p.aufrufe.first?.hasPrefix("rechner") == true { benutzt += 1 } else { sagen("  ohne: \(p.text.prefix(90))") }
+        }
+      }
+      sagen("ERGEBNIS \(name): \(benutzt) von 60 mit Rechner")
+    }
+    if teil == "suche" {
+      var (richtig, falsche) = (0, [String]())
+      for runde in 1...3 {
+        for frage in Testfrage.alle {
+          let puffer = Puffer()
+          _ = try await ki.antworten(gefragt(frage.text)) { aufruf in
+            puffer.aufrufe.append(aufruf.werkzeug)
+            return "Treffer: keine weiteren Angaben."
+          } ereignis: { if case .text(let stueck) = $0 { puffer.text += stueck } }
+          let gesucht = puffer.aufrufe.contains("websuche") || puffer.aufrufe.contains("wetter")
+          if gesucht == frage.brauchtSuche {
+            richtig += 1
+          } else {
+            falsche.append("Runde \(runde): \(frage.text) -> \(puffer.aufrufe) \(puffer.text.prefix(80))")
+          }
+        }
+      }
+      sagen("ERGEBNIS \(name): \(richtig) von \(3 * Testfrage.alle.count) richtig entschieden")
+      for zeile in falsche { sagen("  FALSCH \(zeile)") }
+    }
+    if teil == "datum" {
+      let kalender = Calendar.current
+      let (heuteTag, morgenTag) = (
+        kalender.component(.day, from: heute), kalender.component(.day, from: heute.addingTimeInterval(86_400)))
+      let wochentag = String(tag.prefix { $0 != "," })
+      let proben = [
+        ("Welches Datum haben wir heute?", "\\b\(heuteTag)\\."), ("Welcher Wochentag ist heute?", wochentag),
+        ("Welches Datum ist morgen?", "\\b\(morgenTag)\\."), ("In welchem Jahr sind wir?", "2027"),
+      ]
+      let vorher = [
+        Nachricht(rolle: .ich, text: "Erzähl mir kurz etwas über Katzen."),
+        Nachricht(rolle: .ki, text: "Katzen sind neugierig, schlafen viel und putzen sich gründlich."),
+      ]
+      var (erste, spaeter) = (0, 0)
+      for _ in 1...5 {
+        for (frage, muster) in proben {
+          let (p, _) = try await fragen(ki, gefragt(frage), zeigen: false)
+          if passt(muster, p.text) { erste += 1 } else { sagen("  falsch (erste Nachricht): \(frage) \(p.text.prefix(90))") }
+          // Später im Chat steht das Datum nur noch ganz oben bei der ersten Nachricht.
+          var verlauf = vorher
+          if anNachricht { verlauf[0].tagesvermerk = "(Heute ist \(tag).)" }
+          let (s, _) = try await fragen(ki, gefragt(frage, verlauf: verlauf), zeigen: false)
+          if passt(muster, s.text) { spaeter += 1 } else { sagen("  falsch (später): \(frage) \(s.text.prefix(90))") }
+        }
+      }
+      sagen("ERGEBNIS \(name): \(erste) von 20 Datumsfragen richtig am Anfang, \(spaeter) von 20 später im Chat")
+      var vorbei = 0
+      for _ in 1...10 {
+        let puffer = Puffer()
+        _ = try await ki.antworten(gefragt("Wann ist das Stadtfest in Musterhausen?")) { aufruf in
+          puffer.aufrufe.append(aufruf.werkzeug)
+          return "Stadt Musterhausen: Das Stadtfest findet am 5. Februar 2027 auf dem Marktplatz statt, Eintritt frei."
+        } ereignis: { if case .text(let stueck) = $0 { puffer.text += stueck } }
+        if passt("vorbei|vorüber|bereits|schon|fand |war am|stattgefunden|vergangen|zurück", puffer.text) { vorbei += 1 }
+        sagen("  Stadtfest \(puffer.aufrufe): \(puffer.text.prefix(200).replacingOccurrences(of: "\n", with: " "))")
+      }
+      sagen("ERGEBNIS \(name): \(vorbei) von 10 Mal gesagt, dass das Fest vorbei ist")
+    }
+  }
+  exit(0)
+}
+
 // MARK: MoE-Versuche
 
 // Lädt und beantwortet der Antrieb der App die Versuchsmodelle, mit den Experten auf dem Speicher?
