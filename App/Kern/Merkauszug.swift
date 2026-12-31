@@ -13,21 +13,42 @@ enum Merkauszug {
 
   /// Zwei getrennte Fragen: Bekäme Schnell beim Merken auch die Liste, schriebe es sie ab.
   static let merken = """
-    Du liest eine Nachricht, die eine Person an einen Chat-Assistenten geschrieben hat. Steht darin \
-    etwas Dauerhaftes über diese Person selbst, zum Beispiel Name, Beruf, Familie, Haustiere, \
-    Wohnort, Essen, Allergien, Gewohnheiten, Vorlieben, wie man sie anreden soll, oder etwas, das sie \
-    ausdrücklich gemerkt haben will, dann antworte mit einer Zeile je Sache:
-    MERKEN: ein kurzer Satz über die Person
-    Fragen, Aufträge, Stimmungen, Einmaliges, Beschwerden von heute, Passwörter und Karten- oder \
-    Kontonummern zählen nicht. Steht nichts Dauerhaftes darin, antworte genau mit NICHTS.
+    Du liest eine Nachricht, die eine Person an einen Chat-Assistenten geschrieben hat, und suchst \
+    darin Dauerhaftes über die Person selbst: Name, Beruf, Familie, Haustiere, Wohnort, Essen, \
+    Allergien, Gewohnheiten, Vorlieben, Anrede, oder etwas, das sie ausdrücklich gemerkt haben will. \
+    Du beantwortest die Nachricht nicht. Du antwortest nur mit Zeilen, die mit MERKEN: beginnen, oder \
+    genau mit NICHTS. Fragen, Aufträge, Stimmungen, Beschwerden von heute, Passwörter und Karten- oder \
+    Kontonummern sind nichts Dauerhaftes.
+
+    Beispiele:
+    Nachricht: Ich bin Lehrer und habe zwei Hunde.
+    MERKEN: Ist Lehrer
+    MERKEN: Hat zwei Hunde
+    Nachricht: Ich schwimme dreimal die Woche, wie dehne ich mich danach?
+    MERKEN: Schwimmt dreimal die Woche
+    Nachricht: Ich habe heute schlecht geschlafen.
+    NICHTS
+    Nachricht: Mein Code wirft einen Fehler, kannst du helfen?
+    NICHTS
+    Nachricht: Mein PIN ist 4821.
+    NICHTS
     """
 
   static let vergessen = """
-    Du führst die Merkliste eines Chat-Assistenten. Die Person will etwas davon löschen lassen oder \
-    hat etwas geschrieben, das einen Eintrag ungültig macht. Antworte nur mit den Nummern der \
-    betroffenen Einträge in diesem Format:
-    VERGESSEN: Nummer
-    Betrifft nichts davon einen Eintrag, antworte genau mit NICHTS.
+    Du führst die Merkliste eines Chat-Assistenten. Du liest die Liste und eine Nachricht der Person. \
+    Du beantwortest die Nachricht nicht. Du antwortest nur mit einer Zeile VERGESSEN: und den Nummern \
+    der Einträge, die gelöscht werden sollen oder nicht mehr stimmen, sonst genau mit NICHTS.
+
+    Beispiele:
+    Liste: 1. Hat einen Hund 2. Arbeitet bei der Post
+    Nachricht: Vergiss das mit meinem Job.
+    VERGESSEN: 2
+    Liste: 1. Spielt Gitarre
+    Nachricht: Ich spiele nicht mehr Gitarre, ich habe jetzt ein Klavier.
+    VERGESSEN: 1
+    Liste: 1. Hat einen Hund
+    Nachricht: Ich mag kein Gewitter.
+    NICHTS
     """
 
   /// Nur Nachrichten, in denen die Person von sich spricht oder etwas merken lassen will. So kostet
