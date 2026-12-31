@@ -147,8 +147,9 @@
       return Antwortergebnis(ende: stopp ? .gestoppt : .fertig, messung: messung)
     }
 
-    func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String {
+    func nebenbei(_ frage: String, anweisung: String, hoechstens token: Int) async throws -> String {
       try await Task.sleep(for: .milliseconds(200))
+      if !anweisung.isEmpty { return frage.contains("Vegetarier") ? "MERKEN: Ist Vegetarier" : "NICHTS" }
       return frage.contains("Radtour") ? "Wetter und Radtour in Köln" : "Unterhaltung mit der Attrappe"
     }
 

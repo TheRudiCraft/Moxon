@@ -7,12 +7,10 @@ import XCTest
 @testable import Kern
 
 final class AnweisungMerkenTests: XCTestCase {
-  func testGemerktesNurMitWerkzeug() {
-    let vorlage = "Hallo.{MIT_MERKEN} Call merken.{/MIT_MERKEN}"
-    let ohne = Anweisung.ausfuellen(vorlage, appName: "M", heute: Date(), gemerkt: "Liste")
+  func testGemerktesStehtHinten() {
+    let ohne = Anweisung.ausfuellen("Hallo.", appName: "M", heute: Date())
     XCTAssertEqual(ohne, "Hallo.")
-    let mit = Anweisung.ausfuellen(
-      vorlage, appName: "M", heute: Date(), werkzeuge: [Werkzeugliste.merken], eigene: "Kurz", gemerkt: "Liste")
-    XCTAssertTrue(mit.hasPrefix("Hallo. Call merken.\n\nListe\n\nDas wünscht sich"))
+    let mit = Anweisung.ausfuellen("Hallo.", appName: "M", heute: Date(), eigene: "Kurz", gemerkt: "Liste")
+    XCTAssertTrue(mit.hasPrefix("Hallo.\n\nListe\n\nDas wünscht sich"))
   }
 }

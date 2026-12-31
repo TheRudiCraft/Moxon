@@ -37,7 +37,7 @@ protocol Antrieb: Sendable {
 
   /// Beantwortet eine kleine Frage neben dem Chat her, etwa für die Überschrift. Der Chat und
   /// sein berechneter Verlauf merken davon nichts.
-  func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String
+  func nebenbei(_ frage: String, anweisung: String, hoechstens token: Int) async throws -> String
 
   /// So viele Token müsste die KI für diesen Auftrag lesen. `nil`, wenn es die Technik nicht
   /// sagen kann oder nichts geladen ist. Nur der Kontext-Test braucht das.

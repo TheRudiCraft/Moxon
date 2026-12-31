@@ -62,6 +62,11 @@ enum Merkauszug {
     enthaelt(nachricht, ["vergiss", "vergessen", "lösch", "lösche", "streich", "streiche", "nicht", "kein", "keine", "mehr", "umgezogen", "gezogen", "getrennt", "gewechselt"])
   }
 
+  /// Will die Person nur etwas löschen? Bei einem Umzug dagegen kommt auch Neues dazu.
+  static func bittetUmLoeschen(_ nachricht: String) -> Bool {
+    enthaelt(nachricht, ["vergiss", "vergessen", "lösch", "lösche", "streich", "streiche"])
+  }
+
   private static func enthaelt(_ text: String, _ woerter: Set<String>) -> Bool {
     text.lowercased().split { !$0.isLetter }.contains { woerter.contains(String($0)) }
   }

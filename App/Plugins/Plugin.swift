@@ -50,8 +50,6 @@ struct Pluginlage: @unchecked Sendable {
   let bestaetigen: @MainActor (Vorschlag) async -> Bool
   /// Was in dieser Antwort schon nachgesehen wurde.
   var merker: Suchmerker? = nil
-  /// Nur in normalen Chats darf etwas gemerkt oder vergessen werden.
-  var darfMerken = false
   /// Die anderen gespeicherten Chats, für „Frühere Chats“.
   var fruehere: [Unterhaltung] = []
 }
@@ -71,9 +69,9 @@ final class Pluginverwaltung {
   /// Warum sich ein Plugin nicht einschalten ließ.
   private(set) var hinweise: [String: String] = [:]
 
-  init(merkliste: Merkspeicher) {
+  init() {
     alle = [
-      Websuche(), Wikipedia(), Wetter(), Rechnen(), Orte(), Kalender(), Erinnerungen(), Dateien(), Merken(merkliste), Fruehere(),
+      Websuche(), Wikipedia(), Wetter(), Rechnen(), Orte(), Kalender(), Erinnerungen(), Dateien(), Merken(), Fruehere(),
     ]
     let ablage = UserDefaults.standard
     an = Set(
@@ -103,12 +101,13 @@ final class Pluginverwaltung {
   }
 
   /// Was die KI in diesem Chat aufrufen darf.
-  /// Merken geht nur, wenn `merken` gesetzt ist, also in normalen Chats, nie in Tests.
-  func werkzeuge(dateien: [Anhang], merken: Bool = false, fruehere: Bool = false) -> [Werkzeug] {
+  var gedaechtnisAn: Bool { an.contains(Merken.kennung) }
+
+  func werkzeuge(dateien: [Anhang], fruehere: Bool = false) -> [Werkzeug] {
     // Nachlesen lohnt sich nur, wenn eine Datei nicht schon ganz im Chat steht.
     let nachlesen = dateien.contains { ($0.zeichen ?? 0) > ($0.auszug?.count ?? 0) }
     return alle.filter {
-      istAn($0) && ($0.kennung != Dateien.kennung || nachlesen) && ($0.kennung != Merken.kennung || merken)
+      istAn($0) && ($0.kennung != Dateien.kennung || nachlesen)
         && ($0.kennung != Fruehere.kennung || fruehere)
     }.flatMap(\.werkzeuge)
   }

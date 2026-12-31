@@ -214,7 +214,7 @@
     }
 
     /// Den Titel braucht nur der normale Chat, dort gibt es diesen Antrieb nicht.
-    func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String { "" }
+    func nebenbei(_ frage: String, anweisung: String, hoechstens token: Int) async throws -> String { "" }
 
     func stoppen() async -> Bool { halt.anhalten() }
 

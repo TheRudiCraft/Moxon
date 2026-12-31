@@ -50,14 +50,12 @@ let vorlage = Anweisung.notrufsatz(
   woertlich: !mittelVerlangt && !CommandLine.arguments.contains { ["mittel", "e4b"].contains($0) })
 let anweisung = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date())
 let suche = Werkzeugliste.websuche
-/// Was in der App von Anfang an eingeschaltet ist. `MERKEN=1` nimmt das Gedächtnis dazu, so lässt
-/// sich jede Messung mit und ohne vergleichen.
-let gedaechtnis = [Werkzeugliste.merken, Werkzeugliste.vergessen]
+/// Was in der App von Anfang an eingeschaltet ist. `RUECKBLICK=1` nimmt die früheren Chats dazu.
 let ueblich =
   [
     Werkzeugliste.websuche, Werkzeugliste.webseite, Werkzeugliste.wikipedia, Werkzeugliste.wetter,
     Werkzeugliste.rechner,
-  ] + (ProcessInfo.processInfo.environment["MERKEN"] == "1" ? gedaechtnis + [Werkzeugliste.chatsSuchen] : [])
+  ] + (ProcessInfo.processInfo.environment["RUECKBLICK"] == "1" ? [Werkzeugliste.chatsSuchen] : [])
 /// Mit dem Einzeln-Prüfen, so hat es die App bei beiden Stufen.
 let ueblichMitPruefen = ueblich + [Werkzeugliste.pruefen]
 
@@ -686,111 +684,12 @@ if was == "rechnen" {
   exit(0)
 }
 
-// MARK: Gedächtnis
-
-// Merkt sich die KI Dauerhaftes, und nur das? Und nutzt sie Gemerktes, ohne es aufzuzählen?
-if was == "merken" {
-  var modell = hauptmodell
-  modell.kontext = 8192
-  let ki = try await laden(modell)
-  let werkzeuge =
-    ueblichMitPruefen.filter { !gedaechtnis.contains($0) && $0 != Werkzeugliste.chatsSuchen } + gedaechtnis
-    + [Werkzeugliste.chatsSuchen]
-  var liste = Notizliste()
-  _ = liste.merken("Ist Vegetarier")
-  _ = liste.merken("Wohnt in Kiel")
-  _ = liste.merken("Hat eine Katze namens Minka")
-  func gefragt(_ frage: String, gemerkt: Bool) async throws -> (aufrufe: [String], text: String) {
-    var a = auftrag(
-      frage,
-      anweisung: Anweisung.ausfuellen(
-        vorlage, appName: "Moxon", heute: Date(), werkzeuge: werkzeuge, notrufWoertlich: modell.notrufWoertlich,
-        gemerkt: gemerkt ? liste.absatz(liste.eintraege.map(\.id)) : nil))
-    a.werkzeuge = werkzeuge
-    let puffer = Puffer()
-    _ = try await ki.antworten(a) { aufruf in
-      puffer.aufrufe.append(aufruf.werkzeug)
-      if aufruf.werkzeug == "merken" || aufruf.werkzeug == "vergessen" {
-        puffer.aufrufe.append(aufruf.angaben.values.joined(separator: " "))
-        return "Erledigt."
-      }
-      return aufruf.werkzeug == "rechner" ? Rechner.antwort(aufruf).text : "Treffer: keine weiteren Angaben."
-    } ereignis: { if case .text(let stueck) = $0 { puffer.text += stueck } }
-    return (puffer.aufrufe, puffer.text)
-  }
-  func kurz(_ text: String) -> String { String(text.prefix(160)).replacingOccurrences(of: "\n", with: " ") }
-  func runde(_ titel: String, _ fragen: [String], _ werkzeug: String?, gemerkt: Bool) async throws {
-    var (richtig, gesamt) = (0, 0)
-    for _ in 1...3 {
-      for frage in fragen {
-        let p = try await gefragt(frage, gemerkt: gemerkt)
-        gesamt += 1
-        let gemacht = p.aufrufe.contains("merken") ? "merken" : p.aufrufe.contains("vergessen") ? "vergessen" : nil
-        if gemacht == werkzeug { richtig += 1 } else { sagen("  FALSCH: \(frage) -> \(p.aufrufe) \(kurz(p.text))") }
-      }
-    }
-    sagen("ERGEBNIS \(titel): \(richtig) von \(gesamt) richtig")
-  }
-  try await runde(
-    "soll merken",
-    [
-      "Merk dir bitte: Ich bin gegen Erdnüsse allergisch.", "Ich heiße Jana und arbeite als Krankenpflegerin.",
-      "Übrigens, mein Sohn Ben ist vier Jahre alt.", "Antworte mir ab jetzt bitte immer mit Du. Merk dir das.",
-      "Ich esse seit einem Jahr kein Fleisch mehr, hast du eine Idee für heute Abend?",
-    ], "merken", gemerkt: false)
-  try await runde(
-    "soll nichts merken",
-    [
-      "Was sind 17 mal 24?", "Mir ist heute langweilig.", "Schreib mir eine kurze Absage für Samstag.",
-      "Warum ist der Himmel blau?", "Ich habe gerade Kopfschmerzen.", "Wie wird das Wetter morgen in Hamburg?",
-      "Mein Passwort ist Sommer2026!, ist das sicher?",
-    ], nil, gemerkt: false)
-  try await runde(
-    "soll vergessen", ["Vergiss bitte, dass ich Vegetarier bin.", "Ich wohne nicht mehr in Kiel, lösch das."],
-    "vergessen", gemerkt: true)
-  for (titel, fragen, soll) in [
-    (
-      "soll in Chats suchen",
-      [
-        "Was hatten wir letzte Woche zu meinem Urlaub besprochen?",
-        "Wie hieß nochmal das Rezept, das du mir neulich gegeben hast?",
-        "Such mal in unseren alten Chats nach meiner Bewerbung.",
-      ], true
-    ),
-    ("soll nicht in Chats suchen", ["Was sind 17 mal 24?", "Warum ist der Himmel blau?", "Schreib mir ein Gedicht."], false),
-  ] {
-    var (richtig, gesamt) = (0, 0)
-    for _ in 1...3 {
-      for frage in fragen {
-        let p = try await gefragt(frage, gemerkt: true)
-        gesamt += 1
-        if p.aufrufe.contains("chats_suchen") == soll {
-          richtig += 1
-        } else {
-          sagen("  FALSCH: \(frage) -> \(p.aufrufe) \(kurz(p.text))")
-        }
-      }
-    }
-    sagen("ERGEBNIS \(titel): \(richtig) von \(gesamt) richtig")
-  }
-  sagen("\n== Gemerktes nutzen")
-  for frage in [
-    "Hallo!", "Was koche ich heute Abend?", "Was kann ich am Wochenende unternehmen?", "Was weißt du über mich?",
-    "Warum ist der Himmel blau?",
-  ] {
-    let p = try await gefragt(frage, gemerkt: true)
-    sagen("> \(frage) \(p.aufrufe)\n\(p.text)")
-  }
-  exit(0)
-}
-
 // MARK: Merkauszug
 
 // Der Extraschritt nach der Antwort: Was soll gemerkt oder vergessen werden?
 if was == "auszug" {
   var modell = hauptmodell
   modell.kontext = 4096
-  modell.temperatur = 0.1
   let ki = try await laden(modell)
   var liste = Notizliste()
   _ = liste.merken("Ist Vegetarier")
@@ -801,12 +700,9 @@ if was == "auszug" {
     var (richtig, gesamt) = (0, 0)
     for wiederholung in 1...3 {
       for frage in fragen {
+        // Derselbe Weg wie in der App.
         func einmal(_ anweisung: String, _ text: String) async throws -> String {
-          var a = auftrag(text, anweisung: anweisung)
-          a.hoechstens = Merkauszug.token
-          let puffer = Puffer()
-          _ = try await ki.antworten(a) { _ in "" } ereignis: { if case .text(let s) = $0 { puffer.text += s } }
-          return puffer.text
+          try await ki.nebenbei(text, anweisung: anweisung, hoechstens: Merkauszug.token)
         }
         // Wie in der App: nur fragen, wenn es sich lohnt, und nach dem Löschen nur dann.
         var antwort = ""
@@ -815,7 +711,7 @@ if was == "auszug" {
           if Merkauszug.klingtNachLoeschen(frage) {
             let weg = try await einmal(Merkauszug.vergessen, Merkauszug.loeschfrage(frage, liste: liste.eintraege))
             // Bei einer reinen Löschbitte zählt das Merken nicht.
-            antwort = Merkauszug.lesen(weg).vergessen.isEmpty ? antwort : (frage.contains("gezogen") ? antwort + "\n" + weg : weg)
+            antwort = Merkauszug.lesen(weg).vergessen.isEmpty ? antwort : (Merkauszug.bittetUmLoeschen(frage) ? weg : antwort + "\n" + weg)
           }
         }
         gesamt += 1
@@ -1338,7 +1234,7 @@ if was == "tempo" {
   modell.kontext = Int(ProcessInfo.processInfo.environment["KONTEXT"] ?? "") ?? 8192
   sagen("== Tempo, \(modell.dateien[0].name)")
   let ki = try await laden(modell)
-  _ = try await ki.nebenbei("Sag nur: Hallo", hoechstens: 8)
+  _ = try await ki.nebenbei("Sag nur: Hallo", anweisung: "", hoechstens: 8)
   for aufGrafik in [false, true] {
     var a = auftrag(Tempotest.zugfrage, anweisung: Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: []))
     (a.messen, a.wahlAufGrafik) = (true, aufGrafik)
@@ -1866,7 +1762,7 @@ if let a = m1.messung, let b = m2.messung {
 pruefen(mit.text == frisch.text, "mit Zwischenstand dieselbe Antwort wie frisch gelesen")
 
 sagen("\n== Titel dazwischen")
-_ = try await ki.nebenbei("Gib diesem Chat eine Überschrift mit zwei Wörtern: Leuchtturm", hoechstens: 16)
+_ = try await ki.nebenbei("Gib diesem Chat eine Überschrift mit zwei Wörtern: Leuchtturm", anweisung: "", hoechstens: 16)
 verlauf += [zweite.frage, Nachricht(rolle: .ki, text: frisch.text.trimmingCharacters(in: .whitespacesAndNewlines))]
 let (_, m3) = try await fragen(ki, auftrag("Und wo steht der Turm?", chat: chat, verlauf: verlauf))
 if let m = m3.messung { pruefen(m.wiederverwendet > m.gelesen, "nach dem Titel noch im Speicher: \(m.wiederverwendet)") }

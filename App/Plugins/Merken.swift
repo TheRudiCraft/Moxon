@@ -4,8 +4,9 @@
 
 import Foundation
 
-/// Die KI merkt sich Dauerhaftes über die Person. Was gemerkt wird, steht sichtbar im Chat und in
-/// den Einstellungen unter „Gedächtnis“. In privaten Chats gibt es das Plugin nicht.
+/// Der Schalter fürs Gedächtnis. Ein Werkzeug hat es nicht: Das kleine Modell ruft es nicht auf,
+/// behauptet aber, etwas gemerkt zu haben. Stattdessen fragt `Gespraech.merken` nach der Antwort,
+/// die Logik steht in App/Kern/Merkauszug.swift.
 @MainActor
 final class Merken: Plugin {
   static let kennung: String = "merken"
@@ -15,32 +16,9 @@ final class Merken: Plugin {
   let zweck = "Merkt sich Dinge über dich für spätere Chats. Ansehen und löschen kannst du sie in den Einstellungen."
   let daten = "Alles bleibt auf dem \(Geraetename.name)."
   let vonAnfangAn = true
-  let werkzeuge = [Werkzeugliste.merken, Werkzeugliste.vergessen]
-
-  private let speicher: Merkspeicher
-
-  init(_ speicher: Merkspeicher) { self.speicher = speicher }
+  let werkzeuge: [Werkzeug] = []
 
   func ausfuehren(_ aufruf: Werkzeugaufruf, _ lage: Pluginlage) async -> Werkzeugergebnis {
-    guard lage.darfMerken else { return .fehler("In diesem Chat wird nichts gemerkt.") }
-    if aufruf.werkzeug == Werkzeugliste.vergessen.name {
-      guard let nummer = aufruf.zahl("nummer"), let weg = speicher.vergessen(nummer) else {
-        return .fehler("Diese Nummer gibt es nicht.")
-      }
-      lage.melden("Vergessen: \(weg.text)")
-      return Werkzeugergebnis(text: "Gelöscht: \(weg.text)")
-    }
-    switch speicher.merken(aufruf.text("text") ?? "") {
-    case .gemerkt(let neu):
-      lage.melden("Gemerkt: \(neu.text)")
-      return Werkzeugergebnis(text: "Gemerkt als Nummer \(neu.id): \(neu.text)")
-    case .schonBekannt(let da):
-      return Werkzeugergebnis(text: "Das ist schon gemerkt, Nummer \(da.id).")
-    case .voll:
-      lage.melden("Gedächtnis ist voll")
-      return .fehler("Das Gedächtnis ist voll. Sag der Person, sie kann in den Einstellungen Platz schaffen.")
-    case .leer:
-      return .fehler("Es fehlt, was gemerkt werden soll.")
-    }
+    .fehler("Dafür gibt es kein Werkzeug.")
   }
 }

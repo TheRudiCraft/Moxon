@@ -728,8 +728,8 @@
     }
 
     /// Eine kleine Frage neben dem Gespräch. Der berechnete Chat liegt so lange beiseite.
-    private func kurzfragen(_ frage: String, hoechstens token: Int) throws -> String {
-      let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: "")
+    private func kurzfragen(_ frage: String, anweisung: String = "", hoechstens token: Int) throws -> String {
+      let auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: frage), anweisung: anweisung)
       var chunks: [OpaquePointer] = []
       let (gelesen, _) = try umsetzen(aufbauen(auftrag, verlauf: [], mitBildern: false), &chunks)
       guard laenge(gelesen) < platz - token else { return "" }
@@ -755,7 +755,7 @@
       return antwort.text
     }
 
-    func nebenbei(_ frage: String, hoechstens token: Int) async throws -> String {
+    func nebenbei(_ frage: String, anweisung: String, hoechstens token: Int) async throws -> String {
       rechnet.enter()
       defer {
         halt.fertig()
@@ -764,7 +764,7 @@
       halt.beginnen()
       sofort.setzen(false)
       guard lauf != nil else { throw Antriebsfehler.nichtGeladen }
-      let antwort = try kurzfragen(frage, hoechstens: token)
+      let antwort = try kurzfragen(frage, anweisung: anweisung, hoechstens: token)
       try Task.checkCancellation()
       return antwort
     }

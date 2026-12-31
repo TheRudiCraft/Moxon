@@ -247,14 +247,12 @@ final class Gespraech: Identifiable {
     let (verlauf, frage, beginn) = Tageswechsel.vermerken(verdichtet.offen, frage: frage)
     // Die Versuchsmodelle bekommen weder Werkzeuge noch Bilder.
     let versuch = self.versuch
-    let merkt = versuch == nil && !chat.privat
     let werkzeuge =
       versuch == nil
-      ? zentrale.plugins.werkzeuge(
-        dateien: Self.dateien(verlauf + [frage]), merken: merkt, fruehere: !andereChats.isEmpty) : []
+      ? zentrale.plugins.werkzeuge(dateien: Self.dateien(verlauf + [frage]), fruehere: !andereChats.isEmpty) : []
     // Was beim Beginn des Chats gemerkt war. Ein leerer Chat nimmt, was jetzt da ist.
     let gemerkt =
-      werkzeuge.contains { $0.name == Werkzeugliste.merken.name }
+      versuch == nil && !chat.privat && zentrale.plugins.gedaechtnisAn
       ? zentrale.merkliste.liste.absatz(
         chat.gemerkt ?? (chat.nachrichten.isEmpty ? zentrale.merkliste.liste.eintraege.map(\.id) : [])) : nil
     let bild = versuch == nil ? zentrale.betrieb.bildlager(chat.stufe) : nil
@@ -362,6 +360,11 @@ final class Gespraech: Identifiable {
         zusammenfassen(bis: antwort.id)
       }
     }
+    if antwort.stand == .fertig, versuch == nil, !chat.privat, zentrale.plugins.gedaechtnisAn,
+      Merkauszug.lohntSich(frage.text)
+    {
+      merken(aus: frage.text, unter: antwort.id)
+    }
     zentrale.antwortFertig(self)
     if zentrale.gespraech === self, UIApplication.shared.applicationState == .active,
       zentrale.einstellungen.haptik, antwort.stand == .fertig
@@ -443,7 +446,6 @@ final class Gespraech: Identifiable {
       melden: { laufend.melden($0) },
       bestaetigen: { await laufend.fragen($0) },
       merker: Suchmerker(),
-      darfMerken: versuch == nil && !chat.privat,
       fruehere: andereChats)
     let plugins = zentrale.plugins
 
@@ -523,11 +525,56 @@ final class Gespraech: Identifiable {
   }
 
   /// Sucht im Hintergrund einen besseren Namen als den Anfang der Frage.
+  /// Fragt die geladene KI in einem eigenen kleinen Schritt, was aus der Nachricht gemerkt oder
+  /// vergessen werden soll, und zeigt das unter der Antwort.
+  private func merken(aus nachricht: String, unter antwort: UUID) {
+    let betrieb = zentrale.betrieb
+    let speicher = zentrale.merkliste
+    let stufe = chat.stufe
+    Task {
+      var ergebnis = Merkauszug.Ergebnis()
+      do {
+        let neu = try await betrieb.dran("Gedächtnis", stufe) {
+          try await $0.nebenbei(Merkauszug.kurz(nachricht), anweisung: Merkauszug.merken, hoechstens: Merkauszug.token)
+        }
+        ergebnis = Merkauszug.lesen(neu)
+        let eintraege = speicher.liste.eintraege
+        if Merkauszug.klingtNachLoeschen(nachricht), !eintraege.isEmpty {
+          let weg = try await betrieb.dran("Gedächtnis", stufe) {
+            try await $0.nebenbei(
+              Merkauszug.loeschfrage(nachricht, liste: eintraege), anweisung: Merkauszug.vergessen,
+              hoechstens: Merkauszug.token)
+          }
+          ergebnis.vergessen = Merkauszug.lesen(weg).vergessen
+          // Eine reine Löschbitte soll nicht gleich wieder gemerkt werden.
+          if !ergebnis.vergessen.isEmpty, Merkauszug.bittetUmLoeschen(nachricht) { ergebnis.merken = [] }
+        } else {
+          ergebnis.vergessen = []
+        }
+      } catch {
+        Protokoll.gemeinsam.schreiben("Gedächtnis: \(error)")
+        return
+      }
+      guard !verworfen else { return }
+      var zeilen = ergebnis.vergessen.compactMap { speicher.vergessen($0) }.map { "Vergessen: \($0.text)" }
+      for satz in ergebnis.merken {
+        switch speicher.merken(satz) {
+        case .gemerkt(let neu): zeilen.append("Gemerkt: \(neu.text)")
+        case .voll: zeilen.append("Gedächtnis ist voll, nicht gemerkt")
+        case .schonBekannt, .leer: break
+        }
+      }
+      guard !zeilen.isEmpty, let stelle = chat.nachrichten.firstIndex(where: { $0.id == antwort }) else { return }
+      chat.nachrichten[stelle].schritte += zeilen.map { Schritt(plugin: Merken.kennung, text: $0, stand: .fertig) }
+      sichern()
+    }
+  }
+
   private func benennen(frage: String, antwort: String) {
     let betrieb = zentrale.betrieb
     Task {
       let roh = try? await betrieb.dran("Titel finden", chat.stufe) {
-        try await $0.nebenbei(Titel.auftrag(frage: frage, antwort: antwort), hoechstens: 16)
+        try await $0.nebenbei(Titel.auftrag(frage: frage, antwort: antwort), anweisung: "", hoechstens: 16)
       }
       guard let roh, let titel = Titel.saeubern(roh), !chat.titelVonHand, !verworfen else { return }
       chat.titel = titel
