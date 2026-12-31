@@ -19,7 +19,17 @@ Sie passen als Angebot für Macs ab 32 GB.
 
 Kandidaten sind kleine dichte Modelle. Verglichen wird mit ausgeführten Aufgaben
 (Workflow `Codetest`, `Pruefung/code/aufgaben.py`): 9 in Python, 3 in Swift, je dreimal. Ergebnisse
-kommen hier dazu. Der Test misst kurze Aufgaben, nicht das Arbeiten in einem Projekt mit Werkzeugen.
+Stand 31.12.2026 (GitHub-Rechner, je drei Runden): Gemma 4 E4B Python 27 von 27, Swift 6 von 9;
+Qwen 3.5 4B 25 und 3; Ministral 3 8B 21 und 6; Gemma 4 E2B 16 und 6; Granite 4.2 3B 13 und 3. Eine
+der Swift-Aufgaben lösten alle nicht, der Grund wird noch geprüft. Der Test misst kurze Aufgaben, nicht das Arbeiten in einem Projekt mit Werkzeugen.
+
+## Leons Überlegungen (31.12.2026)
+
+- Die Modelle für Moxon Code eventuell zusätzlich nur auf Code weitertrainieren. Diese Modelle gehören
+  dann nicht ins Repo und nicht unter die GPL.
+- Schnell hat in Moxon Code eigentlich nichts zu suchen, weil es zu schwach ist. Man soll es dort aber
+  experimentell benutzen können.
+- Bienenelfe wird auch ein Code-Modell. Ob und wie nachtrainiert wird, ist offen.
 
 ## Offen (entscheidet Leon)
 

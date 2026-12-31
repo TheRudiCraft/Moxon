@@ -1,0 +1,87 @@
+name: Bienenelfe Q-Stufen
+
+# Vorübergehend (31.12.2026): Qualität von Bienenelfe Mini in Q4_K_M, Q5_K_M und Q6_K. Zwei Messungen:
+# wie weit die Vorhersagen von einer Q8 abweichen, und wie viele Aufgaben richtig gelöst werden.
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/bienenelfe-q.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  Q4: Aleph-Alpha/Bienenelfe-Mini-GGUF/resolve/f6781ff8130aed18b546452ba1e925618be47099/Bienenelfe-Mini-Q4_K_M.gguf
+  Q5: Me-Daniel/Bienenelfe-Mini-GGUF/resolve/0826d10f207d59b3f5f5213eeb60b34254cbca3c/Bienenelfe-Mini-8.5G-Q5_K_M.gguf
+  Q6: Aleph-Alpha/Bienenelfe-Mini-GGUF/resolve/f6781ff8130aed18b546452ba1e925618be47099/Bienenelfe-Mini-Q6_K.gguf
+  Q8: ggufvault/Bienenelfe-Mini-GGUF/resolve/cfb481684808ec855ba5c922f1bb83776fd86903/Bienenelfe-Mini-Q8_0.gguf
+
+jobs:
+  abweichung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Platz schaffen
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache; df -h /
+      - name: llama.cpp bauen
+        run: |
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF >/dev/null
+          cmake --build /tmp/llama/bau -j 4 --target llama-perplexity >/dev/null
+      - name: Messen
+        run: |
+          laden() { curl -sSfL --retry 3 -o /tmp/modell.gguf "https://huggingface.co/$1"; }
+          messen() { /tmp/llama/bau/bin/llama-perplexity -m /tmp/modell.gguf -f Pruefung/code/abweichung.txt -c 512 -b 512 --chunks 12 "$@" 2>&1; }
+          laden "$Q8"
+          messen --save-all-logits /tmp/basis.bin > /tmp/q8.log || { tail -30 /tmp/q8.log; exit 1; }
+          grep -E "computing over|^\[|perplexity:" /tmp/q8.log | tail -3
+          ls -l /tmp/basis.bin
+          for q in "Q4 $Q4" "Q5 $Q5" "Q6 $Q6"; do
+            set -- $q
+            laden "$2"
+            echo "== $1"
+            messen --kl-divergence --kl-divergence-base /tmp/basis.bin > /tmp/$1.log || { tail -30 /tmp/$1.log; exit 1; }
+            grep -iE "kl|divergence|perplexity|top|^\[" /tmp/$1.log | tail -15
+          done
+
+  aufgaben:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        stufe: [Q4, Q5, Q6]
+    name: aufgaben ${{ matrix.stufe }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Platz schaffen
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; df -h /
+      - name: llama-server bauen
+        run: |
+          swiftc --version
+          fassung=$(grep -o 'download/b[0-9]*' Pakete/llama/Package.swift | cut -d/ -f2)
+          git clone -q --depth 1 -b "$fassung" https://github.com/ggml-org/llama.cpp /tmp/llama
+          cmake -S /tmp/llama -B /tmp/llama/bau -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF >/dev/null
+          cmake --build /tmp/llama/bau -j 4 --target llama-server >/dev/null
+      - name: Messen
+        timeout-minutes: 320
+        env:
+          STUFE: ${{ matrix.stufe }}
+          DENKEN: low
+        run: |
+          datei=$(printenv "$STUFE")
+          curl -sSfL --retry 3 -o /tmp/modell.gguf "https://huggingface.co/$datei"
+          ls -l /tmp/modell.gguf
+          /tmp/llama/bau/bin/llama-server -m /tmp/modell.gguf --jinja -c 8192 --port 8080 >/tmp/server.log 2>&1 &
+          for i in $(seq 300); do curl -sf http://127.0.0.1:8080/health >/dev/null && break; sleep 2; done
+          curl -sf http://127.0.0.1:8080/health || { tail -30 /tmp/server.log; exit 1; }
+          python3 -I Pruefung/code/aufgaben.py http://127.0.0.1:8080/v1/chat/completions 3 --deutsch

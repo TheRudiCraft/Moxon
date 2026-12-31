@@ -46,12 +46,38 @@ SWIFT = [
      'var s = Stack<Int>()\nprecondition(s.isEmpty && s.pop() == nil)\ns.push(1); s.push(2)\nprecondition(s.peek == 2 && s.pop() == 2 && s.pop() == 1 && s.isEmpty)'),
 ]
 
+# Fragen mit eindeutiger Lösung auf Deutsch: (Name, Frage, Muster der richtigen Antwort).
+DEUTSCH = [
+    ("schlaeger", "Ein Schläger und ein Ball kosten zusammen 1,10 Euro. Der Schläger kostet 1 Euro mehr als der Ball. Wie viel kostet der Ball?", r"0,05|\b5 Cent|0\.05"),
+    ("maschinen", "5 Maschinen bauen in 5 Minuten 5 Teile. Wie lange brauchen 100 Maschinen für 100 Teile?", r"\b5 Minuten|fünf Minuten"),
+    ("seerosen", "Seerosen verdoppeln jeden Tag ihre Fläche. Nach 48 Tagen ist der See voll. Nach wie vielen Tagen war er halb voll?", r"\b47\b"),
+    ("prozent", "Ein Preis steigt um 20 Prozent und sinkt danach um 20 Prozent. Wie viel Prozent ist er jetzt unter dem Anfang?", r"\b4 ?(%|Prozent)|vier Prozent"),
+    ("kopf", "Was ist 47 mal 38?", r"1\.?786"),
+    ("rest", "Welchen Rest lässt 1000 beim Teilen durch 7?", r"\b6\b"),
+    ("uhr", "Ein Zug fährt um 22:47 Uhr ab und braucht 3 Stunden 38 Minuten. Wann kommt er an?", r"\b0?2[:.]25"),
+    ("wochentag", "Heute ist Mittwoch. Welcher Wochentag ist in 100 Tagen?", r"Freitag"),
+    ("geschwister", "Anna hat zwei Brüder, und jeder Bruder hat drei Schwestern. Wie viele Kinder hat die Familie mindestens?", r"\b5\b|fünf"),
+    ("reihe", "Setze die Reihe fort: 2, 6, 12, 20, 30, ... Welche Zahl kommt als Nächstes?", r"\b42\b"),
+    ("buchstaben", "Wie oft kommt der Buchstabe e in dem Wort „Erdbeermarmelade“ vor? Groß und klein zählen.", r"\b4\b|vier"),
+    ("rueckwaerts", "Schreib das Wort „Lager“ rückwärts.", r"(?i)regal"),
+    ("fluss", "Welcher Fluss fließt durch Florenz?", r"Arno"),
+    ("element", "Welches chemische Element hat die Ordnungszahl 26?", r"Eisen"),
+    ("mauer", "In welchem Jahr fiel die Berliner Mauer?", r"1989"),
+    ("plural", "Wie lautet der Plural von „Atlas“? Nenne eine gültige Form.", r"Atlanten|Atlasse"),
+    ("konjunktiv", "Setze in den Konjunktiv II: „Ich komme, wenn ich Zeit habe.“", r"käme.*hätte|würde kommen.*hätte"),
+    ("logik", "Alle Bloops sind Razzies, alle Razzies sind Lazzies. Sind alle Bloops sicher Lazzies? Antworte mit Ja oder Nein.", r"\bJa\b"),
+    ("alter", "Vater und Sohn sind zusammen 44 Jahre alt. Der Vater ist 30 Jahre älter. Wie alt ist der Sohn?", r"\b7\b"),
+    ("flaeche", "Ein Rechteck hat den Umfang 36 cm und ist doppelt so lang wie breit. Wie groß ist seine Fläche?", r"\b72\b"),
+]
 
-def fragen(url, frage):
+DENKEN = os.environ.get("DENKEN", "")
+
+
+def fragen(url, frage, mitcode=True):
     daten = json.dumps({
-        "messages": [{"role": "user", "content": frage + "\n\nAntworte mit genau einem Codeblock."}],
-        "temperature": 0.2, "max_tokens": 1200,
-        "chat_template_kwargs": {"enable_thinking": False},
+        "messages": [{"role": "user", "content": frage + ("\n\nAntworte mit genau einem Codeblock." if mitcode else "")}],
+        "temperature": 0.2, "max_tokens": 6000 if DENKEN else 1200,
+        "chat_template_kwargs": {"reasoning_effort": DENKEN} if DENKEN else {"enable_thinking": False},
     }).encode()
     beginn = time.time()
     with urllib.request.urlopen(urllib.request.Request(url, daten, {"Content-Type": "application/json"}), timeout=900) as r:
@@ -86,6 +112,7 @@ def ausfuehren(code, probe, swift):
 def main():
     url, runden = sys.argv[1], int(sys.argv[2])
     ok, gesamt, token, sekunden = {False: 0, True: 0}, {False: 0, True: 0}, 0, 0.0
+    wissen = [0, 0]
     for runde in range(runden):
         for swift, liste in ((False, PYTHON), (True, SWIFT)):
             for name, frage, probe in liste:
@@ -95,8 +122,17 @@ def main():
                 gesamt[swift] += 1
                 ok[swift] += not fehler
                 print(f"Runde {runde + 1} {name}: {'OK' if not fehler else 'FALSCH ' + fehler}", flush=True)
+        if "--deutsch" in sys.argv:
+            for name, frage, muster in DEUTSCH:
+                text, dauer, anzahl = fragen(url, frage, mitcode=False)
+                token, sekunden = token + anzahl, sekunden + dauer
+                stimmt = re.search(muster, text, re.S) is not None
+                wissen[0] += stimmt
+                wissen[1] += 1
+                if not stimmt:
+                    print(f"Runde {runde + 1} {name}: FALSCH {' '.join(text.split())[-160:]}", flush=True)
     print(f"ERGEBNIS Python {ok[False]} von {gesamt[False]}, Swift {ok[True]} von {gesamt[True]}, "
-          f"{token / max(sekunden, 1):.1f} Token/s (GitHub-Rechner, nicht Leons Mac)")
+          f"Deutsch {wissen[0]} von {wissen[1]}, {token / max(sekunden, 1):.1f} Token/s (GitHub-Rechner, nicht Leons Mac)")
 
 
 if __name__ == "__main__":
