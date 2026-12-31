@@ -35,7 +35,7 @@ extension Pruefstand {
     let chatml = lager.modell.chatml
     let denkweisen: [Bool] =
       if let chatml { chatml.schaltbar ? [false, true] : [chatml.denktImmer] } else { [false, true] }
-    let paar = betrieb.mtpPaare.first { $0.modell === lager }
+    let paar = (betrieb.mtpPaare + betrieb.versuchsPaare).first { $0.modell === lager }
     return .init(
       kennung: lager.modell.kennung, name: lager.modell.name, denkweisen: denkweisen,
       hatMTP: paar?.hilfe.stand == .bereit, hatStufen: lager.modell.tensorfold == nil)
@@ -97,7 +97,7 @@ extension Pruefstand {
   private func gesamtLauf(_ schritt: Gesamttest.Schritt, _ was: String) async throws -> Gesamttest.Lauf {
     var lauf = Gesamttest.Lauf(schritt: schritt)
     guard let lager = gesamtModelle.first(where: { $0.modell.kennung == schritt.modell }),
-      let aufgabe = Gesamttest.aufgaben.first(where: { $0.name == schritt.aufgabe })
+      let aufgabe = (Gesamttest.aufgaben + Gesamttest.wissen).first(where: { $0.name == schritt.aufgabe })
     else {
       lauf.fehler = "Das Modell ist nicht mehr da"
       return lauf

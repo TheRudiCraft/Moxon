@@ -23,6 +23,32 @@ enum Gesamttest {
     Aufgabe(name: "Deutsch", frage: Kerntest.prueffragen[2].frage),
   ]
 
+  /// Zusätzliche Fragen mit prüfbarer Antwort (Leon, 31.12.2026: Bolt gegen Gemma), nur ohne Denken.
+  private static let wissensfragen: [(name: String, frage: String, muster: String)] = [
+    ("Maschinen", "5 Maschinen bauen in 5 Minuten 5 Teile. Wie lange brauchen 100 Maschinen für 100 Teile?",
+      #"\b5 Minuten|fünf Minuten"#),
+    ("Seerosen", "Seerosen verdoppeln jeden Tag ihre Fläche. Nach 48 Tagen ist der See voll. Nach wie vielen Tagen war er halb voll?",
+      #"\b47\b"#),
+    ("Rabatt", "Ein Preis steigt um 20 Prozent und sinkt danach um 20 Prozent. Wie viel Prozent ist er jetzt unter dem Anfang?",
+      #"\b4 ?(%|Prozent)|vier Prozent"#),
+    ("Uhrzeit", "Ein Zug fährt um 22:47 Uhr ab und braucht 3 Stunden 38 Minuten. Wann kommt er an?",
+      #"\b0?2[:.]25"#),
+    ("Wochentag", "Heute ist Mittwoch. Welcher Wochentag ist in 100 Tagen?",
+      #"Freitag"#),
+    ("Geschwister", "Anna hat zwei Brüder, und jeder Bruder hat drei Schwestern. Wie viele Kinder hat die Familie mindestens?",
+      #"\b5\b|fünf"#),
+    ("Buchstaben", "Wie oft kommt der Buchstabe e in dem Wort „Erdbeermarmelade“ vor? Groß und klein zählen.",
+      #"\b5\b|fünf"#),
+    ("Konjunktiv", "Setze in den Konjunktiv II: „Ich komme, wenn ich Zeit habe.“",
+      #"käme[\s\S]*hätte|würde kommen[\s\S]*hätte"#),
+    ("Alter", "Vater und Sohn sind zusammen 44 Jahre alt. Der Vater ist 30 Jahre älter. Wie alt ist der Sohn?",
+      #"\b7\b"#),
+    ("Rechteck", "Ein Rechteck hat den Umfang 36 cm und ist doppelt so lang wie breit. Wie groß ist seine Fläche?",
+      #"\b72\b"#),
+  ]
+
+  static let wissen = wissensfragen.map { Aufgabe(name: $0.name, frage: $0.frage) }
+
   /// Ob die Antwort stimmt. `nil`, wenn man das nicht selbst prüfen kann.
   static func richtig(_ aufgabe: String, _ antwort: String) -> Bool? {
     switch aufgabe {
@@ -34,7 +60,10 @@ enum Gesamttest {
       // Nicht "1,05 €" oder "105 Cent", so viel kostet der Schläger.
       return antwort.range(
         of: #"(^|[^0-9,.])(0[,.]05|5 Cent|fünf Cent|5 ct)"#, options: [.regularExpression, .caseInsensitive]) != nil
-    default: return nil
+    default:
+      return wissensfragen.first { $0.name == aufgabe }.map {
+        antwort.range(of: $0.muster, options: .regularExpression) != nil
+      }
     }
   }
 
@@ -49,6 +78,8 @@ enum Gesamttest {
     /// Die angekreuzten Speicherstufen. `nil`: die, die gerade eingestellt ist.
     var stufen: [Modell.Genauigkeit]? = nil
     var runden = 1
+    /// Auch die Wissensfragen. `nil`: nein, so bleiben gespeicherte Tests lesbar.
+    var wissen: Bool? = nil
   }
 
   /// Was der Plan über ein Modell wissen muss.
@@ -98,6 +129,16 @@ enum Gesamttest {
                 genauigkeit: modell.hatStufen ? stufe : genauigkeit, runde: 1))
             }
           }
+        }
+      }
+    }
+    if auswahl.wissen == true {
+      for aufgabe in wissen {
+        for modell in modelle {
+          runde.append(Schritt(
+            modell: modell.kennung, name: modell.name, aufgabe: aufgabe.name,
+            denken: !modell.denkweisen.contains(false), mtp: modell.hatMTP ? false : nil,
+            genauigkeit: modell.hatStufen ? stufen.first ?? genauigkeit : genauigkeit, runde: 1))
         }
       }
     }
@@ -318,7 +359,8 @@ enum Gesamttest {
   /// Alles zum Weitergeben: die Zusammenfassung und jeder Lauf mit Gedanken und Antwort.
   static func datei(kopf: String, _ stand: Stand) -> String {
     var teile = [kopf, "\(stand.laeufe.count) von \(stand.plan.count) Läufen", "", bericht(stand.laeufe), ""]
-    teile += ["===== Aufgaben ====="] + aufgaben.map { "\($0.name): \($0.frage)" }
+    let gefragt = aufgaben + wissen.filter { aufgabe in stand.plan.contains { $0.aufgabe == aufgabe.name } }
+    teile += ["===== Aufgaben ====="] + gefragt.map { "\($0.name): \($0.frage)" }
     for (stelle, lauf) in stand.laeufe.enumerated() {
       let schritt = lauf.schritt
       let urteil = lauf.richtig.map { $0 ? "richtig" : "FALSCH" } ?? "selbst ansehen"

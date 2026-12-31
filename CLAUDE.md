@@ -21,6 +21,8 @@ Testgerät: iPhone 16 Pro Max (8 GB RAM), iOS 27.
 ## Modelle (Leons Vorgabe vom 26.12.2026, ersetzt alles Frühere)
 - Genau zwei Sprachmodelle: **Schnell** (Gemma 4 E2B) und **Flaggschiff** (Gemma 4 E4B). Kein "Groß" mehr.
 - **Endgültig** festgelegt (Leon, 30.12.2026, „zu 100 %“): beide in normalem Q4_K_M von unsloth, kein QAT, MTP nur beim Denken. Das ist kein offenes Thema mehr. Für Leon und die Nutzer sind Sprachmodell, Bildteil und Hilfsmodell eine Sache (`KIPaket`): ein Knopf in den Einstellungen und im Chat, keine eigenen Knöpfe für Bildteil oder Hilfsmodell (Leon, 30.12.2026). Fehlt ein Teil bei einer geladenen KI, lädt die App ihn von selbst nach, ohne Mobilfunk. Andere Gemma-Fassungen kommen nicht zurück, auch nicht im Testchat, erst Leons nachtrainierte Modelle werden wieder verglichen. Beide laufen über llama.cpp.
+- Nemotron 3.5 Bolt (Leon, 31.12.2026): Nvidias nachtrainiertes Gemma 4 E2B und E4B liegt **nur im Testbereich** (`Modell.versuche`, `bolt_e2b`, `bolt_e4b`, OpenMDW 1.1), zum Vergleichen auf iPhone und Mac mit dem Gesamttest. Vor einem Einbau in die normalen Chats die Lizenz prüfen.
+- Denkstufen für Schnell und Flaggschiff über Sätze in der Anweisung oder hinter der Frage sind verworfen (Leon, 31.12.2026): kaum Unterschied beim Denken.
 - MLX ist raus (Leon, 29.12.2026: „die braucht man nicht mehr“). Ordner alter MLX-Downloads löscht die App beim Start (`Modell.entfernteOrdner`).
 - `swa_full = false`, Kontext mindestens 16.000, besser 32.000 Token. Genauigkeit des Gesprächsspeichers (voll, 8, 5, 4 Bit) entscheidet Leon nach dem Kontext-Test.
 - Keine knappe feste Grenze für Denken und Antwort, der Verlauf wird erst gekürzt, wenn es wirklich eng wird.

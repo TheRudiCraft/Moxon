@@ -7,16 +7,18 @@ import UIKit
 
 /// Ein Test für alles, siehe App/Kern/Gesamttest.swift.
 struct Gesamttestseite: View {
-  /// Ohne eigene Wahl die Gemma-Fassungen.
+  /// Ohne eigene Wahl die Gemma-Fassungen und Bolt.
   @State private var gewaehlt: Set<String>?
-  @State private var auswahl = Gesamttest.Auswahl()
+  @State private var auswahl = Gesamttest.Auswahl(wissen: true)
   @Environment(Zentrale.self) private var zentrale
 
   private var modelle: [Modelllager] { zentrale.pruefstand.gesamtModelle }
 
   private var wahl: Set<String> {
     gewaehlt ?? Set(
-      modelle.filter { lager in zentrale.betrieb.mtpPaare.contains { $0.modell === lager } }.map(\.modell.kennung))
+      modelle.filter { lager in
+        (zentrale.betrieb.mtpPaare + zentrale.betrieb.versuchsPaare).contains { $0.modell === lager }
+      }.map(\.modell.kennung))
   }
 
   /// Ohne eigene Wahl die eingestellte Speicherstufe.
@@ -52,7 +54,7 @@ struct Gesamttestseite: View {
           .padding(.bottom, 12)
       } else {
         Text(
-          "Jedes eingeschaltete Modell bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail. Der Test misst das Tempo, prüft die ersten drei selbst und hebt jede Antwort auf. Leg \(Geraetename.den) hin und lass die App offen."
+          "Jedes eingeschaltete Modell bekommt dieselben fünf Aufgaben: Rechnen, Zahlen merken, Knobelei, Erklären und eine E-Mail, dazu auf Wunsch 10 Wissensfragen. Der Test misst das Tempo, prüft die ersten drei und die Wissensfragen selbst und hebt jede Antwort auf. Leg \(Geraetename.den) hin und lass die App offen."
         )
         .foregroundStyle(Gestalt.Farbe.nebentext)
         .padding(.bottom, 18)
@@ -78,6 +80,8 @@ struct Gesamttestseite: View {
           Group {
             Toggle("Auch mit Denken", isOn: $auswahl.denken)
             Toggle("Mit und ohne MTP", isOn: $auswahl.mtp)
+            Toggle("Auch 10 Wissensfragen", isOn: Binding(
+              get: { auswahl.wissen == true }, set: { auswahl.wissen = $0 }))
             Text("Speicherstufen, eine oder mehrere")
             HStack(spacing: 8) {
               ForEach(Modell.Genauigkeit.allCases) { stufe in

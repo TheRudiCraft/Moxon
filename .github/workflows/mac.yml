@@ -163,3 +163,4 @@ jobs:
           for bild in bilder/*.png; do sips -s format jpeg -s formatOptions 80 "$bild" --out "${bild%.png}.jpg" >/dev/null; done
           gh release create "bilder-mac-$GITHUB_RUN_NUMBER" bilder/*.jpg --draft --title "Bilder Mac $GITHUB_RUN_NUMBER" \
             --notes "Nur zum Ansehen, danach löschen."
+# Neuer Stand: Nemotron Bolt im Testbereich (31.12.2026)

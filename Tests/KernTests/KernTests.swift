@@ -237,6 +237,17 @@ final class SonstigeTests: XCTestCase {
     }
   }
 
+  /// Bolt teilt sich das Hilfsmodell mit dem Gemma, aus dem es stammt, und ist wie dieses eingestellt.
+  func testBolt() {
+    for (zweck, original) in [("bolt_e2b", Modell.kleinLlama), ("bolt_e4b", Modell.mittelLlama)] {
+      let bolt = Modell.versuche.first { $0.zweck == zweck }!
+      XCTAssertEqual(bolt.hilfsmodell?.kennung, original.hilfsmodell?.kennung)
+      XCTAssertEqual(bolt.kontext, original.kontext)
+      XCTAssertEqual(bolt.notrufWoertlich, original.notrufWoertlich)
+      XCTAssertNil(bolt.chatml)
+    }
+  }
+
   /// Ein neues Versuchsmodell darf nicht heißen wie ein entferntes, sonst löscht die App seine Dateien.
   func testVersucheWerdenNichtWeggeraeumt() {
     let zwecke = Modell.versuche.compactMap(\.zweck)
@@ -391,6 +402,19 @@ final class KerntestTests: XCTestCase {
 }
 
 final class GesamttestTests: XCTestCase {
+  func testWissensfragen() {
+    let modelle = [Gesamttest.Modellangabe(kennung: "a", name: "A", denkweisen: [false, true], hatMTP: true)]
+    var auswahl = Gesamttest.Auswahl()
+    let ohne = Gesamttest.plan(modelle, auswahl, genauigkeit: .voll).count
+    auswahl.wissen = true
+    let mit = Gesamttest.plan(modelle, auswahl, genauigkeit: .voll)
+    XCTAssertEqual(mit.count, ohne + Gesamttest.wissen.count)
+    XCTAssertTrue(mit.suffix(Gesamttest.wissen.count).allSatisfy { !$0.denken && $0.mtp == false })
+    XCTAssertEqual(Gesamttest.richtig("Seerosen", "Am 47. Tag."), true)
+    XCTAssertEqual(Gesamttest.richtig("Seerosen", "Am 24. Tag."), false)
+    XCTAssertEqual(Set((Gesamttest.aufgaben + Gesamttest.wissen).map(\.name)).count, 15)
+  }
+
   func testAkkuVerbrauch() {
     let schritt = Gesamttest.Schritt(
       modell: "a", name: "A", aufgabe: "Rechnen", denken: false, mtp: nil, genauigkeit: .acht, runde: 1)
