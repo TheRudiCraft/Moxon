@@ -58,7 +58,7 @@ DEUTSCH = [
     ("wochentag", "Heute ist Mittwoch. Welcher Wochentag ist in 100 Tagen?", r"Freitag"),
     ("geschwister", "Anna hat zwei Brüder, und jeder Bruder hat drei Schwestern. Wie viele Kinder hat die Familie mindestens?", r"\b5\b|fünf"),
     ("reihe", "Setze die Reihe fort: 2, 6, 12, 20, 30, ... Welche Zahl kommt als Nächstes?", r"\b42\b"),
-    ("buchstaben", "Wie oft kommt der Buchstabe e in dem Wort „Erdbeermarmelade“ vor? Groß und klein zählen.", r"\b4\b|vier"),
+    ("buchstaben", "Wie oft kommt der Buchstabe e in dem Wort „Erdbeermarmelade“ vor? Groß und klein zählen.", r"\b5\b|fünf"),
     ("rueckwaerts", "Schreib das Wort „Lager“ rückwärts.", r"(?i)regal"),
     ("fluss", "Welcher Fluss fließt durch Florenz?", r"Arno"),
     ("element", "Welches chemische Element hat die Ordnungszahl 26?", r"Eisen"),

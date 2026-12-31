@@ -41,9 +41,11 @@ kleiner ist besser), dazu Aufgaben in drei Runden mit niedrigem Nachdenken.
 
 | Stufe | Datei | Abweichung | Python | Swift | Deutsche Fragen |
 |---|---|---|---|---|---|
-| Q4_K_M (Aleph Alpha) | 8,0 GB | 0,077 | 19 von 27 | 1 von 9 | 53 von 60 |
-| Q5_K_M (Me-Daniel) | 8,5 GB | 0,034 | 24 von 27 | 4 von 9 | 54 von 60 |
-| Q6_K (Aleph Alpha) | 10,8 GB | 0,047 | 26 von 27 | 4 von 9 | 51 von 60 |
+| Q4_K_M (Aleph Alpha) | 8,0 GB | 0,077 | 19 von 27 | 1 von 9 | 56 von 60 |
+| Q5_K_M (Me-Daniel) | 8,5 GB | 0,034 | 24 von 27 | 4 von 9 | 53 bis 54 von 60 |
+| Q6_K (Aleph Alpha) | 10,8 GB | 0,047 | 26 von 27 | 4 von 9 | 53 von 60 |
+
+Die deutschen Zahlen sind nachträglich berichtigt: Eine Frage erwartete eine falsche Lösung.
 
 Für Code ist Q4 deutlich schwächer, zwischen Q5 und Q6 liegt der Unterschied im Zufall. Tempo und
 Speicher auf dem iPhone sind damit nicht gemessen.
