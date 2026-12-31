@@ -3,6 +3,7 @@ name: Mac-App bauen
 # Moxon als Mac-App (Mac Catalyst) für Macs mit Apple-Chip, ad hoc unterschrieben: Es braucht
 # weder Apple-ID noch SideStore. Nur wenn sich dieser Weg ändert. Für einen neuen Stand der App
 # von Hand (workflow_dispatch) oder eine Zeile in diesem Workflow ändern.
+# Zuletzt angestoßen: 31.12.2026, Gedächtnis, Frühere Chats und Bienenelfe Q5.
 on:
   push:
     branches: [main, "claude/**"]
