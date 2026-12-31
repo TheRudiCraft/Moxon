@@ -31,6 +31,9 @@ der Swift-Aufgaben lösten alle nicht, der Grund wird noch geprüft. Der Test mi
   experimentell benutzen können.
 - Bienenelfe wird auch ein Code-Modell. Ob und wie nachtrainiert wird, ist offen.
 
+**Stand 31.12.2026:** Mit eigenem Nachtraining können wir nicht rechnen (Leon): teurer und
+schwieriger als erwartet, kein Budget. Moxon Code wird mit den Modellen geplant, wie sie sind.
+
 ## Bienenelfe Mini: Q4, Q5 oder Q6 (31.12.2026)
 
 Gemessen auf GitHub-Rechnern. Abweichung der Vorhersagen von einer Q8 (ggufvault, Drittanbieter,
