@@ -1,6 +1,6 @@
 name: Merkwort
 
-# Vorübergehend (30.12.2026): Merkt der Extraschritt nach der Antwort das Richtige?
+# Vorübergehend (30.12.2026): Merkt der Extraschritt nach der Antwort das Richtige? Zweiter Lauf.
 on:
   push:
     branches: ["claude/**"]
