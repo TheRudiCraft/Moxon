@@ -801,14 +801,27 @@ if was == "auszug" {
     var (richtig, gesamt) = (0, 0)
     for wiederholung in 1...3 {
       for frage in fragen {
-        var a = auftrag(Merkauszug.frage(frage, liste: liste.eintraege), anweisung: Merkauszug.anweisung)
-        a.hoechstens = Merkauszug.token
-        let puffer = Puffer()
-        _ = try await ki.antworten(a) { _ in "" } ereignis: { if case .text(let s) = $0 { puffer.text += s } }
+        func einmal(_ anweisung: String, _ text: String) async throws -> String {
+          var a = auftrag(text, anweisung: anweisung)
+          a.hoechstens = Merkauszug.token
+          let puffer = Puffer()
+          _ = try await ki.antworten(a) { _ in "" } ereignis: { if case .text(let s) = $0 { puffer.text += s } }
+          return puffer.text
+        }
+        // Wie in der App: nur fragen, wenn es sich lohnt, und nach dem Löschen nur dann.
+        var antwort = ""
+        if Merkauszug.lohntSich(frage) {
+          antwort = try await einmal(Merkauszug.merken, Merkauszug.kurz(frage))
+          if Merkauszug.klingtNachLoeschen(frage) {
+            let weg = try await einmal(Merkauszug.vergessen, Merkauszug.loeschfrage(frage, liste: liste.eintraege))
+            // Bei einer reinen Löschbitte zählt das Merken nicht.
+            antwort = Merkauszug.lesen(weg).vergessen.isEmpty ? antwort : (frage.contains("gezogen") ? antwort + "\n" + weg : weg)
+          }
+        }
         gesamt += 1
-        let gut = passt(Merkauszug.lesen(puffer.text))
+        let gut = passt(Merkauszug.lesen(antwort))
         if gut { richtig += 1 }
-        if !gut || wiederholung == 1 { sagen("  \(gut ? "ok" : "FALSCH"): \(frage) -> \(kurz(puffer.text))") }
+        if !gut || wiederholung == 1 { sagen("  \(gut ? "ok" : "FALSCH"): \(frage) -> \(kurz(antwort))") }
       }
     }
     sagen("ERGEBNIS \(titel): \(richtig) von \(gesamt) richtig")

@@ -16,7 +16,18 @@ final class MerkauszugTests: XCTestCase {
     XCTAssertEqual(Merkauszug.lesen("MERKEN: NICHTS"), Merkauszug.Ergebnis())
   }
 
-  func testFrageNenntDieListe() {
-    XCTAssertTrue(Merkauszug.frage("Hallo", liste: []).contains("nichts"))
+  func testNurWennEsSichLohnt() {
+    XCTAssertTrue(Merkauszug.lohntSich("Ich heiße Jana."))
+    XCTAssertTrue(Merkauszug.lohntSich("Merk dir: Kein Fisch."))
+    XCTAssertFalse(Merkauszug.lohntSich("Warum ist der Himmel blau?"))
+    XCTAssertFalse(Merkauszug.lohntSich("Was sind 17 mal 24?"))
+  }
+
+  func testLoeschen() {
+    XCTAssertTrue(Merkauszug.klingtNachLoeschen("Vergiss, dass ich Vegetarier bin."))
+    XCTAssertFalse(Merkauszug.klingtNachLoeschen("Ich heiße Jana."))
+    var liste = Notizliste()
+    _ = liste.merken("Wohnt in Kiel")
+    XCTAssertTrue(Merkauszug.loeschfrage("x", liste: liste.eintraege).contains("1. Wohnt in Kiel"))
   }
 }

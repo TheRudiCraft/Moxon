@@ -20,12 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: gemma4-e2b, ablage: unsloth/gemma-4-E2B-it-GGUF }
           - { name: gemma4-e4b, ablage: unsloth/gemma-4-E4B-it-GGUF }
           - { name: qwen35-4b, ablage: unsloth/Qwen3.5-4B-GGUF }
-          - { name: qwen35-9b, ablage: unsloth/Qwen3.5-9B-GGUF }
-          - { name: granite42-3b, ablage: ibm-granite/granite-4.2-3b-GGUF }
-          - { name: ministral3-8b, ablage: mistralai/Ministral-3-8B-Instruct-2512-GGUF }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

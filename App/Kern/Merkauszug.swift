@@ -11,23 +11,45 @@ import Foundation
 enum Merkauszug {
   static let token = 80
 
-  static let anweisung = """
-    Du führst die Merkliste eines Chat-Assistenten über die Person, die ihm schreibt. Du liest eine \
-    Nachricht dieser Person und antwortest nur mit Zeilen in diesem Format:
+  /// Zwei getrennte Fragen: Bekäme Schnell beim Merken auch die Liste, schriebe es sie ab.
+  static let merken = """
+    Du liest eine Nachricht, die eine Person an einen Chat-Assistenten geschrieben hat. Steht darin \
+    etwas Dauerhaftes über diese Person selbst, zum Beispiel Name, Beruf, Familie, Haustiere, \
+    Wohnort, Essen, Allergien, Gewohnheiten, Vorlieben, wie man sie anreden soll, oder etwas, das sie \
+    ausdrücklich gemerkt haben will, dann antworte mit einer Zeile je Sache:
     MERKEN: ein kurzer Satz über die Person
-    VERGESSEN: Nummer
-    NICHTS
-    Merken sollst du nur Dauerhaftes über die Person selbst, zum Beispiel Name, Beruf, Familie, \
-    Haustiere, Wohnort, Essen, Allergien, Vorlieben, wie man sie anreden soll, oder was sie \
-    ausdrücklich merken lassen will. Nie Fragen, Aufträge, Stimmungen, Einmaliges, Krankheiten von \
-    heute, Passwörter, Zahlen von Karten oder Konten und nichts, was schon auf der Liste steht. \
-    VERGESSEN nimmst du, wenn die Person etwas löschen lassen will oder etwas auf der Liste nicht mehr \
-    stimmt. Steht nichts davon in der Nachricht, antworte genau mit NICHTS.
+    Fragen, Aufträge, Stimmungen, Einmaliges, Beschwerden von heute, Passwörter und Karten- oder \
+    Kontonummern zählen nicht. Steht nichts Dauerhaftes darin, antworte genau mit NICHTS.
     """
 
-  static func frage(_ nachricht: String, liste: [Notizliste.Eintrag]) -> String {
-    let bisher = liste.isEmpty ? "nichts" : liste.map { "\($0.id). \($0.text)" }.joined(separator: "\n")
-    return "Schon auf der Liste:\n\(bisher)\n\nNachricht:\n\(String(nachricht.prefix(1500)))"
+  static let vergessen = """
+    Du führst die Merkliste eines Chat-Assistenten. Die Person will etwas davon löschen lassen oder \
+    hat etwas geschrieben, das einen Eintrag ungültig macht. Antworte nur mit den Nummern der \
+    betroffenen Einträge in diesem Format:
+    VERGESSEN: Nummer
+    Betrifft nichts davon einen Eintrag, antworte genau mit NICHTS.
+    """
+
+  /// Nur Nachrichten, in denen die Person von sich spricht oder etwas merken lassen will. So kostet
+  /// die Frage nach dem Himmel nichts und kann nichts falsch merken.
+  static func lohntSich(_ nachricht: String) -> Bool {
+    enthaelt(nachricht, ["ich", "mein", "meine", "meinen", "meinem", "meiner", "mir", "mich", "wir", "unser", "unsere", "merk", "merke", "vergiss"])
+  }
+
+  /// Nur dann wird nach dem Vergessen gefragt.
+  static func klingtNachLoeschen(_ nachricht: String) -> Bool {
+    enthaelt(nachricht, ["vergiss", "vergessen", "lösch", "lösche", "streich", "streiche", "nicht", "kein", "keine", "mehr", "umgezogen", "gezogen", "getrennt", "gewechselt"])
+  }
+
+  private static func enthaelt(_ text: String, _ woerter: Set<String>) -> Bool {
+    text.lowercased().split { !$0.isLetter }.contains { woerter.contains(String($0)) }
+  }
+
+  static func kurz(_ nachricht: String) -> String { String(nachricht.prefix(1500)) }
+
+  static func loeschfrage(_ nachricht: String, liste: [Notizliste.Eintrag]) -> String {
+    let bisher = liste.map { "\($0.id). \($0.text)" }.joined(separator: "\n")
+    return "Liste:\n\(bisher)\n\nNachricht:\n\(kurz(nachricht))"
   }
 
   struct Ergebnis: Equatable {

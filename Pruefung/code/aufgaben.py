@@ -77,7 +77,10 @@ def ausfuehren(code, probe, swift):
                 r = subprocess.run([os.path.join(ordner, "p")], capture_output=True, text=True, timeout=30)
         except subprocess.TimeoutExpired:
             return "Zeit abgelaufen"
-        return "" if r.returncode == 0 else (r.stderr or r.stdout).strip().splitlines()[-1][:200]
+        if r.returncode == 0:
+            return ""
+        zeilen = (r.stderr or r.stdout).strip().splitlines()
+        return next((z for z in zeilen if "error" in z.lower()), zeilen[-1])[-200:]
 
 
 def main():
