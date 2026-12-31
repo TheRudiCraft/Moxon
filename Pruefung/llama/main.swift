@@ -154,7 +154,7 @@ if was == "denkstufen" {
   modell.kontext = 16384
   let ki = try await laden(modell)
   let ohne = Anweisung.ausfuellen(vorlage, appName: "Moxon", heute: Date(), werkzeuge: [])
-  let stufen = [
+  var stufen = [
     ("niedrig", "Reasoning effort is set to low. Think briefly through only the essential steps, then answer directly."),
     ("mittel", "Reasoning effort is set to medium. Think through the task methodically, check key assumptions, and give a well-supported answer."),
     ("hoch", "Reasoning effort is set to high. Think carefully, validate key assumptions, consider plausible alternatives, double-check the result, and prioritize correctness."),
@@ -173,11 +173,20 @@ if was == "denkstufen" {
     ("Auf einem Hof leben Hühner und Kaninchen, zusammen 35 Köpfe und 94 Beine. Wie viele Kaninchen sind es?", "\\b12\\b"),
     ("Erklär mir, warum der Himmel blau ist.", "Rayleigh|[Ss]treu"),
   ]
+  // `SAETZE=Datei` ersetzt die drei Sätze, eine Zeile je Fassung als `name|Satz`.
+  let datei = ProcessInfo.processInfo.environment["SAETZE"]
+  if let datei {
+    stufen = try String(contentsOfFile: datei, encoding: .utf8).split(separator: "\n").map {
+      let teile = $0.split(separator: "|", maxSplits: 1).map(String.init)
+      return (teile[0], teile[1])
+    }
+  }
   var faelle = stufen.map { ($0.0, Optional($0.1)) }
-  if ort == "anweisung" { faelle.insert(("ohne", nil), at: 0) }
+  if ort == "anweisung" || datei != nil { faelle.insert(("ohne", nil), at: 0) }
+  let runden = Int(ProcessInfo.processInfo.environment["RUNDEN"] ?? "") ?? 2
   var summe: [String: (gedanken: Int, token: Int, richtig: Int, zahl: Int, sekunden: Double)] = [:]
   // Alle Stufen nacheinander bei jeder Frage, damit keine nur den warmen oder kalten Rechner erwischt.
-  for runde in 1...2 {
+  for runde in 1...runden {
     for (nummer, (frage, muster)) in aufgaben.enumerated() {
       for (name, satz) in faelle {
         var system = ohne

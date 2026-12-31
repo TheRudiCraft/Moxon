@@ -1,0 +1,7 @@
+n1|Think very briefly. Two or three short sentences of thinking are enough. Do not check your result and do not consider alternatives. Then answer.
+n2|Keep your thinking to an absolute minimum: go straight to the solution, no verification, no alternatives, no restating of the question.
+n3|Denk nur ganz kurz nach, höchstens zwei knappe Sätze, ohne Gegenprobe, und antworte dann sofort.
+m1|Think it through step by step and check the result once before you answer.
+h1|Think very thoroughly before answering. Work it out step by step, then solve it a second time in a completely different way and compare both results. Then list possible traps and check each one.
+h2|Take as much time as you need. Your thinking must contain, in this order: what exactly is asked, a full solution, an independent check with a second method, at least two ways one could get it wrong, and only then the final answer.
+h3|Denk sehr gründlich nach: Löse die Aufgabe Schritt für Schritt, rechne oder prüfe sie danach auf einem zweiten Weg nach, überlege, wo man sich leicht irren kann, und antworte erst dann.

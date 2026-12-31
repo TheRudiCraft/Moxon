@@ -1,6 +1,6 @@
 name: Denkstufen
 
-# Vorübergehend (31.12.2026): Hört Gemma auf einen Satz, kürzer oder länger nachzudenken?
+# Vorübergehend (31.12.2026): Hört Gemma auf einen Satz, kürzer oder länger nachzudenken? Zweiter Lauf: schärfere Sätze.
 on:
   push:
     branches: ["claude/**"]
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         modell: [schnell, flaggschiff]
-        ort: [anweisung, frage]
+        ort: [frage]
     name: ${{ matrix.modell }} ${{ matrix.ort }}
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +70,8 @@ jobs:
           STUFE: ${{ matrix.modell == 'flaggschiff' && 'mittel' || '' }}
           TZ: Europe/Berlin
           ORT: ${{ matrix.ort }}
+          SAETZE: Pruefung/llama/denksaetze.txt
+          RUNDEN: 1
         run: |
           export LD_LIBRARY_PATH=/tmp/llama/bau/bin
           stdbuf -oL /tmp/pruefung /tmp/m denkstufen
