@@ -223,23 +223,17 @@ struct Modell: Identifiable, Equatable, Sendable {
     "ling3", "gptoss", "tfminicpm15", "dory", "atlantic",
     "bienenelfe_iq4", "marcomini", "gigachat", "villanova", "qat", "e4bqat", "e4bqatg", "qwen35mini", "qwen3mini",
     "zflfm", "zflfm350", "zflfm700", "zfsmol360", "q5",
-    "e2bq3", "e2bq2", "e2bqat", "e2bqatg",
+    "e2bq3", "e2bq2", "e2bqat", "e2bqatg", "bienenelfe",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
   static let versuche: [Modell] = [
+    // Q5 statt Q4 (Leon, 31.12.2026): beim Code deutlich besser, Q6 brachte nichts Messbares mehr. Aleph
+    // Alpha hat selbst keine Q5, die hier lässt die ständig rechnenden Teile in 8 Bit und packt die
+    // Experten in 5 Bit. Die Kennung bleibt, damit eine schon geladene Datei erhalten bleibt.
     versuch(
-      "bienenelfe", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
-      "Aleph-Alpha/Bienenelfe-Mini-GGUF", "0786ea75f40cceaf684456b03259fe507ee6b9cd",
-      Datei(
-        name: "Bienenelfe-Mini-Q4_K_M.gguf", bytes: 7_999_028_928,
-        sha256: "3a78395348400a418bcd308401c8092ece5f352810a46087382c6b4057feb25c"),
-      temperatur: 1.0, topP: 0.99, topK: 128, moe: true, ram: 2_500_000_000, chatml: bienenelfeFormat),
-    // Dieselbe KI genauer gepackt (Leon, 29.12.2026). Aleph Alpha hat selbst keine Q5, die hier
-    // lässt die ständig rechnenden Teile in 8 Bit und packt die Experten in 5 Bit.
-    versuch(
-      "bienenelfe_q5", "Bienenelfe Mini 12B, Q5 (genauer)", "Aleph Alpha", "Apache License 2.0",
+      "bienenelfe_q5", "Bienenelfe Mini 12B (MoE, 0,65B aktiv)", "Aleph Alpha", "Apache License 2.0",
       "Me-Daniel/Bienenelfe-Mini-GGUF", "0826d10f207d59b3f5f5213eeb60b34254cbca3c",
       Datei(
         name: "Bienenelfe-Mini-8.5G-Q5_K_M.gguf", bytes: 8_454_657_888,

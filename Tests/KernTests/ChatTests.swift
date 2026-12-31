@@ -682,7 +682,7 @@ final class ChatmlTests: XCTestCase {
 
   /// Bienenelfe bekommt je nach Stufe den Satz aus seiner Vorlage, ohne Denken den leeren Gedanken.
   func testDenkstufen() {
-    let art = Modell.versuche.first { $0.zweck == "bienenelfe" }!.chatml!
+    let art = Modell.versuche.first { $0.zweck == "bienenelfe_q5" }!.chatml!
     var auftrag = Auftrag(chat: UUID(), frage: Nachricht(rolle: .ich, text: "Hi"), anweisung: "Sprich Deutsch.")
     XCTAssertTrue(roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile).contains("Reasoning is disabled."))
     XCTAssertTrue(roh(Chatml.gespraech(auftrag, verlauf: [], art: art, anfang: "").teile).hasSuffix("<think>\n\n</think>\n\n"))

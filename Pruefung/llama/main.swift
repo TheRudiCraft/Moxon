@@ -40,7 +40,7 @@ let was = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "e2b"
 let mittelVerlangt = ProcessInfo.processInfo.environment["STUFE"] == "mittel"
 // `VERSUCH=bienenelfe` nimmt stattdessen ein Versuchsmodell.
 let hauptmodell: Modell =
-  ProcessInfo.processInfo.environment["VERSUCH"].flatMap { zweck in Modell.versuche.first { $0.zweck == zweck } }
+  ProcessInfo.processInfo.environment["VERSUCH"].flatMap { zweck in Modell.versuche.first { $0.zweck == zweck || $0.zweck.hasPrefix(zweck + "_") } }
   ?? (mittelVerlangt ? .mittelLlama : .kleinLlama)
 // Zum Vergleichen kann eine andere Fassung der Anweisung mitgegeben werden.
 // Das E4B bekommt beim Notfall einen anderen Satz als das E2B.
