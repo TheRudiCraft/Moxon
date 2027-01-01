@@ -59,8 +59,6 @@ final class KIBetrieb {
   private(set) var versuch: Modelllager?
   /// Die Gemma-Dateien, je mit dem Lager für Googles Hilfsmodell.
   let mtpPaare: [(modell: Modelllager, hilfe: Modelllager)]
-  /// Versuchsmodelle, die sich ein Hilfsmodell mit Schnell oder Flaggschiff teilen, nur für Tests.
-  let versuchsPaare: [(modell: Modelllager, hilfe: Modelllager)]
   /// Von der Testseite, experimentell: Fotos feiner lesen. Kleine Schrift wird lesbarer, es dauert länger.
   var fotosDetailliert: Bool = UserDefaults.standard.bool(forKey: "bilder.detail") {
     didSet { UserDefaults.standard.set(fotosDetailliert, forKey: "bilder.detail") }
@@ -116,8 +114,7 @@ final class KIBetrieb {
 
   /// Das Hilfsmodell, mit dem der Gesamttest gerade rechnen soll.
   private var hilfsdatei: URL? {
-    guard mtpVorgabe == true, let versuch, let paar = (mtpPaare + versuchsPaare).first(where: { $0.modell === versuch }),
-      paar.hilfe.stand == .bereit
+    guard mtpVorgabe == true, let versuch, let paar = mtpPaare.first(where: { $0.modell === versuch }), paar.hilfe.stand == .bereit
     else { return nil }
     return paar.hilfe.ordner.appending(path: paar.hilfe.modell.dateien[0].name)
   }
@@ -249,12 +246,6 @@ final class KIBetrieb {
       paare.append((haupt, Modelllager(hilfe)))
     }
     mtpPaare = paare
-    versuchsPaare = versuchslager.compactMap { versuch in
-      guard let hilfe = versuch.modell.hilfsmodell,
-        let paar = paare.first(where: { $0.hilfe.modell.kennung == hilfe.kennung })
-      else { return nil }
-      return (versuch, paar.hilfe)
-    }
     ki = KI.antrieb(fuer: .kleinLlama)
     // Bildteil und Hilfsmodell gehören zur KI (Leon, 30.12.2026): Fehlt einer, obwohl sie da ist,
     // kommt er von selbst nach, ohne Mobilfunk. Das gilt auch beim Start für schon geladene KIs.

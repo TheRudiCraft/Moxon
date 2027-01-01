@@ -164,3 +164,4 @@ jobs:
           gh release create "bilder-mac-$GITHUB_RUN_NUMBER" bilder/*.jpg --draft --title "Bilder Mac $GITHUB_RUN_NUMBER" \
             --notes "Nur zum Ansehen, danach löschen."
 # Neuer Stand: Nemotron Bolt im Testbereich (31.12.2026)
+# Neuer Stand: Bolt wieder raus (01.01.2027)

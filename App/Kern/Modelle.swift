@@ -125,7 +125,7 @@ struct Modell: Identifiable, Equatable, Sendable {
 
   /// Ob die Anweisung den Notrufsatz wörtlich vorgibt. Ohne schreibt das E2B „Wenn du befürchtest,
   /// dass …“, mit plappert ihn das E4B auch bei Geldfragen nach (gemessen am 29.12.2026).
-  var notrufWoertlich: Bool { !name.contains("E4B") }
+  var notrufWoertlich: Bool { !name.hasPrefix("Gemma 4 E4B") }
 
   var id: String { stufe.rawValue }
   var bytes: Int64 { dateien.reduce(0) { $0 + $1.bytes } }
@@ -163,14 +163,6 @@ struct Modell: Identifiable, Equatable, Sendable {
   /// Googles MTP-Hilfsmodell zu den Gemma-4-Dateien, ein eigener kleiner Download.
   var hilfsmodell: Modell? {
     let datei: Datei
-    // Bei Bolt, Nvidias nachtrainiertem Gemma, rät Googles Hilfsmodell des Originals mit.
-    let original: Modell? =
-      switch zweck {
-      case "bolt_e2b": .kleinLlama
-      case "bolt_e4b": .mittelLlama
-      default: nil
-      }
-    if let original { return original.hilfsmodell }
     switch ablage {
     case "unsloth/gemma-4-E2B-it-GGUF":
       datei = Datei(
@@ -232,27 +224,12 @@ struct Modell: Identifiable, Equatable, Sendable {
     "bienenelfe_iq4", "marcomini", "gigachat", "villanova", "qat", "e4bqat", "e4bqatg", "qwen35mini", "qwen3mini",
     "zflfm", "zflfm350", "zflfm700", "zfsmol360", "q5",
     "e2bq3", "e2bq2", "e2bqat", "e2bqatg", "bienenelfe",
+    "bolt_e2b", "bolt_e4b",
   ]
 
   /// Nur zum Ausprobieren im Testchat. Temperatur und Auswahl wie vom Hersteller empfohlen, soweit
   /// bekannt. MoE-Modelle haben Experten, von denen je Wort nur ein kleiner Teil rechnet.
   static let versuche: [Modell] = [
-    // Zum Vergleich mit Schnell und Flaggschiff (Leon, 31.12.2026): Gemma 4, von Nvidia nachtrainiert.
-    // Gleiches Gesprächsformat und gleiche Auswahl wie Gemma.
-    versuch(
-      "bolt_e2b", "Nemotron Bolt E2B", "Nvidia", "OpenMDW License 1.1",
-      "Me-Daniel/Nemotron-3.5-Bolt-E2B-GGUF", "8b133bec4e42aaf984e8d472203273ed18e0b821",
-      Datei(
-        name: "Nemotron-3.5-Bolt-E2B-3.4GB-Q4_K_M.gguf", bytes: 3_424_773_248,
-        sha256: "d8ca2466fc6c98cf4d78e85657c712d53f4180e2dd493a706b5febe1b0ca9149"),
-      temperatur: 1.0, moe: false, ram: 1_500_000_000, chatml: nil, kontext: 32_768),
-    versuch(
-      "bolt_e4b", "Nemotron Bolt E4B", "Nvidia", "OpenMDW License 1.1",
-      "bartowski/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF", "7a243bc11b80212594a71d2ecddde5798a43e265",
-      Datei(
-        name: "NVIDIA-Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", bytes: 5_162_292_576,
-        sha256: "5f0f982d11bc1408783d13e4440b06e6c1e989024ac26f9a2999cb4c496bedcc"),
-      temperatur: 1.0, moe: false, ram: 3_000_000_000, chatml: nil),
     // Q5 statt Q4 (Leon, 31.12.2026): beim Code deutlich besser, Q6 brachte nichts Messbares mehr. Aleph
     // Alpha hat selbst keine Q5, die hier lässt die ständig rechnenden Teile in 8 Bit und packt die
     // Experten in 5 Bit. Die Kennung bleibt, damit eine schon geladene Datei erhalten bleibt.
@@ -402,11 +379,11 @@ struct Modell: Identifiable, Equatable, Sendable {
   private static func versuch(
     _ zweck: String, _ name: String, _ anbieter: String, _ lizenz: String, _ ablage: String,
     _ fassung: String, _ datei: Datei, temperatur: Float, topP: Float = 0.95, topK: Int = 64,
-    moe: Bool, ram: Int64, chatml: Chatml.Art?, kontext: Int = 16_384
+    moe: Bool, ram: Int64, chatml: Chatml.Art?
   ) -> Modell {
     var modell = Modell(
       stufe: .klein, technik: .llama, name: name, anbieter: anbieter, lizenz: lizenz, ablage: ablage,
-      fassung: fassung, dateien: [datei], kontext: kontext, temperatur: temperatur, topP: topP, topK: topK,
+      fassung: fassung, dateien: [datei], kontext: 16_384, temperatur: temperatur, topP: topP, topK: topK,
       // Geschätzt, bei MoE ohne die Experten, die bleiben in der Datei. Auf dem iPhone nicht gemessen.
       ramBedarf: ram, bildBedarf: 0)
     (modell.zweck, modell.chatml, modell.expertenAufSpeicher) = (zweck, chatml, moe)

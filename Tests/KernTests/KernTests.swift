@@ -237,17 +237,6 @@ final class SonstigeTests: XCTestCase {
     }
   }
 
-  /// Bolt teilt sich das Hilfsmodell mit dem Gemma, aus dem es stammt, und ist wie dieses eingestellt.
-  func testBolt() {
-    for (zweck, original) in [("bolt_e2b", Modell.kleinLlama), ("bolt_e4b", Modell.mittelLlama)] {
-      let bolt = Modell.versuche.first { $0.zweck == zweck }!
-      XCTAssertEqual(bolt.hilfsmodell?.kennung, original.hilfsmodell?.kennung)
-      XCTAssertEqual(bolt.kontext, original.kontext)
-      XCTAssertEqual(bolt.notrufWoertlich, original.notrufWoertlich)
-      XCTAssertNil(bolt.chatml)
-    }
-  }
-
   /// Ein neues Versuchsmodell darf nicht heißen wie ein entferntes, sonst löscht die App seine Dateien.
   func testVersucheWerdenNichtWeggeraeumt() {
     let zwecke = Modell.versuche.compactMap(\.zweck)

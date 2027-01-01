@@ -23,7 +23,7 @@ enum Gesamttest {
     Aufgabe(name: "Deutsch", frage: Kerntest.prueffragen[2].frage),
   ]
 
-  /// Zusätzliche Fragen mit prüfbarer Antwort (Leon, 31.12.2026: Bolt gegen Gemma), nur ohne Denken.
+  /// Zusätzliche Fragen mit prüfbarer Antwort (Leon, 31.12.2026), nur ohne Denken.
   private static let wissensfragen: [(name: String, frage: String, muster: String)] = [
     ("Maschinen", "5 Maschinen bauen in 5 Minuten 5 Teile. Wie lange brauchen 100 Maschinen für 100 Teile?",
       #"\b5 Minuten|fünf Minuten"#),

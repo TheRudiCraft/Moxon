@@ -35,7 +35,7 @@ extension Pruefstand {
     let chatml = lager.modell.chatml
     let denkweisen: [Bool] =
       if let chatml { chatml.schaltbar ? [false, true] : [chatml.denktImmer] } else { [false, true] }
-    let paar = (betrieb.mtpPaare + betrieb.versuchsPaare).first { $0.modell === lager }
+    let paar = betrieb.mtpPaare.first { $0.modell === lager }
     return .init(
       kennung: lager.modell.kennung, name: lager.modell.name, denkweisen: denkweisen,
       hatMTP: paar?.hilfe.stand == .bereit, hatStufen: lager.modell.tensorfold == nil)

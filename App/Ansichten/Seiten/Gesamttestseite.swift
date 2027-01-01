@@ -7,7 +7,7 @@ import UIKit
 
 /// Ein Test für alles, siehe App/Kern/Gesamttest.swift.
 struct Gesamttestseite: View {
-  /// Ohne eigene Wahl die Gemma-Fassungen und Bolt.
+  /// Ohne eigene Wahl die Gemma-Fassungen.
   @State private var gewaehlt: Set<String>?
   @State private var auswahl = Gesamttest.Auswahl(wissen: true)
   @Environment(Zentrale.self) private var zentrale
@@ -16,9 +16,7 @@ struct Gesamttestseite: View {
 
   private var wahl: Set<String> {
     gewaehlt ?? Set(
-      modelle.filter { lager in
-        (zentrale.betrieb.mtpPaare + zentrale.betrieb.versuchsPaare).contains { $0.modell === lager }
-      }.map(\.modell.kennung))
+      modelle.filter { lager in zentrale.betrieb.mtpPaare.contains { $0.modell === lager } }.map(\.modell.kennung))
   }
 
   /// Ohne eigene Wahl die eingestellte Speicherstufe.
